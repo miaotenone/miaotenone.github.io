@@ -11,7 +11,7 @@ function scenicStop(x,z){
   if(x>-.9&&x<7.25&&z<-7&&z>-13)return 'rice';
   if(x>7&&x<18.6&&Math.abs(z-1.1)<2.2)return x>10.4&&x<14.2&&z<=1.16?'wheel':'bridge';
 }
-function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData}){
+function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,signal}){
   const {projects,prints,coverUrl}=islandData;
   function album(){
     show(`<h2>海岛相册</h2><div class="prints">${prints.map(({cover:file,title,place,time})=>`<button><img alt="" src="${coverUrl(file)}"><span>${title}</span><small>${place} · ${time}</small></button>`).join('')}</div>`);
@@ -99,7 +99,11 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData}){
     if(atlas?.hasAttribute('data-inked')){canvas.width=atlas.width;canvas.height=atlas.height;canvas.getContext('2d').drawImage(atlas,0,0)}
     else ink(canvas);
     paper.querySelectorAll('[data-stop]').forEach(b=>b.onclick=()=>{reader.close();visit(b.dataset.stop)});
-    window.bindAtlas(paper.querySelector('.ink-chart'));
+    const atlasLife=new AbortController();
+    const close=()=>atlasLife.abort();
+    reader.addEventListener('close',close,{once:true,signal:atlasLife.signal});
+    signal.addEventListener('abort',close,{once:true,signal:atlasLife.signal});
+    window.bindAtlas(paper.querySelector('.ink-chart'),atlasLife.signal);
   }
   return {map,work,album,search};
 }

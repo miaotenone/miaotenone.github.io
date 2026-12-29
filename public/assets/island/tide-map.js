@@ -187,7 +187,7 @@ function tideSurvey(){
 
 // Keep the original stop buttons and their onclick handlers. Only the paper
 // scales: lettering, player and symbols stay the same size in screen pixels.
-window.bindAtlas=function bindAtlas(chart){
+window.bindAtlas=function bindAtlas(chart,signal){
   if(!chart||chart.querySelector('.atlas-sheet'))return;
   const {min,max,hypot,exp}=Math;
   const clamp=(v,lo,hi)=>max(lo,min(hi,v));
@@ -278,7 +278,7 @@ window.bindAtlas=function bindAtlas(chart){
     e.preventDefault();e.stopPropagation();
     const rect=sheet.getBoundingClientRect(),amount=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?H:1);
     change(zoom*exp(-clamp(amount*(e.ctrlKey?.008:.0024),-.8,.8)),e.clientX-rect.left+dx,e.clientY-rect.top+dy);
-  },{passive:false});
+  },{passive:false,signal});
   const points=new Map();
   let dragged=false;
   function gesture(){
@@ -313,10 +313,12 @@ window.bindAtlas=function bindAtlas(chart){
     const r=e.target.getBoundingClientRect(),p=chart.getBoundingClientRect();
     if(r.left<p.left||r.right>p.right||r.top<p.top||r.bottom>p.bottom)render(dx+p.x+W/2-r.x-r.width/2,dy+p.y+H/2-r.y-r.height/2);
   });
-  new ResizeObserver(resize).observe(chart);resize();
+  const observer=new ResizeObserver(resize);
+  signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+  observer.observe(chart);resize();
 };
 
-function tideMap({asset,host,icon,open}){
+function tideMap({asset,host,icon,open,signal}){
   const {sin,PI,abs,min,max,atan2}=Math;
   const {ink,marks,picture,position,arrow,closest,west,north,width,height,deck}=tideSurvey();
   const diameters=[228,141,86,52,32],key='dirj-tide-map';
@@ -448,6 +450,6 @@ function tideMap({asset,host,icon,open}){
     if(e.timeStamp-lastWheel>160||wheel*e.deltaY<0)wheel=0;
     lastWheel=e.timeStamp;wheel+=e.deltaY;
     if(e.deltaMode||abs(wheel)>=38){step(-Math.sign(wheel));wheel=0}
-  },{passive:false});
+  },{passive:false,signal});
   scale();fold();return {update,toggle};
 }

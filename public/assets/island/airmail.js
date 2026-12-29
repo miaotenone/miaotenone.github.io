@@ -21,7 +21,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal})
   else if(walkingPreview&&(Object.hasOwn(labels,stopAt)&&!['ocean','sea'].includes(stopAt)||['tour','north'].includes(stopAt)))destination=stopAt;
   let upstairs=false,lit=true,area='',room,scenic,canGoHome=false,selected;
   const setHour=i=>driver?driver.day(i):newHour(i,new Date());
-  const activities=islandDays({paper,reader,show,read,icon,visit,openBooks,islandData});
+  const activities=islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,signal});
   const breeze=seaBreeze($('#drift'),(x,y)=>{
     if(reader.open||hiding||indoors||body.classList.contains('crossing')||friend?.visible())return;
     if(!ready)return;
@@ -503,7 +503,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal})
       if(signal.aborted){walker.dispose();return}
       try{await Promise.all(files.map(load))}catch(error){walker.dispose();throw error}
       if(signal.aborted){walker.dispose();return}
-      radar=tideMap({asset,host:$('#radar'),icon,open:()=>activities.map(driver)});
+      radar=tideMap({asset,host:$('#radar'),icon,signal,open:()=>activities.map(driver)});
       warmAudio();
       driver=driveIsland(THREE,canvas,hud,walker);
       mountQuality();

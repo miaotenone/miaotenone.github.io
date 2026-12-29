@@ -86,6 +86,14 @@ test('walking route, map teleport, weather worker and island search', async ({ p
   await expect(page.locator('#location')).toHaveText('橘子洲头', { timeout: 90_000 });
   await expect(page.locator('body')).not.toHaveClass(/crossing/, { timeout: 30_000 });
   await page.keyboard.press('m');
+  await page.locator('.ink-chart').evaluate((chart) => {
+    window.addEventListener('pagehide', () => {
+      const released = [chart, document.querySelector('#radar')!].every((target) =>
+        target.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, cancelable: true })),
+      );
+      sessionStorage.setItem('mapReleased', String(released));
+    });
+  });
   await page.locator('[data-stop="village"]').dispatchEvent('click');
   await expect(page.locator('#location')).toHaveText('徽州水巷', { timeout: 30_000 });
   await expect(page.locator('body')).not.toHaveClass(/crossing/, { timeout: 30_000 });
@@ -107,4 +115,5 @@ test('walking route, map teleport, weather worker and island search', async ({ p
   await page.locator('#paper a').last().dispatchEvent('click');
   await expect(page).toHaveURL(/docs\/island-guide\/$/, { timeout: 30_000 });
   expect(await page.evaluate(() => sessionStorage.getItem('released'))).toBe('true');
+  expect(await page.evaluate(() => sessionStorage.getItem('mapReleased'))).toBe('true');
 });

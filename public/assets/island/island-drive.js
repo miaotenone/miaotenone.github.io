@@ -5,7 +5,7 @@ function driveIsland(T,canvas,hud,walker){
   const clamp=(v,lo,hi)=>min(hi,max(lo,v)),lerp=(a,b,u)=>a+(b-a)*u,follow=(a,b,k,dt)=>lerp(a,b,1-exp(-dt*k));
   const bearing=(a,b)=>((a-b+PI)%(2*PI)+2*PI)%(2*PI)-PI;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.22,420);
-  const light=printLight(T,scene,camera,canvas),isle=makeCove(T,scene,light.sun,light.mountains),van=mailvan(T),house=posthouse(T);
+  const light=printLight(T,scene,camera,canvas,signal),isle=makeCove(T,scene,light.sun,light.mountains),van=mailvan(T),house=posthouse(T);
   const {studio,boxPos,parcels,outer}=isle;
   light.setRiver(isle.reflect);
   isle.warmPaving(light.renderer);

@@ -1,5 +1,5 @@
 // Color proof: local light, large-scale halation, ink-tinted shadows and a soft falloff.
-function printLight(T,scene,camera,canvas){
+function printLight(T,scene,camera,canvas,signal){
   const renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:false,powerPreference:'high-performance'});
   const soft=renderer.extensions.has('EXT_color_buffer_float');
   const type=soft?T.HalfFloatType:T.UnsignedByteType, options={type,depthBuffer:false};
@@ -454,7 +454,7 @@ function printLight(T,scene,camera,canvas){
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   }
   let reflect,cold=true;
-  canvas.addEventListener('webglcontextrestored',()=>{cold=true});
+  canvas.addEventListener('webglcontextrestored',()=>{cold=true},{signal});
   function render(world=scene,eye=camera){
     indoor.value=world===scene?0:1;
     wind.value=performance.now()*.000009;
