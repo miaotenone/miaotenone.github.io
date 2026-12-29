@@ -26,8 +26,21 @@ import '../styles/companion.css';
       <strong>大肥鱼</strong>
       <small>本地陪伴</small>
     </div>
+    <button id="connect" aria-label="聊天设置与 API Key" aria-controls="credentials" aria-expanded="false">API Key</button>
     <button id="closePond" aria-label="关闭聊天" set:html={icon('x')} />
   </div>
+  <form id="credentials" hidden autocomplete="off">
+    <label for="secret">Anthropic API Key</label>
+    <input id="secret" type="password" required autocomplete="off" spellcheck="false" />
+    <label for="model">Claude 模型</label>
+    <input id="model" required value="claude-sonnet-4-6" spellcheck="false" />
+    <p>启用后，发送消息或点击「讲讲这篇」会将问题、最近四轮 Claude 对话和当前公开文章发给 Anthropic，按你的 API 账户计费。推荐文章仍在本地完成。</p>
+    <p>密钥仅在本页内存中使用，刷新即清除。点「清除密钥」可取消请求、清空对话并回到本地陪伴。</p>
+    <div>
+      <button id="unlink" type="button">清除密钥</button>
+      <button type="submit">启用聊天</button>
+    </div>
+  </form>
   <div id="care">
     <button id="stroke">摸摸</button>
     <button id="snack">喂白饭</button>
@@ -56,6 +69,7 @@ import '../styles/companion.css';
 </aside>
 <script>
   import { companionPlayer } from '../lib/companion';
+  import { claudeChat } from '../lib/claude';
   import { searchItems } from '../lib/search';
   const player = companionPlayer();
   const button = (id: string) => document.getElementById(id) as HTMLButtonElement;
@@ -78,6 +92,7 @@ import '../styles/companion.css';
     log.append(p);
     while (log.childElementCount > 40) log.firstElementChild!.remove();
     log.scrollTop = log.scrollHeight;
+    return p;
   }
   function draw() {
     document.getElementById('bond')!.textContent = `亲密度 ${care.love}`;
@@ -87,6 +102,7 @@ import '../styles/companion.css';
   function toggle(show: boolean) {
     panel.hidden = !show;
     buddy.ariaExpanded = String(show);
+    if (!show) settings(false);
     if (show) {
       player.layout();
       if (!asleep) player.select('chat', null);
@@ -143,6 +159,7 @@ import '../styles/companion.css';
   button('suggest').onclick = () => suggest();
   button('explain').onclick = button('readAlong').onclick = () => {
     toggle(true);
+    if (claude) return ask('可以用简单的话讲讲我正在读的这篇文章吗？');
     message(summary);
     player.select('note', null);
   };
@@ -153,11 +170,75 @@ import '../styles/companion.css';
     message(asleep ? '我眯一会儿。' : '早呀！刚才梦见自己变成了虎鲸。');
   };
   const input = document.querySelector<HTMLInputElement>('#chat input')!;
+  const send = document.querySelector<HTMLButtonElement>('#chat button')!;
+  const config = document.querySelector<HTMLFormElement>('#credentials')!;
+  const secret = config.querySelector<HTMLInputElement>('#secret')!;
+  const model = config.querySelector<HTMLInputElement>('#model')!;
+  const mode = panel.querySelector('small')!;
+  let claude: ReturnType<typeof claudeChat> | undefined;
+  let pending: AbortController | undefined;
+
+  function settings(show: boolean) {
+    config.hidden = !show;
+    button('connect').ariaExpanded = String(show);
+    secret.value = '';
+    if (show) secret.focus();
+  }
+  button('connect').onclick = () => settings(config.hidden);
+  function resetChat() {
+    pending?.abort();
+    pending = claude = undefined;
+    send.disabled = button('explain').disabled = false;
+    settings(false);
+    config.reset();
+    mode.textContent = '本地陪伴';
+    input.placeholder = '问我文章、地点或玩法…';
+  }
+  button('unlink').onclick = () => {
+    resetChat();
+    log.replaceChildren();
+    message('已清除密钥和对话，回到本地陪伴。');
+  };
+  config.onsubmit = (e) => {
+    e.preventDefault();
+    const token = secret.value.trim(), name = model.value.trim();
+    if (!token) return secret.focus();
+    if (!name) return model.focus();
+    resetChat();
+    model.value = name;
+    const context = article ? `${document.querySelector('h1')!.innerText}\n${article.innerText}` : '';
+    claude = claudeChat(token, name, context);
+    mode.textContent = 'Claude';
+    input.placeholder = '和我聊一聊…';
+    message('已切换到 Claude，发下一条消息时连接。');
+  };
+  async function ask(text: string) {
+    if (!claude || pending) return;
+    const request = pending = new AbortController();
+    send.disabled = button('explain').disabled = true;
+    message(text, true);
+    const line = message('让我想想…');
+    if (!asleep) player.select('think', null);
+    try {
+      const answer = await claude(text, request.signal);
+      if (!request.signal.aborted) line.textContent = answer;
+    } catch {
+      line.textContent = request.signal.aborted ? '对话已取消。' : '暂时没连上，请检查网络和 API 账户。';
+    } finally {
+      if (pending === request) {
+        pending = undefined;
+        send.disabled = button('explain').disabled = false;
+        log.scrollTop = log.scrollHeight;
+        if (!asleep && !panel.hidden) player.select('chat', null);
+      }
+    }
+  }
   document.querySelector<HTMLFormElement>('#chat')!.onsubmit = (e) => {
     e.preventDefault();
     const text = input.value.trim();
-    if (!text) return;
+    if (!text || pending) return;
     input.value = '';
+    if (claude) return ask(text);
     message(text, true);
     if (/摸摸|摸头/.test(text)) return react(false);
     if (/喂食|喂饭|白饭/.test(text)) return react(true);

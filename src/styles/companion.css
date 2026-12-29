@@ -61,6 +61,29 @@
 .pond-top button:hover {
   background: var(--wash);
 }
+#connect {
+  width: auto;
+  font-size: 13px;
+}
+#pond:has(#credentials:not([hidden])) > :not(.pond-top, #credentials) {
+  display: none;
+}
+#credentials {
+  font-size: 13px;
+}
+#credentials input {
+  background: var(--page);
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+#credentials input:focus {
+  outline: 1px solid var(--accent);
+}
+#credentials div {
+  display: flex;
+  justify-content: space-between;
+}
+#credentials button,
 #care button,
 #prompts :is(button, a),
 #fishLog button {
