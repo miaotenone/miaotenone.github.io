@@ -1,3 +1,44 @@
+// Water-lane galleries: one instanced finish for the slate pans, plaster
+// and paved bays. UVs follow the roof pitch; stains follow gravity.
+function galleryFinish(T,mineral){
+  const mat=new T.MeshStandardMaterial({roughness:.65});
+  mat.onBeforeCompile=s=>{
+    s.uniforms.weathering={value:mineral};
+    s.vertexShader='varying vec3 wall;varying vec2 bay;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      wall=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+      bay=position.xz;`);
+    s.fragmentShader='uniform sampler2D weathering;varying vec3 wall;varying vec2 bay;\n'+s.fragmentShader
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        vec2 st=wall.xz+vec2(.24,.87)*wall.y;
+        vec4 fleck=texture2D(weathering,st*.57),patches=texture2D(weathering,st*.17);
+        float damp=smoothstep(.37,.65,patches.r+.43*(fleck.r-.5));
+        float glaze=0.;
+        if(diffuseColor.r>.55){
+          float streak=texture2D(weathering,vec2(wall.z+wall.x,wall.y*.057)).r;
+          float moss=max(damp*.55,(1.-smoothstep(.1,.67,wall.y))*(.45+streak));
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.29,.37,.23),moss)*(.42+.63*fleck.g+.48*streak);
+        }else if(wall.y>.2){
+          vec2 tile=vec2(bay.x*39.+.5,abs(bay.y)*10.+.5);
+          float joint=smoothstep(.78,.97,fract(tile.y));
+          float kiln=texture2D(weathering,floor(tile)*.071).r;
+          diffuseColor.rgb*=(.56+1.54*kiln+.7*fleck.r)*(1.-.56*joint);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.068,.095,.046),damp*damp*.56);
+          glaze=.32+.49*damp;
+        }else{
+          vec2 uv=wall.xz*vec2(1.14,1.91);uv.x+=.5*mod(floor(uv.y),2.);
+          vec2 edge=abs(fract(uv)-.5);
+          float crack=smoothstep(.443,.5,max(edge.x,edge.y)+.045*(fleck.g-.5));
+          diffuseColor.rgb*=(.62+.71*fleck.r)*(1.-.61*crack-.27*damp);
+          glaze=damp*(1.-crack);
+        }`)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        roughnessFactor-=.48*glaze;`)
+      .replace('#include <opaque_fragment>',`outgoingLight+=fogColor*glaze*glaze*(.045+.31*pow(1.-abs(dot(normal,normalize(vViewPosition))),3.));
+        #include <opaque_fragment>`);
+  };
+  return mat;
+}
+
 // Three stops on the island road. Local metres; the visitor arrives from +Z.
 window.villageModels = function(T) {
   'use strict';

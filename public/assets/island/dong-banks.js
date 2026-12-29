@@ -43,7 +43,7 @@ function paintBanks(T,k,{bank,coast,islands,road,deck,strokes}){
   // the tile rows. The bays are open to the footpath on both sides.
   function gallery(x,z,h,side){
     const stone=0x68706d,ink=0x263339,white=0xeee7d4,oak=0x733928;
-    const part=(u,y,v,w,H,D,c,angle=0)=>box(x+u,y,z+side*v,w,H,D,c,0,angle*side);
+    const part=(u,y,v,w,H,D,c,angle=0)=>box(x+u,y,z+side*v,w,H,D,c,0,angle*side,0,c===oak||c===0xb28a57?undefined:k.gallery);
     part(0,-.68,0,6.23,1.4,3.96,stone);
     for(let j=-2;j<=2;j++)solid.push([x+j*1.09,z-1.67*side,.28]);
     for(const s of [-1,1]){
@@ -56,7 +56,12 @@ function paintBanks(T,k,{bank,coast,islands,road,deck,strokes}){
         part(s*2.96,y-.23,0,.26,.52,w,white);part(s*2.96,y+.05,0,.44,.14,w+.22,ink);
       }
       part(0,h+.48,s*1.21,6.48,.16,2.69,ink,s*.37);
-      for(let i=-19;i<=19;i++)part(i*.166,h+.573,s*1.21,.064,.066,2.7,0x435052,s*.37);
+      // Round covers over the pan joints, with exposed ceramic ends.
+      for(let i=-19;i<=19;i++){
+        const u=x+i*.166,finish=grid(i+19,x*10+s)>.52?0x465659:0x344549;
+        beam(xyz(u,h+1.064,z-side*s*.05),xyz(u,h+.065,z+side*s*2.55),.093,finish,'pole',k.gallery);
+      }
+      for(let j=1;j<=9;j++)part(0,h+1.047-j*.098,s*j*.252,6.46,.031,.045,0x546061,s*.37);
       part(0,h-.19,s*1.65,6.15,.3,.22,oak);part(0,h-.47,s*1.65,6.15,.074,.24,0xb28a57);
       for(let i=-16;i<=16;i++)part(i*.17,h-.35,s*1.65,.04,.27,.11,oak);
     }
@@ -67,6 +72,7 @@ function paintBanks(T,k,{bank,coast,islands,road,deck,strokes}){
     }
     k.lantern(x+2.5,h-1.42,z+side*1.98,.84);
     river.block(x,h/2,z,6,h,4,white);river.block(x,h+.2,z,6.45,.6,4.9,ink);
+    river.block(x+2.5,h-1.42,z+side*1.98,.58,.76,.58,0xff4721,0,true);
   }
   sector(()=>{
     for(const [x,z,h] of [[-16,-3.4,4.4],[-22.7,-4.3,5.2],[-5,-16.3,5.5],[2,-17,4.3],[-4,-23,6.3]])gallery(x,z,h,1);

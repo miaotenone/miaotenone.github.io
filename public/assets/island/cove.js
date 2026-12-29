@@ -193,7 +193,7 @@ function makeCove(T,scene,sun,mountains={value:null}){
   function batch(geom,m,instances){
     const mesh=new T.InstancedMesh(geom,m,instances.length);
     instances.forEach(([mx,c],i)=>{mesh.setMatrixAt(i,mx);mesh.setColorAt(i,c)});
-    mesh.receiveShadow=m===paint||m===stoneMat||m===bankMat;mesh.castShadow=m===paint;yard.add(mesh);return mesh;
+    mesh.receiveShadow=m===paint||m===stoneMat||m===bankMat||m===gallery;mesh.castShadow=m===paint||m===gallery;yard.add(mesh);return mesh;
   }
   const signs=[];
   function sign(x,y,z,w,h,angle,text,bg,ink,emission=.1){
@@ -297,7 +297,7 @@ function makeCove(T,scene,sun,mountains={value:null}){
     const t=new T.DataTexture(data,n,n);t.generateMipmaps=true;t.wrapS=t.wrapT=T.RepeatWrapping;
     t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.anisotropy=4;t.needsUpdate=true;return t;
   })();
-  const pavingTextures=[];
+  const gallery=galleryFinish(T,mineral),pavingTextures=[];
   function flagstones(ctx,mask,site){
     const texture=image(ctx),n=texture.image.width;
     texture.anisotropy=8;
@@ -308,7 +308,7 @@ function makeCove(T,scene,sun,mountains={value:null}){
     if(site){pavingTextures.push(texture,courses);if(seal)pavingTextures.push(seal)}
     const hub=seal?new T.Vector2(site.x,site.house+8):new T.Vector2(500,500);
     material.onBeforeCompile=s=>{
-      Object.assign(s.uniforms,{courses:{value:courses},mineral:{value:mineral},hub:{value:hub},seal:{value:seal}});
+      Object.assign(s.uniforms,{courses:{value:courses},mineral:{value:mineral},hub:{value:hub},seal:{value:seal},wetMirror:river.texture});
       stoneGrain(s);
     };
     return material;
@@ -323,10 +323,11 @@ function makeCove(T,scene,sun,mountains={value:null}){
         vGrain=gp.xz;vGrainNear=1.-smoothstep(13.,38.,distance(gp,cameraPosition));`);
     s.fragmentShader=s.fragmentShader
       .replace('#include <common>',`#include <common>
-        varying vec2 vGrain;varying float vGrainNear;uniform sampler2D courses,mineral,seal;uniform vec2 hub;
+        varying vec2 vGrain;varying float vGrainNear;uniform sampler2D courses,mineral,seal,wetMirror;uniform vec2 hub;
+        uniform mat4 projectionMatrix;
         float quarry(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);}`)
       .replace('#include <map_fragment>',`#include <map_fragment>
-        vec2 slope=vec2(0.);float polish=0.;
+        vec2 slope=vec2(0.);float polish=0.,film=0.;
         {
           vec4 pores=texture2D(mineral,vGrain*.48);
           vec4 wash=texture2D(mineral,mat2(.091,.072,-.072,.091)*vGrain);
@@ -362,12 +363,26 @@ function makeCove(T,scene,sun,mountains={value:null}){
             vec2 dir=edge.x<edge.y?vec2(sign(uv.x),0.):vec2(0.,sign(uv.y));
             slope=k*dir*lip*.43+mp*vGrainNear*((pores.ba-.5)*.37+(wash.ba-.5)*.22);
             polish=k*clamp(.08+.29*worn+.46*damp-.26*joint,0.,.81)+inlay*(.36+.39*relief.g);
+            float lane=1.-smoothstep(11.,17.,length((vGrain-vec2(-32.,3.))*vec2(.63,1.)));
+            film=k*lane*(1.-joint)*smoothstep(-.13,.13,stain+.56*grain+.13*dust);
+            diffuseColor.rgb*=1.-.46*film;
+            polish=mix(polish,.94,film);
           }
         }`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         roughnessFactor-=.63*polish;`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-        normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));`);
+        normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));`)
+      .replace('#include <opaque_fragment>',`
+        if(film>.01){
+          // Reproject the river's proxy geometry onto the higher paving.
+          vec4 hit=projectionMatrix*viewMatrix*vec4(vGrain.x,-1.7,vGrain.y,1.);
+          vec2 ref=.5+.5*hit.xy/max(.01,hit.w)+.055*slope;
+          vec4 mirror=texture2D(wetMirror,ref);
+          vec3 sky=fogColor*vec3(.67,.78,.89);
+          outgoingLight=mix(outgoingLight,mirror.rgb+sky*(1.-mirror.a),film*.48);
+        }
+        #include <opaque_fragment>`);
   }
   const g=new T.PlaneGeometry(L,L,230,230);g.rotateX(-PI/2);g.translate(4,0,0);
   const positions=g.attributes.position;
@@ -1469,7 +1484,7 @@ function makeCove(T,scene,sun,mountains={value:null}){
   const standard=riverStandards(T,{yard,canvas,box,pole,ball,beam,xyz,shine,time});
   standard(-10.1,.58,4.8,-1,.14);standard(-.2,-1,4.78,1,.14);
   solid.push([-10.1,.58,.32],[-.2,-1,.32]);
-  const updateOuter=outer.build({yard,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,stoneMat,sector,standard,willow,ginkgo,bamboo,blackPine,river});
+  const updateOuter=outer.build({yard,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,stoneMat,sector,standard,willow,ginkgo,bamboo,blackPine,river,gallery});
   // 三潭印月 and 迎客松. The bay keeps the famous West Lake mark: three stone
   // lantern pagodas standing in the water, each a plinth, a drum with five lit
   // openings and a small 宝顶. They are placed after the survey, with the
