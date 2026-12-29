@@ -157,8 +157,13 @@ function riceTerraces(T,k,o){
   }
   function bank(a,b,y,base,i){
     const strip=(lo,hi,c)=>quad(soil,a,b,b,a,lo,hi,c);
-    strip(base,y-.16,i%3?0x815333:0x865836);
-    strip(y-.16,y-.04,0xab793e);strip(y-.04,y+.075,0x62722d);strip(y+.075,y+.12,0xb6bf49);
+    strip(base,y-.16,i%3?0x594533:0x63503c);
+    strip(y-.16,y-.04,0x725f39);strip(y-.04,y+.075,0x526126);strip(y+.075,y+.12,0x7b8938);
+    // Tufts spill over the retaining lip and break its straight contour.
+    for(let j=0;j<9;j++){
+      const [x,z]=mix(a,b,j/9),q=grid(i,j);
+      blade(x,y+.08,z,x+.14*q-.07,y+.13+.19*q,z+.11,.035,q>.48?0x859138:0x596729);
+    }
   }
   // Bend is measured from the local waterline so roots stay pinned on upper terraces.
   function blade(x,y,z,u,h,v,w,c,bend=0,tip=1){
@@ -204,7 +209,7 @@ function riceTerraces(T,k,o){
           bank(f,l,y,-.04,j);
           quad(soil,f,l,point(edge?u-.015:t+.015,1),point(edge?u-.015:t+.015,0),y+.12,y+.12,0x99a238);
         }
-        for(const [lo,hi,h,hex] of [[0,.045,.12,0xb8bc49],[.045,.1,.12,0xd5ab62],[.1,.14,.12,0x99a138],[.14,.17,0,0x417761],[.17,.93,0,green?0x67b8ad:0x83b998],[.93,1,0,0x487e65]]){
+        for(const [lo,hi,h,hex] of [[0,.045,.12,0x83883b],[.045,.1,.12,0xa88b53],[.1,.14,.12,0x738333],[.14,.17,0,0x334c39],[.17,.93,0,green?0x526d5c:0x716f43],[.93,1,0,0x384934]]){
           quad(h?soil:water,mix(a,d,lo),mix(b,c,lo),mix(b,c,hi),mix(a,d,hi),y+h,y+h,hex);
         }
         if(grid(j,i)>.38){
@@ -214,17 +219,26 @@ function riceTerraces(T,k,o){
       }
       const discs=Math.ceil(length/2.45);
       for(let j=0;j<discs;j++)solid.push([...point((j+.5)/discs,.5),south?1.43:1.61]);
-      const rows=green?5:8,cols=Math.ceil(length/(green?.43:.29));
+      const rows=green?7:9,cols=Math.ceil(length/(green?.31:.23));
       for(let r=0;r<rows;r++)for(let j=1;j<cols;j++){
-        const q=grid(j+13*i,r+12*s),f=.22+.68*r/(rows-1),[x,z]=point((j+.23*q)/cols,f);
+        const q=grid(j+13*i,r+12*s),f=.2+.7*r/(rows-1)+.06*(q-.5),[x,z]=point((j+.64*q)/cols,f);
         if(farmer&&Math.hypot(x-farmer[0],z-farmer[1])<1.08)continue;
-        const h=(green?.42:.82)*(.83+.32*q+.09*sin(x+z)),c=green?0x8fc037:0xb5aa34;
-        blade(x,y,z,x-.17,y+h*.86,z+.11,.048,c);
-        blade(x,y,z,x+.13,y+h*.94,z-.13,.045,green?0x51a339:0xd69a28);
-        blade(x,y,z,x+.055,y+h,z+.03,.041,green?0xc1d94c:0xf6c143);
+        const vigor=.5+.26*sin(x*1.83+z)+.24*cos(z*3.6-x*.7);
+        if(q<.22-.24*vigor)continue;
+        const h=(green?.44:.82)*(.64+.29*q+.41*vigor),lean=.04+.15*q;
+        const c=green?(vigor>.52?0x73932e:0x9caa36):(vigor>.6?0xa39935:0xbf9134);
+        for(let l=0;l<5;l++){
+          const a=2.4*l+q*6,reach=.12+.16*grid(j+l,r);
+          blade(x,y,z,x+cos(a)*reach,y+h*(.61+.26*sin(a)),z+sin(a)*reach,.036,l%2?c:green?0x476d28:0x86702d);
+        }
+        blade(x,y,z,x+lean,y+h,z+.03,.028,green?0xb4c64b:0xe7bb54);
         if(!green){
-          blade(x+.055,y+h,z+.03,x+.23,y+h-.046,z+.07,.071,0xffdf6b,1,1);
-          blade(x+.18,y+h-.025,z+.06,x+.26,y+h-.23,z+.13,.058,q>.4?0xffc441:0xe89f26,1,1);
+          // Heavy grain clusters follow a drooping rachis, with alternating awns.
+          for(let l=0;l<5;l++){
+            const t=l*.2,u=t+.2,X=x+lean+.19*t,Y=y+h-.18*t*t,Z=z+.03+.11*t;
+            blade(X,Y,Z,x+lean+.19*u,y+h-.18*u*u,z+.03+.11*u,.029,l%2?0xd89e37:0xffda79,1,1);
+            if(l%2)blade(X,Y,Z,X+.084,Y-.093,Z-.055,.024,0xf0be58,1,1);
+          }
         }
       }
     }
@@ -246,6 +260,19 @@ function riceTerraces(T,k,o){
     geom.setAttribute('position',new T.Float32BufferAttribute(batch.p,3));
     geom.setAttribute('color',new T.Float32BufferAttribute(batch.c,3));geom.computeVertexNormals();
     const mesh=new T.Mesh(geom,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:batch===water?.19:.95}));
+    mesh.material.customProgramCacheKey=()=>batch===water?'paddy':'bank';
+    mesh.material.onBeforeCompile=s=>{
+      Object.assign(s.uniforms,{silt:{value:k.mineral},wind:k.time});
+      s.vertexShader='varying vec3 terrace;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        terrace=position;`);
+      s.fragmentShader='uniform sampler2D silt;uniform float wind;varying vec3 terrace;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        ${batch===water?`
+          vec4 wave=texture2D(silt,terrace.xz*vec2(.12,.44)-wind*.017);
+          diffuseColor.rgb=mix(diffuseColor.rgb,fogColor,.11+.19*wave.r+.12*(wave.g-.5));`:`
+          vec4 earth=texture2D(silt,terrace.xz*.32+terrace.y*vec2(.23,.76));
+          diffuseColor.rgb*=.19+earth.r+.66*earth.g;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.082,.021),.58*smoothstep(.47,.71,earth.r));`}`);
+    };
     mesh.receiveShadow=true;yard.add(mesh);
   }
   farmHands(T,k,o,workers);

@@ -1089,7 +1089,12 @@ function makeCove(T,scene,sun,mountains={value:null}){
     m.onBeforeCompile=shader=>{
       shader.uniforms.breeze=time;
       shader.vertexShader='uniform float breeze;\n'+(leaves?'':'attribute float bend;\n')+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-        transformed.x+=${leaves?'.023':'bend*.092'}*(sin(breeze*1.43+position.z*1.37+position.x*.93)+.31*sin(2.85*breeze+position.z*3.1));`);
+        ${leaves?`transformed.x+=.023*(sin(breeze*1.43+position.z*1.37+position.x*.93)+.31*sin(2.85*breeze+position.z*3.1));`:`
+        float front=position.x*.72+position.z*.41-breeze*1.92;
+        float gust=smoothstep(-.72,.97,sin(front+.64*sin(position.z*1.7+breeze*.54)));
+        float lean=bend*(.035+.174*gust+.041*sin(front*2.6+position.z));
+        transformed+=vec3(lean,-.93*lean*lean,.46*lean);
+        vColor.rgb*=1.+bend*(.42*gust-.19);`}`);
       shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`vec3 normal=normalize(mat3(viewMatrix)*vec3(-.15,1.,.17)); vec3 nonPerturbedNormal=normal;`);
     };
     m.customProgramCacheKey=()=>leaves?'leaves':'blades';
@@ -1484,7 +1489,7 @@ function makeCove(T,scene,sun,mountains={value:null}){
   const standard=riverStandards(T,{yard,canvas,box,pole,ball,beam,xyz,shine,time});
   standard(-10.1,.58,4.8,-1,.14);standard(-.2,-1,4.78,1,.14);
   solid.push([-10.1,.58,.32],[-.2,-1,.32]);
-  const updateOuter=outer.build({yard,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,stoneMat,sector,standard,willow,ginkgo,bamboo,blackPine,river,gallery});
+  const updateOuter=outer.build({yard,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,stoneMat,sector,standard,willow,ginkgo,bamboo,blackPine,river,gallery,mineral,time});
   // 三潭印月 and 迎客松. The bay keeps the famous West Lake mark: three stone
   // lantern pagodas standing in the water, each a plinth, a drum with five lit
   // openings and a small 宝顶. They are placed after the survey, with the
