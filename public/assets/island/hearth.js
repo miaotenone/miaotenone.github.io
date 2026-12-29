@@ -166,7 +166,18 @@ window.makeHearth = function (T,effect) {
     grad.addColorStop(0,c);grad.addColorStop(1,'transparent');dot(ctx,grad,x,y,r);
   }
   const timber=texture(512,256,(ctx,w,h)=>{
-    fill(ctx,'#f6eee7',0,0,w,h);
+    // Cut through warped growth rings. Periodic coordinates keep knots and
+    // latewood continuous across the repeating board UVs.
+    const pixels=ctx.createImageData(w,h);
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+      const u=tau*i/w,v=tau*j/h;
+      const knot=1/(1+32*(1-cos(u-2))+13*(1-cos(v-3)));
+      const rings=23*v+4*sin(v*2+sin(u))+.68*cos(3*u+v)+14*knot;
+      const seam=pow(.5+.5*cos(rings),5),fibre=sin(4*rings+.37*sin(7*u));
+      const tone=233-54*seam+12*fibre-46*knot+17*cos(3*v+sin(u));
+      pixels.data.set([tone,tone-7-16*seam,tone-14-21*seam,255],4*(j*w+i));
+    }
+    ctx.putImageData(pixels,0,0);
     for(let i=0;i<280;i++){
       const y=rnd()*h, points=[];
       for(let x=0;x<=w;x+=4)points.push([x,y+2*sin(tau*x/w+y/14)+1.4*sin(2*tau*x/w)+2.8*sin(tau*x*3/w)*cos(y/28)]);
@@ -175,7 +186,7 @@ window.makeHearth = function (T,effect) {
     grain(ctx,w,h,11000,.05);
   });
   timber.wrapT=timber.wrapS=T.RepeatWrapping;
-  const wood=matte({map:timber,roughness:.56}),glaze=matte({roughness:.23});
+  const wood=matte({map:timber,bumpMap:timber,bumpScale:.008,roughness:.44}),glaze=matte({roughness:.23});
   function print(map,options={}){return matte({map,...options})}
   function card(m,x,y,z,w,h,up=false,c=0xffffff){
     const g=new T.PlaneGeometry(w,h);if(up)g.rotateX(-pi/2);put(m,c,g,x,y,z);
@@ -978,6 +989,7 @@ window.makeHearth = function (T,effect) {
   at(-3.055,.06,.156,.73,()=>{
     shadow(0,.004,0,4.66,3.527);shadow(0,-.055,0,4.79,3.613);
     for(const s of signs)for(const t of signs){
+      shadow(s*.851,.009,t*.684,.69,.65);
       rod(walnut,[s*.851,.012,t*.684],[s*.76,.369,t*.601],.101,.134);
       cyl(brass,s*.836,.075,t*.668,.102,.113,.102,metal);
     }
@@ -1133,7 +1145,7 @@ window.makeHearth = function (T,effect) {
       disc(brass,0,.216,.218,.017,.011,metal);
     });
     for(const [x,z] of [[.23,.307],[-.137,.423]]){
-      shadow(x,.72,z,.471,.48);cyl(cream,x,.804,z,.061,.174,.106,glaze);cyl(0x783015,x,.891,z,.093,.006,.093,glaze);
+      shadow(x,.72,z,.471,.48);shadow(x,.722,z,.218,.215);cyl(cream,x,.804,z,.061,.174,.106,glaze);cyl(0x783015,x,.891,z,.093,.006,.093,glaze);
       ring(brass,x,.891,z,.103,.008,true);ring(teal,x,.79,z,.086,.011,true);
     }
     shadow(.34,.717,-.204,.65,.58);candle(.313,.719,-.235,.095,.309);candle(.484,.719,-.079,.079,.18);candle(.172,.719,-.061,.062,.122);
@@ -1439,6 +1451,31 @@ window.makeHearth = function (T,effect) {
   sun.shadow.camera.updateProjectionMatrix();
   sun.target.position.set(-1.071,0,1.04);fillLight.position.set(-2.7,4.21,4.41);
   scene.add(hemi,sun,sun.target,fillLight);
+  // Sample the round aperture along the sun direction in one instanced draw.
+  // Opaque furniture clips the slices; the two shutters slide with the sash.
+  const shaft={value:new V()},scatter={value:0},opening={value:0};
+  const layers=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2*wr,2*wr));
+  layers.instanceCount=12;
+  const dust=new T.Mesh(layers,new T.ShaderMaterial({
+    uniforms:{shaft,scatter,opening},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform vec3 shaft;varying vec2 aperture;varying float travel;
+      void main(){
+        travel=(float(gl_InstanceID)+.5)/12.;aperture=position.xy;
+        vec3 p=position+shaft*travel;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:`uniform float scatter,opening;varying vec2 aperture;varying float travel;
+      void main(){
+        float edge=.05+travel*.55;
+        float iris=1.-smoothstep(1.855-edge,1.855,length(aperture));
+        float panel=smoothstep(1.14,1.25,abs(aperture.x)-opening*.682);
+        vec2 bar=abs(fract(aperture/vec2(.37,.52)+.5)-.5);
+        float lattice=mix(.18,.81,smoothstep(.04,.19,min(bar.x,bar.y)));
+        float beam=iris*mix(1.,lattice,panel)*(1.-travel);
+        gl_FragColor=vec4(1.,.68,.32,scatter*beam);
+      }`
+  }));
+  dust.position.set(wc,wy,wz+.04);dust.frustumCulled=false;scene.add(dust);
   function point(x,y,z,c,power,dist){
     const l=new T.PointLight(c,power,dist,2);l.position.set(x,y,z);scene.add(l);return l;
   }
@@ -1479,16 +1516,20 @@ window.makeHearth = function (T,effect) {
     weather.time.value=t;weather.wet.value+=((raining?1:0)-weather.wet.value)*(1-Math.exp(-3.73*dt));
     seascape(hour,n,dusk);
     screenTint(screen.color,n).multiplyScalar((.84-.19*n)*(1-.26*weather.wet.value));
-    skyTint(hemi.color,n);hemi.intensity=1.26-.62*n;
+    skyTint(hemi.color,n);hemi.intensity=.99-.35*n;
     groundTint(hemi.groundColor,n);
     if(Math.abs(shadowHour-hour)>.016){
-      sun.position.set(1.119+.964*sin(hour*pi/12),4.42-dusk*1.25,-3.67);
+      sun.position.set(.52+.964*sin(hour*pi/12),4.42-dusk*1.25,-3.67);
+      shaft.value.subVectors(sun.target.position,sun.position).setLength(6.1);
       shadowHour=hour;sun.shadow.needsUpdate=true;
     }
-    sun.intensity=(3.314-1.73*n)*(1-.76*weather.wet.value);
+    sun.intensity=(4.96-3.38*n)*(1-.76*weather.wet.value);
+    opening.value=sash;
+    scatter.value=(.018+.024*dusk)*(1-n)*(1-.89*weather.wet.value);
+    dust.visible=scatter.value>.001;
     sunTint(sun.color,dusk).lerp(moonTint,n);
-    fillLight.intensity=.92-.53*n;
-    bounceTint(bounce.color,n);bounce.intensity=6.02-.94*n;
+    fillLight.intensity=.68-.29*n;
+    bounceTint(bounce.color,n);bounce.intensity=7.8-2.72*n;
     const f=sin(6.12*t)+.38*cos(12.94*t)+.28*sin(18.4*t);
     flameLight.intensity=(3.014+.747*n)*(1+.068*f);
     reading.intensity=3.39+2.18*n;deskLight.intensity=3.41+2.51*n;pool.intensity=(.41+1.48*n)*(1+.076*f);
