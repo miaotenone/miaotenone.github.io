@@ -1,0 +1,18 @@
+/* Keep the folded record small; the open list shows the full local filename. */
+#radio #unfold,#radio #unfold span{min-width:0}
+#radio .record,#radio #play{flex-shrink:0}
+#radio .record i{background:linear-gradient(150deg,#eee3bd 34%,#84aa8e 35% 45%,#346b62 46% 66%,#163f3d 67%)}
+#radio #unfold strong{min-width:0;max-width:8em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hud #radio:has(#queue[hidden]) #unfold strong{max-width:5em}
+#radio #queue [data-song],#radio #chooseAudio{gap:7px;padding:5px 6px;min-height:36px;height:auto;line-height:1.45;text-align:left}
+#radio #queue bdi{overflow-wrap:anywhere;min-width:0}
+#radio #chooseAudio{width:100%;justify-content:flex-start}
+#radio #chooseAudio small{margin-left:auto;font-size:11px}
+#radio #queue [role=status]:not(:empty){font-size:12px;line-height:1.55;padding:5px 6px}
+#radio #queue [data-song] small{white-space:nowrap}
+#radio #seek:disabled{cursor:default;opacity:.55}
+#radio .timeline time{white-space:nowrap}
+#radio input[type=range]{box-sizing:content-box;border-block:9px solid transparent;background-clip:padding-box!important}
+@media(max-width:900px){
+  #musicSlot #radio:has(#queue:not([hidden])){z-index:6}
+}

@@ -1,0 +1,214 @@
+---
+import { getCollection, render } from 'astro:content';
+import { postPath, siteUrl } from '../lib/routes';
+import projects from '../content/projects.json';
+import album from '../content/album.json';
+
+const styles = ['airmail', 'tide-map', 'map34', 'fish-friend', 'river', 'open-doors', 'deck35'];
+const posts = await getCollection('posts');
+const data = {
+  entries: posts.map(({ data }) => data),
+  projects,
+  prints: album,
+};
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>DiRJ 的理想岛居</title>
+    <meta name="description" content="跟着大肥鱼沿东字形江洲走过故居、梯田和书亭，在橘子洲头看日出。" />
+    <link rel="icon" href={siteUrl('media/whale-avatar.png')} />
+    {styles.map((name) => (
+      <link rel="stylesheet" href={siteUrl(`assets/island/${name}.css`)} />
+    ))}
+  </head>
+  <body class="loading" data-base={siteUrl('')} data-island={JSON.stringify(data)}>
+    <img id="plate" alt="大鱼之家的海岛风景" hidden />
+    <canvas
+      id="sea"
+      data-walker={siteUrl('assets/island/dafeiyu-walker.glb')}
+      aria-label="WASD 移动，C 上下车，E 互动，F 进屋，M 打开地图。"
+    ></canvas>
+    <canvas id="drift" aria-hidden="true"></canvas>
+    <main id="hud">
+      <div id="corner">
+        <button id="clock" aria-expanded="false" aria-controls="times" title="切换光照时间和画质">
+          <svg class="river-seal" aria-hidden="true" viewBox="0 0 44 48" width="44" height="48" fill="none">
+            <rect x="1" y="1" width="42" height="46" rx="7" fill="#ad392b" stroke="#fae3ac" />
+            <circle cx="27" cy="14" r="6.1" fill="#ffe3a2" />
+            <path
+              d="M6 27Q11 26 15 13Q17 10 20 19L24 25M12 29Q19 28 24 22Q26 20 31 24L37 26M7 33Q15 30 22 32T37 31M13 38Q17 36 22 37T33 36"
+              stroke="#fff2ce"
+              stroke-width="1.7"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span>
+            <strong>
+              DiRJ <span>的理想岛居</span>
+            </strong>
+            <span class="line">
+              <span id="location">大鱼之家</span>
+              <span id="hour"></span>
+            </span>
+          </span>
+        </button>
+        <nav id="times" hidden aria-label="光照时间和画质"></nav>
+      </div>
+      <div id="head">
+        <nav id="shelf" aria-label="博客">
+          <button id="open" data-i="house" title="返回博客 · B">
+            返回博客
+          </button>
+          <button id="docs" data-i="book-open">
+            文档
+          </button>
+          <button id="album" data-i="images" title="海岛相册" aria-label="相册">
+            相册
+          </button>
+          <button id="projects" data-i="folder-code" title="个人项目" aria-label="项目">
+            项目
+          </button>
+        </nav>
+      </div>
+      <button id="floor" data-i="layers" hidden>
+        上楼
+      </button>
+      <nav class="tools" id="tools" aria-label="工具">
+        <button
+          id="search"
+          data-i="search"
+          title="搜索 · Ctrl K 或 /"
+          aria-label="搜索"
+          aria-keyshortcuts="Control+k Meta+k /"
+        >
+          搜索
+        </button>
+        <button id="help" title="操作指南 · ?" aria-label="操作指南" data-i="help"></button>
+      </nav>
+      <aside id="radio" aria-label="海岛电台"></aside>
+      <div class="nearby">
+        <button id="door" data-i="house" hidden title="进屋 · F">
+          <kbd>F</kbd>进屋
+        </button>
+        <button id="letter" hidden>
+          <kbd>E</kbd>
+          <span data-i="book-open"></span>
+          <span>看文章</span>
+        </button>
+      </div>
+      <button id="tour" data-i="pause" hidden>
+        兜风中 · 停车
+      </button>
+      <div id="glimmers" aria-hidden="true"></div>
+      <div id="pins" role="group" aria-label="触碰房间里的物件"></div>
+      <div id="writing" hidden>
+        <textarea
+          id="lineNote"
+          aria-label="窗边手记，仅保存在本机"
+          maxlength="800"
+          rows="2"
+          placeholder="提笔写下今天的心事……"
+        ></textarea>
+        <button id="putAway" title="只保存在这台设备的浏览器里">
+          收笔
+        </button>
+      </div>
+      <button id="leave" data-i="arrow-left" title="出门 · F">
+        出门
+      </button>
+      <div id="toast" role="status" hidden></div>
+      <aside id="radar" aria-label="跟随小地图"></aside>
+      <div id="rides">
+        <button id="ride" title="上下车 · C">
+          下车
+        </button>
+        <button id="swim" data-i="waves">
+          去海边
+        </button>
+      </div>
+      <div id="hints">
+        <span>
+          <kbd>W</kbd>
+          <kbd>A</kbd>
+          <kbd>S</kbd>
+          <kbd>D</kbd>移动
+        </span>
+        <span>
+          <kbd>Space</kbd>跳跃
+        </span>
+        <span id="hintTouch">按住画面拖动移动</span>
+      </div>
+      <nav class="dial" aria-label="切换探索镜头">
+        <button id="prev" aria-label="上一个镜头" title="上一个镜头 · ←" data-i="chevron-left"></button>
+        <span aria-live="polite"></span>
+        <button id="next" aria-label="下一个镜头" title="下一个镜头 · →" data-i="chevron-right"></button>
+      </nav>
+      <div id="foot" class="tools">
+        <button
+          class="key"
+          id="sound"
+          aria-label="开启环境音"
+          title="开启环境音"
+          aria-pressed="false"
+          data-i="silent"
+        ></button>
+        <button
+          class="key"
+          id="reset"
+          title="回到家门口 · R"
+          aria-label="回到家门口"
+          data-i="rotate-ccw"
+        ></button>
+      </div>
+      <button class="key" id="jump">
+        跳跃
+      </button>
+      <div id="joy" hidden>
+        <i></i>
+      </div>
+      <div id="stillNote" hidden>
+        静态预览 · 可切换时间和阅读文章
+      </div>
+    </main>
+    <div id="companion">
+      <button id="buddy" aria-label="大肥鱼桌宠，点击聊天" aria-expanded="false" aria-controls="pond">
+        <img class="island-icon" src={siteUrl('media/whale-avatar.png')} alt="" />
+      </button>
+    </div>
+    <aside id="pond" aria-label="和大肥鱼聊天" hidden></aside>
+    <button class="key" id="return" aria-label="显示界面" data-i="eye" hidden></button>
+    <dialog aria-label="岛上阅读">
+      <button id="dismiss" data-i="x" aria-label="关闭"></button>
+      <article id="paper"></article>
+    </dialog>
+    <div id="curtain" aria-hidden="true"></div>
+    <div id="splash" role="status">
+      <img
+        width="88"
+        height="88"
+        style="border-radius:50%;box-shadow:0 0 0 2px #ffefd144,0 12px 34px #100b2655"
+        src={siteUrl('media/whale-avatar.png')}
+        alt=""
+      />
+      <span>大肥鱼正在上车</span>
+    </div>
+    {posts.map(async (post) => {
+      const { Content } = await render(post);
+      return (
+        <template id={'post-' + post.data.id}>
+          <h1>{post.data.title}</h1>
+          <Content />
+          <a href={siteUrl(postPath(post.data))}>在阅读页打开</a>
+        </template>
+      );
+    })}
+    <script>
+      import { mountIsland } from '../lib/island';
+      mountIsland(document.body.dataset.base!);
+    </script>
+  </body>
+</html>

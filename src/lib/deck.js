@@ -80,10 +80,10 @@ function bambooStream() {
     mix(volume, balance);
     return ctx.resume();
   }
-  return { play, pause, mix };
+  return { play, pause, mix, dispose: () => ctx.close() };
 }
 // The same deck travels between the reading sidebar and the island HUD.
-export function recordDeck({ icon }) {
+export function recordDeck({ icon, onSpin = () => {} }) {
   const root = document.querySelector('#radio'),
     $ = (q) => root.querySelector(q);
   const format = (n) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
@@ -144,6 +144,7 @@ export function recordDeck({ icon }) {
       canPause = on || loading;
     root.classList.toggle('buffering', loading);
     root.classList.toggle('playing', on);
+    onSpin(on);
     play.innerHTML = icon(canPause ? 'pause' : 'play', 17);
     play.title = canPause ? '暂停' : '播放';
     play.setAttribute('aria-label', play.title);
@@ -192,11 +193,13 @@ export function recordDeck({ icon }) {
     sync();
   }
   // Fetch a seekable copy on first playback, even on hosts without byte ranges.
+  let disposed = false;
   async function loadPiano() {
     try {
       const response = await fetch(siteUrl('media/zhao-haiyang-489600554.mp3'), { mode: 'same-origin' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const blob = await response.blob();
+      if (disposed) return;
       pianoURL = URL.createObjectURL(blob.slice(0, blob.size, 'audio/mpeg'));
     } finally {
       pianoRequest = null;
@@ -347,10 +350,23 @@ export function recordDeck({ icon }) {
     progress();
   };
   for (const row of songs) row.onclick = () => (row === song ? toggle() : start(row));
-  document.addEventListener('pointerdown', (e) => {
+  function outside(e) {
     if (!queue.hidden && !root.contains(e.target)) expand(false);
-  });
+  }
+  document.addEventListener('pointerdown', outside);
+  function dispose() {
+    disposed = true;
+    document.removeEventListener('pointerdown', outside);
+    pause();
+    clearPending();
+    stream?.dispose();
+    audio.removeAttribute('src');
+    audio.load();
+    audio.remove();
+    if (pianoURL) URL.revokeObjectURL(pianoURL);
+    if (localURL) URL.revokeObjectURL(localURL);
+  }
   label();
   setLevel();
-  return { toggle, expand, playing };
+  return { toggle, expand, playing, dispose };
 }

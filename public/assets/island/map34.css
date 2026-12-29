@@ -1,0 +1,101 @@
+/* 山海图 · cinnabar lacquer, gold leaf, silk and ink. */
+#radar,dialog:has(#paper .ink-chart){
+  --ink-red:#54100f;--brass:#edbf70;--silk:#fff3cd;--lacquer:#b61d13;
+  --brush:"Kaiti SC",KaiTi,STKaiti,"Songti SC",SimSun,serif;
+}
+#radar .tide-pointer svg,.ink-chart .you svg{display:block;width:100%}
+dialog:has(#paper .ink-chart){
+  width:min(980px,calc(100vw - 12px),max(310px,calc(98dvh - 148px)));max-width:calc(100vw - 12px);max-height:98dvh;
+  background:radial-gradient(ellipse at 35% -5%,#c72a17,transparent 70%),linear-gradient(116deg,#8f1711,#660b0e 60%,#91130f);
+  color:var(--silk);border:1px solid var(--brass);border-radius:8px;
+  box-shadow:inset 0 0 0 4px #730e0c,inset 0 0 0 5px #fbc67499,0 20px 80px #21080699;
+  animation:none;
+}
+dialog:has(#paper .ink-chart)::before{display:none}
+dialog:has(#paper .ink-chart)::backdrop{background:#2e100e99;backdrop-filter:blur(6px)}
+dialog:has(.ink-chart) #dismiss{position:absolute;top:11px;right:12px;margin:0;background:#680c0a80;color:var(--silk);border:1px solid #efbb6aad}
+#paper:has(.ink-chart){padding:11px clamp(10px,1.85vw,17px) 14px;line-height:1.3;font-family:var(--brush)}
+#paper:has(.ink-chart) .map-head{display:flex;align-items:center;gap:8px;margin:0 0 10px;min-height:35px;padding-right:44px}
+#paper .map-head h2{margin:0;font:700 clamp(22px,4.4vw,30px)/1.1 var(--brush);letter-spacing:.09em;color:var(--silk);white-space:nowrap;text-shadow:0 2px 1px #65100c}
+#paper .map-head span{font:500 clamp(12px,2.6vw,15px)/1.3 var(--brush);letter-spacing:.06em;color:#ffdd97;opacity:1;margin-left:5px}
+#paper .map-head .seal{display:block;flex:none;box-sizing:content-box;width:2em;padding:3px;font:700 11px/1 var(--brush);color:var(--ink-red);background:#ffdc8d;border:1px solid var(--brass);outline:1px solid #8b2418;outline-offset:-3px;rotate:-4deg}
+#paper .atlas-tools{margin-left:auto;display:flex;align-items:center;font:bold 14px/1 var(--brush);border:1px solid #efbb6a99;border-radius:4px;background:#5c0a0a99}
+#paper .atlas-tools button{width:34px;height:33px;color:#ffdf9c;font:500 20px/1 sans-serif}
+#paper .atlas-tools output{width:43px;text-align:center;color:var(--silk);font:bold 13px/1 Georgia,serif;font-variant-numeric:tabular-nums}
+#paper .atlas-tools button:last-child{width:48px;font:bold 15px/1 var(--brush);border-left:1px solid #efbb6a88}
+#paper .atlas-tools button:disabled{opacity:.44;cursor:default}
+#paper .ink-chart{
+  container-type:inline-size;margin:0;border:1px solid #ffdb82;border-radius:2px;box-shadow:0 0 0 2px #6c180d,0 0 0 3px #ffcb7199;
+  font-family:var(--brush);isolation:isolate;user-select:none;touch-action:none;overflow:clip;position:relative;
+}
+.ink-chart::after{content:"";position:absolute;inset:3px;pointer-events:none;border:1px solid #78422680;box-shadow:0 0 0 3px #ffecae88}
+.ink-chart.can-pan{cursor:grab}
+.ink-chart.panning.can-pan,.ink-chart.panning.can-pan [data-stop]{cursor:grabbing}
+.ink-chart .atlas-sheet{position:relative;transform-origin:0 0;--pin:1}
+.ink-chart canvas{display:block;width:100%;height:auto}
+.ink-chart .atlas-lines{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-linecap:round;pointer-events:none}
+.ink-chart .atlas-sheet>:is(button,span,.you,.luopan){position:absolute;translate:-50% -50%;scale:var(--pin);pointer-events:none}
+.ink-chart .atlas-sheet .luopan{width:clamp(39px,16cqw,121px);filter:drop-shadow(0 2px 2px #4b230840)}
+.ink-chart .luopan circle:first-child{fill:#8b1511;fill-opacity:.94;stroke:#ffd781;stroke-width:.65}
+.ink-chart .luopan circle:nth-child(2){stroke:#f5b95b;stroke-width:.25}
+.ink-chart .luopan>path{stroke:#ffda8a}
+.ink-chart .luopan text{fill:var(--silk);font-family:var(--brush)}
+.ink-chart .luopan g path:first-child{fill:#fff0c6}
+.ink-chart .luopan g path:nth-child(2){fill:#cc861e}
+.ink-chart .luopan g:first-of-type path:first-child{fill:#ff5425}
+.ink-chart .luopan g:first-of-type text{fill:#ffdc72}
+.ink-chart .luopan circle:last-child{fill:#9f170e;stroke:#ffda74}
+.ink-chart .atlas-sheet>span{color:#213e3d;font:700 clamp(10px,2.6cqw,19px)/1 var(--brush);letter-spacing:.27em;text-shadow:0 0 4px #fff3d6,0 0 2px #fff3d6;white-space:nowrap}
+.ink-chart .atlas-sheet :is(.strait,.sunrise){writing-mode:vertical-rl}
+.ink-chart .atlas-sheet span.sunrise{color:#7c1b0f;font-size:clamp(10px,2.2cqw,16px)}
+#paper .ink-chart .atlas-sheet button[data-stop]{
+  display:flex;flex-direction:column;align-items:center;gap:1px;padding:0;translate:-50% -50%;background:none;border:none;box-shadow:none;
+  font:700 clamp(11px,2.85cqw,19px)/1.15 var(--brush);color:var(--silk);letter-spacing:.035em;touch-action:none;
+  pointer-events:auto;transition:none;white-space:nowrap;outline:none;
+}
+#paper .ink-chart .atlas-sheet button[data-stop] b{
+  translate:none;padding:.21em .48em .24em;order:-1;border-radius:3px;background:linear-gradient(#bd2415,#861009);border:1px solid #ffe194;
+  box-shadow:0 1px 3px #4e200dc9,inset 0 0 0 1px #78120a,inset 0 0 0 2px #f4b957a6;text-shadow:0 1px 1px #6b100d;
+}
+#paper .ink-chart .atlas-sheet button[data-stop] svg{display:block;width:clamp(20px,6.65cqw,50px);filter:drop-shadow(0 1px #fff3d6) drop-shadow(0 -1px #fff3d6) drop-shadow(0 2px 1px #582712a6)}
+#paper .ink-chart .atlas-sheet button[data-stop]:is(:hover,:focus-visible) b{background:#66120e;outline:2px solid var(--silk)}
+#paper .ink-chart .you{width:clamp(16px,4.4cqw,28px);height:auto;border:0;background:#55200dd6;box-shadow:0 0 0 1.5px #ffdc78,0 0 0 2.5px #64200caa,0 1px 4px 3px #fed86b80}
+#paper .chart-key{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:38px;margin:3px 0;font-size:clamp(12px,2.8vw,16px)}
+#paper .chart-key strong{display:flex;align-items:center;gap:5px}
+#paper .chart-key svg{width:18px;rotate:var(--heading)}
+#paper:has(.ink-chart) .links{border-top:1px solid #ffc86866;padding-top:9px}
+#paper:has(.ink-chart) .links button{font:700 clamp(14px,3vw,16px)/1.2 var(--brush);color:var(--silk);min-height:40px;padding:7px 13px;border:1px solid #f5c377ad;border-radius:4px}
+#paper:has(.ink-chart) .links .primary{color:var(--ink-red);background:linear-gradient(#ffe4a2,#f4ba55)}
+#paper:has(.ink-chart) .links button:is(:hover,:focus-visible),#paper .atlas-tools button:enabled:is(:hover,:focus-visible),dialog:has(.ink-chart) #dismiss:hover{background:#cc3419;color:#fff6d5}
+#paper:has(.ink-chart) button:focus-visible,dialog:has(.ink-chart) #dismiss:focus-visible{outline:2px solid var(--silk);outline-offset:1px}
+@container(max-width:365px){
+  #paper .ink-chart .atlas-sheet button[data-stop]{gap:0;letter-spacing:0}
+  #paper .ink-chart .atlas-sheet button[data-stop] b{padding:1px 3px 2px}
+  #paper .ink-chart .atlas-sheet button[data-stop] svg{width:18px}
+}
+@container(max-width:315px){
+  #paper .ink-chart .atlas-sheet button[data-stop] b{line-height:1.05;padding:1px 2px}
+  #paper .ink-chart .atlas-sheet button[data-stop] svg{width:17px}
+}
+@media(max-width:550px),(max-height:640px){#paper .map-head span{display:none}}
+@media(max-width:380px){
+  #paper:has(.ink-chart) .map-head{gap:4px;padding-right:38px}
+  #paper:has(.ink-chart) .links button{padding-inline:6px;font-size:13px;gap:4px}
+  #paper .atlas-tools button{width:31px}
+  #paper .atlas-tools button:last-child{width:40px;font-size:13px}
+  #paper .atlas-tools output{width:36px;font-size:12px}
+}
+@media(max-width:325px){#paper .map-head .seal{display:none}#paper .map-head h2{font-size:20px}}
+@media(max-width:300px){#paper .atlas-tools output{display:none}#paper:has(.ink-chart) .links button{font-size:12px;padding-inline:4px}}
+@media(max-height:575px) and (min-width:510px){
+  dialog:has(#paper .ink-chart){width:min(calc(100vw - 12px),calc(98dvh + 174px))}
+  #paper:has(.ink-chart){display:grid;grid-template-columns:minmax(0,1fr) 162px;gap:4px 13px;align-items:center;padding:10px}
+  #paper .ink-chart{grid-column:1;grid-row:1/4}
+  #paper:has(.ink-chart) .map-head{flex-wrap:wrap;padding-right:0;margin:0;gap:7px}
+  #paper .map-head h2{font-size:23px}
+  #paper .atlas-tools{margin-left:0}
+  #paper:has(.ink-chart) .chart-key,#paper:has(.ink-chart) .links{flex-direction:column;align-items:flex-start;font-size:13px;gap:3px;padding-block:2px;margin:0}
+  #paper:has(.ink-chart) .chart-key nav{gap:1px}
+  #paper:has(.ink-chart) .chart-key nav button{padding-inline:6px;min-height:30px;font-size:13px}
+  #paper:has(.ink-chart) .links button{width:100%;font-size:14px;padding-inline:5px;white-space:nowrap;justify-content:center;min-height:36px}
+}

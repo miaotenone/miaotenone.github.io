@@ -1,0 +1,90 @@
+/* Pocket chart. The HUD can override --tide-right / --tide-bottom on #hud. */
+#radar{
+  --size:188px;--key:32px;--inset:5px;--mark:21px;--needle:27px;--tuck:2px;
+  --side:max(var(--pad,18px),env(safe-area-inset-right));
+  --base:max(var(--bottom,18px),env(safe-area-inset-bottom));
+  --dx:0px;--dy:0px;
+  position:absolute;z-index:1;pointer-events:none;isolation:isolate;
+  right:var(--tide-right,calc(var(--side) + var(--dx)));
+  bottom:var(--tide-bottom,calc(var(--base) + var(--dy)));
+  width:var(--size);height:var(--size);color:#fff4d4;
+}
+body:is(.inside,.still,.blogging,.loading) #radar,
+#hud:has(#radio #queue:not([hidden])) #radar,#radar [hidden]{display:none}
+#radar button,#radar .tide-full{
+  position:absolute;display:grid;place-items:center;border:0;padding:0;margin:0;
+  border-radius:50%;cursor:pointer;color:inherit;touch-action:manipulation;
+  background:none;pointer-events:auto;-webkit-tap-highlight-color:transparent;
+}
+#hud.faded #radar,#hud.faded #radar *{pointer-events:none}
+#radar button:focus-visible{outline:2px solid #fff3cf;outline-offset:3px}
+#radar .tide-open{inset:var(--inset);box-shadow:0 4px 13px #0e15132e,0 1px 3px #0e151340}
+#radar .tide-open:active{transform:none}
+/* 朱漆 compass bezel with a ring of 山向 ticks and a fine line of reflected sky. */
+#radar .tide-open::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;
+  background:repeating-conic-gradient(#ffe78e 0deg 1.1deg,transparent 1.1deg 7.5deg),
+    linear-gradient(148deg,#dc361a,#7a0d0a 42%,#9c1711 68%,#df4420);
+  box-shadow:0 0 0 1px #5a0d07,inset 0 0 0 1.5px #ffdc80,inset 0 0 0 3px #841911;
+}
+#radar .tide-glass{
+  position:absolute;inset:6px;overflow:hidden;border-radius:50%;isolation:isolate;
+  background:repeating-linear-gradient(-45deg,#fff2bf13 0 1px,transparent 1px 5px),#9ac5b1;
+  box-shadow:0 0 0 1px #ffd475;
+}
+#radar .tide-glass::after{
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  box-shadow:inset 0 0 0 1px #68170e,inset 0 1px 9px #57221066;
+}
+#radar .tide-sheet{display:none}
+#radar .tide-icons{position:absolute;inset:0;width:100%;height:100%}
+#radar .tide-place{
+  min-width:5.4em;text-align:center;will-change:transform;
+  position:absolute;bottom:5%;left:50%;translate:-50%;white-space:nowrap;
+  background:linear-gradient(#b01c10,#750e0b);color:var(--silk);border:1px solid #ffcf6e;
+  font:700 clamp(10px,calc(var(--size)*.078),13px)/1.4 var(--brush);padding:0 .45em;letter-spacing:.05em;
+  box-shadow:0 1px 2px #4b100b80;
+}
+#radar .tide-north{position:absolute;inset:0;pointer-events:none}
+#radar .tide-north b{
+  position:absolute;top:-5px;left:50%;translate:-50%;border-radius:50%;
+  font:700 12px/17px "Kaiti SC",KaiTi,STKaiti,serif;width:18px;text-align:center;
+  color:#fff2bf;background:#bd2013;box-shadow:0 0 0 1.5px #ffd780,0 1px 3px #3d201a8a;
+}
+#radar button:not(.tide-open),#radar .tide-full{
+  width:var(--key);height:var(--key);box-sizing:border-box;
+  border:1px solid #f9cc73;background:linear-gradient(140deg,#c02315,#76100c);color:#fff0c2;
+  box-shadow:0 2px 5px #2d0e0b66,inset 0 0 0 2px #881308,inset 0 0 0 3px #f6b64866;
+}
+#radar .tide-plus{top:0;left:0}
+#radar .tide-minus{bottom:0;left:0}
+#radar .tide-fold{top:0;right:0}
+#radar .tide-full{
+  bottom:calc(-1 * var(--inset));right:calc(-1 * var(--inset));
+  color:#ffdf86;transition:background .18s;
+}
+#radar button:disabled{cursor:default;color:#fff0c377}
+#radar.tide-folded{--size:42px;--key:42px}
+#radar.tide-folded button:not(.tide-fold){display:none}
+@media(hover:hover){
+  #radar button:not(.tide-open):enabled:hover,#radar .tide-open:hover .tide-full{color:#80120c;background:#ffe099}
+}
+@media(max-width:740px),(pointer:coarse){
+  #radar{--size:144px;--inset:4px;--mark:17px;--needle:22px;--tuck:12px;--dy:124px}
+  #radar .tide-glass{inset:5px}
+  #radar .tide-north b{width:16px;line-height:16px;font-size:10px;top:-4px}
+}
+@media(max-width:740px) and (orientation:portrait){
+  #radar{--dy:66px;--size:clamp(114px,16dvh,144px);--key:30px}
+  #radar.tide-folded{--size:42px;--key:42px}
+}
+/* On low screens, sit alongside the turntable and the jump button. */
+@media(max-height:620px) and (orientation:landscape), (max-height:540px){
+  #radar{--size:116px;--inset:4px;--mark:15px;--needle:20px;--key:29px;--tuck:13px;--dy:0px;--dx:100px}
+  #radar .tide-glass{inset:4px}
+  #radar .tide-north b{width:14px;font-size:9px;line-height:14px;top:-3px}
+}
+@media(max-width:740px) and (orientation:landscape) and (max-height:620px), (max-width:740px) and (max-height:540px){
+  #radar{--dx:64px}
+}
+@media(prefers-reduced-motion:reduce){#radar button,#radar .tide-full{transition:none}}

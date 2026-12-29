@@ -1,0 +1,148 @@
+/* 游岛用青漆、素绢、细金边。阅读页沿用原主题。 */
+#hud{
+  --brocade:#f1c176;--lacquer:#591515ef;--rice:#fff5dc;--link:#ae291a;
+  --cut:9px;--rim:1px solid #d2af755e;--glass:#fff7e7f2;--ink:#183e39;
+  --song:'Songti SC','STSong','SimSun',serif;
+  --relief:inset 0 0 0 2px #591411, inset 0 0 0 3px #f5ce883a,0 4px 15px #491c1029;
+  background:linear-gradient(#24392e16,transparent 15%),linear-gradient(0deg,#09232332,transparent 14%);
+}
+#hud :is(#head,#corner,.tools){filter:none}
+#hud :is(#clock,#shelf,.tools,.dial,#floor,#rides,#jump,#leave){
+  background:linear-gradient(113deg,#ca3a2066,transparent),var(--lacquer);color:var(--rice);border:var(--rim);
+  border-radius:var(--cut);box-shadow:var(--relief);backdrop-filter:blur(13px);
+}
+#hud #clock{padding:7px 15px 7px 9px;gap:11px}
+#clock strong{font:600 21px/1.14 Georgia,serif;letter-spacing:.01em}
+#clock strong span{font:700 18px/1.25 var(--song);letter-spacing:.09em;vertical-align:1px}
+#clock .line{margin-top:5px;color:#fff6de}
+#clock #location{border-color:#fff1c74d}#hour{color:#f4d59d}
+#sound svg{will-change:transform}
+#sound[aria-pressed=true] svg path:first-child,#sound:not([aria-pressed=true]) svg path:last-child{opacity:0}
+/* Keep the clock frame and its blurred backdrop stable across place changes. */
+#clock #location{min-width:calc(4em + 10px);text-align:center;will-change:transform}
+#hud :is(#clock #hour svg,.dial svg,#shelf svg,#swim svg,#floor svg,#sound[aria-pressed=true]){color:var(--brocade)}
+#times{border-radius:var(--cut);padding:5px;background:var(--rice);border:1px solid #ac845a6e}
+#times button{border-radius:5px}#times [aria-pressed=true]{background:var(--lacquer)}
+#hud #times{max-height:calc(100dvh - var(--edge) - 89px);overflow:auto}
+#hud #times #quality{margin-top:4px;border-top:1px solid #ae773a6b}
+#hud #times #quality small{font-weight:650;opacity:1}
+#hud #shelf{gap:0;padding:0 4px}#hud #shelf button{position:relative;color:inherit;border-radius:4px;font-weight:500;letter-spacing:.08em}
+#shelf button+button:before{content:'';position:absolute;left:0;top:32%;height:36%;border-left:1px solid #f0d39440}
+#hud .tools>button{color:inherit;border:0;border-radius:4px;background:none}
+#hud #tools{border-radius:var(--cut) 0 0 var(--cut);border-right:0;box-shadow:0 4px 15px #102e2c29}
+#hud #foot{border-radius:0 var(--cut) var(--cut) 0;border-left:0;box-shadow:0 4px 15px #102e2c29}
+#hud #foot>button+button,#hud #tools>button+button{border-left:1px solid #f0d39423}
+#hud .tools svg{width:18px;height:18px}#hud #resume{color:var(--brocade)}
+#hud .dial{height:36px;border-radius:8px}#hud .dial button{border-radius:6px}
+#hud #rides{gap:0}#hud #rides button{border-radius:6px}#hud #ride{background:var(--link)}
+#hud #hints{font-size:12px;height:31px;gap:12px;padding:0 9px;border-radius:6px;background:#102c2ad4;color:#fff6e0;font-weight:500;bottom:calc(var(--bottom) + 65px)}
+#hints kbd{border-radius:3px;min-width:17px;height:19px;padding:0 4px;color:#ffdf9b;border-color:#d9b77787;font-size:11px}
+#hud .nearby{position:absolute;bottom:var(--bottom);left:50%;translate:-50%;display:flex;align-items:center;gap:8px;z-index:2}
+#hud .nearby button{position:relative;inset:auto;translate:none;border:1px solid #eac785c4;border-radius:8px;padding:8px 13px;min-height:42px;box-shadow:0 3px 14px #10252236;font-size:14px;letter-spacing:.08em}
+#hud .nearby button:after{display:none}#hud .nearby #letter{background:var(--rice)}
+#hud .nearby #door{background:var(--link);color:var(--rice)}#hud .nearby kbd{border:0;border-radius:4px}
+#hud .nearby #letter> :last-child{min-width:4.4em;text-align:center;will-change:transform}
+/* Reserve the lone prompt's layout along the road. When the house button
+   is available it still centres independently. */
+body:not(.inside):not(.still) #hud #door[hidden]+#letter[hidden]{display:inline-flex!important;visibility:hidden;pointer-events:none}
+#hud .nearby:has(#door[hidden]+#letter[hidden]){pointer-events:none}
+#hud #radio:has(#queue[hidden]){border-radius:var(--cut);background:var(--glass);border:1px solid #b99459a6;box-shadow:inset 0 0 0 3px #fff2d5,0 4px 16px #16363021}
+#hud #radio:has(#queue[hidden]) #play{border-color:#c38e65;background:#b33c29;color:var(--rice)}
+#hud #radio:has(#queue[hidden]) #unfold strong{font:700 16px/1.1 var(--song);letter-spacing:.15em}
+#hud #unfold small{font-size:10px;letter-spacing:.15em}#hud #toast{background:#143332e8;color:var(--rice);border:var(--rim);border-radius:7px;pointer-events:none}
+#hud #jump{border-radius:50%}#hud #jump:active{background:#b33c29}
+#hud #pins button{box-shadow:0 2px 8px #1e2c283b;border:1px solid #b99057}
+#hud #pins button[aria-pressed=true]{background:#d7ac6d;color:#163f39}
+@media(hover:hover){
+  #hud :is(.tools,#rides,#shelf,.dial,.nearby)>button:hover,#hud .nearby :is(#door,#letter):hover,#hud #leave:hover,#hud #floor:hover{color:#143430;background:#f3d398}
+  #hud :is(#shelf,.dial,#rides)>button:hover svg{color:#a73d26}
+}
+@media(min-width:1041px){
+  #hud #shelf button{padding:0 clamp(14px,1.33vw,25px)}
+  body:not(.inside) #hud #radio:has(#queue[hidden]){top:calc(var(--edge) + 60px);translate:0}
+  #hud #radio:has(#queue[hidden]) .record{width:40px;height:40px}
+  #hud #radio:has(#queue[hidden]) #unfold strong{min-width:70px}
+  #hud #radio:has(#queue[hidden]) .sleeve{padding:6px 10px 6px 7px;gap:11px}
+}
+@media(max-width:1040px){
+  #hud .river-seal{width:34px;height:41px}#clock strong{font-size:18px}#clock strong span{font-size:16px}
+  #hud #shelf button{padding:0 11px}
+}
+@media(max-width:900px){
+  #hud #clock .river-seal{display:none}#hud #shelf button{padding:0 8px}
+  #hud .nearby{left:calc(var(--pad) + 296px);translate:0}
+}
+@media(max-width:740px){
+  #hud{--cut:7px}#hud #clock{padding:6px 9px}#hud #clock strong{font-size:17px}#hud #clock strong span{font-size:15px;letter-spacing:.035em}#clock .line{margin-top:3px;gap:3px}
+  #hud #shelf button{font-size:13px;letter-spacing:.02em;padding:0 7px}#hud .dial{top:calc(var(--edge) + 55px)}#hud #head{top:calc(var(--edge) + 55px)}
+  #hud .nearby{left:var(--pad);bottom:calc(var(--bottom) + 58px);gap:6px}
+  #hud .nearby button{font-size:13px;min-height:40px;padding:8px 12px;letter-spacing:.03em}
+  #hud #hints,body:not(.inside) #hud #toast{bottom:calc(var(--bottom) + 104px)}
+  #hud #hints{font-size:11px;height:25px;padding:0 7px}
+  #hud #rides button{padding:0 9px}#hud #rides{left:calc(var(--pad) + 60px)}
+  body:not(.inside) #hud #toast{max-width:44vw}
+  #hud #tour{left:auto;right:calc(var(--pad) + 62px);translate:0}
+}
+@media(max-width:740px) and (orientation:portrait){
+  #hud #radar{top:calc(var(--edge) + 104px);bottom:auto;--size:clamp(112px,15vh,135px)}
+  #hud #radar.tide-folded{--size:42px}
+  #hud #radio:has(#queue[hidden]){top:calc(var(--edge) + 104px);translate:0;left:var(--pad);right:auto}
+  #hud #radio:has(#queue[hidden]) .sleeve{flex-direction:row;gap:9px;padding:4px 8px 4px 4px}
+}
+@media(max-width:385px){
+  #hud #clock{padding:7px}#hud #clock strong span{font-size:14px}#hud #shelf button{font-size:12px;padding:0 5px}
+  #hud #shelf{padding:0 2px}#hud #rides button{padding:0 8px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  #hud #hints{display:none}#hud .nearby{bottom:calc(var(--bottom) + 56px);left:var(--pad);translate:0}
+}
+#paper .chart-key nav{display:flex;align-items:center;gap:3px}
+#paper .chart-key nav button{padding:7px 10px;min-height:38px;color:var(--silk);font:700 15px/1.35 var(--brush);border-bottom:1px solid #ceac7088}
+#paper .chart-key nav button:hover{background:var(--lacquer)}
+@media(max-width:475px){
+  #paper .chart-key{flex-wrap:wrap;justify-content:center;gap:0 10px;padding-block:6px}
+  #paper .chart-key nav button{font-size:14px;padding-inline:8px}
+}
+body:not(.blogging) dialog:has(.prints,.memory,.drink-swap){
+  background:linear-gradient(125deg,#fff9eb,#f1e4c5);border-radius:8px;border:1px solid #d6af70;
+  color:#173f39;box-shadow:0 16px 74px #101f216b,inset 0 0 0 4px #fff7e3,inset 0 0 0 5px #caaf72;
+}
+body:not(.blogging) dialog:has(.prints,.memory,.drink-swap)::before{background:none}
+body:not(.blogging) dialog:has(.prints,.memory,.drink-swap) :is(#dismiss,.primary){background:#1b4641;color:#fff4dd}
+body:not(.blogging) #paper:has(.prints,.memory,.drink-swap){--sea:#194940;--hair:#ab89567d;--post:#a13928}
+body:not(.blogging) dialog:has(.memory,.drink-swap){max-height:94dvh;width:min(866px,calc(100vw - 32px),max(490px,calc(150dvh - 392px)))}
+body:not(.blogging) #paper:has(.memory,.drink-swap){padding:21px clamp(17px,3.2vw,36px) 18px}
+body:not(.blogging) #paper:has(.memory,.drink-swap) h1{font-family:KaiTi,STKaiti,serif;margin:6px 0 12px;letter-spacing:.08em}
+body:not(.blogging) #paper:has(.memory,.drink-swap) .links{padding-top:10px}
+body:not(.blogging) #paper:has(.drink-swap) .print{margin-bottom:14px}
+body:not(.blogging) #paper:has(.drink-swap) p{line-height:1.65}
+dialog:has(.prints){width:min(900px,94vw);max-height:93dvh}
+#paper:has(.prints){padding:21px clamp(15px,2.5vw,35px) 26px}
+#paper:has(.prints) h2{font:700 26px/1.35 KaiTi,STKaiti,serif;letter-spacing:.14em}
+  #paper:has(.prints) h2:after{content:'十三景';display:inline-block;background:#ae3c2b;letter-spacing:.1em;color:#fff3d1;font:600 13px/1.3 KaiTi,serif;padding:4px;margin-left:12px;border:3px double #fff5d7;rotate:-4deg;vertical-align:middle}
+.prints{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 19px}
+.prints button,.prints button:nth-child(even){position:relative;transform:none;padding:0 0 10px;background:#fffdf5;border:1px solid #c5b18b;box-shadow:0 3px 6px #77512413;overflow:hidden}
+.prints img{aspect-ratio:1.84;margin:0 0 9px}
+.prints button span{font:700 18px/1.25 KaiTi,STKaiti,serif;letter-spacing:.05em}
+.prints small{display:block;font-size:11px;line-height:1.7;color:#76654c;font-weight:500}
+.prints button:hover,.prints button:focus-visible{color:#a0392c;transform:translateY(-2px);box-shadow:0 4px 12px #54331721}
+#paper .memory{display:flex;align-items:center;gap:16px;margin:0 0 16px}
+#paper .memory p{margin:0;font-size:15px;line-height:1.75}#visitPhoto{padding:10px 12px;border-radius:6px;background:var(--sea);color:var(--chalk);white-space:nowrap}
+#paper:has(.memory) .print{transform:none;border:2px solid #caab72;aspect-ratio:1.6;margin-bottom:15px}
+#paper .drink-swap{margin-left:10px;color:#a13928;padding:6px 9px;border:1px solid #c5b18b;border-radius:6px}
+@media(max-width:660px){
+  .prints{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .prints button span{font-size:16px}.prints small{font-size:11px}
+  .prints button:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:calc(50% - 6px) 1fr;grid-template-rows:1fr 1fr;padding:0}
+  .prints button:last-child:nth-child(odd) img{grid-row:1/3;margin:0}
+  .prints button:last-child:nth-child(odd) span{align-self:end}
+  .prints button:last-child:nth-child(odd) small{align-self:start}
+  #paper .memory{align-items:flex-start;flex-direction:column;gap:9px}
+  #paper .memory p{font-size:14px}#paper:has(.memory){padding-inline:17px}
+}
+@media(orientation:portrait){
+  .still:not(.inside) #plate{object-position:33% 50%}
+  .still.inside #hud #pins{width:100%;right:auto;justify-content:center}
+}
+.still #hud #tools{border-radius:var(--cut);border-right:var(--rim)}
+.still #hud #radio:has(#queue[hidden]){top:calc(var(--edge) + 114px);translate:0}

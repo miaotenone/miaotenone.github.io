@@ -1,0 +1,86 @@
+/* A low rail of actions leaves the view through the window clear. The tiny
+   gold inlays share their coordinates with the objects' pointer targets. */
+body.inside #hud{background:linear-gradient(#20181231,transparent 15%,transparent 82%,#170e0a70)}
+body.inside #hud #head,body.inside:not(.blogging) #buddy{display:none}
+body.inside #hud #leave{left:var(--pad);translate:0;height:44px;min-width:86px}
+body.inside #hud #floor{top:calc(var(--edge) + 70px);z-index:1}
+body.inside #hud #pins,body.inside #hud #writing{
+  position:absolute;inset:auto auto var(--bottom) 50%;translate:-50% 0;
+  display:flex;align-items:stretch;gap:2px;width:max-content;max-width:calc(100% - 236px);
+  background:linear-gradient(115deg,#285c543d,#07282842),#0a2928ea;
+  color:#fff2d5;border:1px solid #edc98e9e;border-radius:9px;box-shadow:var(--relief);
+  padding:4px;z-index:2;
+}
+body.inside #hud #pins button{
+  isolation:isolate;transition-property:transform;
+  position:relative;display:flex;inset:auto;translate:none;border:none;box-shadow:none;backdrop-filter:none;
+  background:transparent;color:inherit;min-height:36px;width:auto;min-width:0;height:auto;flex:1 1 auto;
+  border-radius:5px;gap:7px;padding:7px 14px;font:600 15px/1.4 var(--song);letter-spacing:.075em;
+}
+body.inside #hud #pins button+button:before{content:'';position:absolute;left:-1px;top:24%;height:52%;border-left:1px solid #dcb67952}
+body.inside #hud #pins button span{display:block;position:static;color:inherit;opacity:1;white-space:nowrap;pointer-events:none;padding:0;font:inherit;background:none}
+body.inside #hud #pins button kbd{display:none;color:#e6c490;font:600 12px/1 Outfit,sans-serif;min-width:18px;height:20px;border-color:#cfa56661}
+body.inside #hud #pins button svg{display:block;color:#e6c490}
+body.inside #hud #pins button::after{
+  content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;background:#a84330;
+  scale:0;pointer-events:none;will-change:scale;
+}
+body.inside #hud #pins button:is(.touched,[aria-pressed=true]){background:transparent;outline:none}
+body.inside #hud #pins button:is(.touched,[aria-pressed=true]):not(:hover)::after{scale:1}
+/* Avoid a cold opacity render pass when the first room is uncovered. */
+@media(prefers-reduced-motion:no-preference){body.inside #hud #pins button:not(:hover)::after{transition:scale .2s ease-out}}
+body.inside #hud #pins button:focus-visible{outline:2px solid #fff6c4}
+body.inside #hud #pins button:hover{background:#f3d79d;color:#123730}
+body.inside #hud #pins button:hover :is(svg,kbd){color:inherit;border-color:#14393259}
+body.inside #hud #radio:has(#queue[hidden]){top:auto;left:auto;right:var(--pad);bottom:var(--bottom);translate:0}
+body.inside #hud #radio:has(#queue[hidden]) .sleeve{flex-direction:row;gap:6px;padding:4px 7px 4px 4px}
+body.inside #hud #radio:has(#queue[hidden]) .record{width:34px;height:34px}
+body.inside #hud #radio:has(#queue[hidden]) #play{height:32px;width:32px}
+body.inside #hud #radio:has(#queue[hidden]) #unfold span{display:none}
+body.inside #hud:has(#writing:not([hidden])) #pins{display:none}
+body.inside #hud #writing{width:490px;pointer-events:auto}
+#lineNote{resize:none;flex:1;min-width:0;padding:8px 11px;border:0;border-radius:5px;color:#293d35;background:#fff4d9;font:16px/1.4 var(--song);user-select:text}
+#lineNote:focus{outline:1px solid #deba7d}
+#putAway{padding:4px 15px;font:600 15px var(--song)}
+#glimmers{pointer-events:none;position:absolute;inset:0;overflow:hidden}
+#glimmers i{position:absolute;top:0;left:0;width:0;height:0;will-change:transform,opacity}
+#glimmers i:before,#glimmers i:after{content:'';position:absolute;left:-6px;top:-6px;width:10px;height:10px;rotate:45deg;border:1px solid #ffe7ae;box-shadow:0 0 6px #40220c,0 0 14px #ffbc4380}
+#glimmers i:after{left:-2px;top:-2px;width:4px;height:4px;background:#fff2c2;border:0;box-shadow:0 0 7px #ffc97b}
+#glimmers i.pointed:before{scale:1.65;background:#b53e2c;outline:1px solid #e7bf74;outline-offset:2px}
+body.inside:has(#writing:not([hidden])) #glimmers{display:none}
+#paper .ink-chart button.beacon{flex-direction:column-reverse;align-items:center;translate:-50% -74%;font-size:clamp(10px,2.3cqw,16px)}
+#paper .ink-chart [data-stop=home] b{translate:-28% 12%}
+#paper .ink-chart [data-stop=pier] b{translate:30% 12%}
+#paper .ink-chart button.beacon svg{width:clamp(20px,5cqw,37px)}
+#paper .ink-chart button.beacon b{padding:.22em .32em}
+@media(pointer:fine) and (min-width:930px){body.inside #hud #pins button kbd{display:inline-grid}body.inside #hud #pins button svg{display:none}}
+@media(max-width:920px){body.inside #hud #pins button{padding-inline:9px;font-size:14px;letter-spacing:.02em;gap:4px}}
+@media(max-width:740px){
+  body.inside #hud #floor{top:calc(var(--edge) + 58px)}
+  body.inside #hud #pins,body.inside #hud #writing{max-width:calc(100% - 2 * var(--pad));bottom:calc(var(--bottom) + 55px)}
+  body.inside #hud #toast{bottom:calc(var(--bottom) + 116px)}
+  body.inside #hud #pins button{padding:5px 9px;gap:3px;font:600 13px/1.4 var(--song)}
+  body.inside #hud #pins button svg{display:none}
+}
+@media(max-width:470px){
+  body.inside #hud #pins{width:calc(100% - var(--pad)*2)}
+  body.inside #hud #pins button{padding:4px 2px;white-space:normal;flex:1 1 auto;min-height:39px}
+  body.inside #hud #pins button span{white-space:normal;text-wrap:balance}
+  body.inside #hud #pins button+button:before{left:-1px}
+  body.inside #hud #pins button::after{background:#993d2e}
+}
+@media(orientation:landscape) and (max-height:510px){
+  body.inside #hud #pins,body.inside #hud #writing{bottom:var(--bottom);max-width:calc(100% - 203px);gap:0}
+  body.inside #hud #pins button{padding:4px 6px;letter-spacing:0;min-height:34px;font-size:12px}
+  body.inside #hud #pins button span{white-space:normal}
+  body.inside #hud #pins button svg{display:none}
+  body.inside #hud #leave{padding:6px;min-width:68px;height:40px}
+  body.inside #hud #toast{bottom:calc(var(--bottom) + 55px)}
+  #paper .chart-key nav{flex-wrap:wrap;gap:0}
+  #paper .chart-key nav button{padding-inline:5px;font-size:13px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #glimmers i:not(.pointed):before{animation:breath 3.6s ease-in-out infinite}
+  #glimmers i:nth-child(even):before{animation-delay:-1.2s}
+  @keyframes breath{0%,100%{scale:.8}50%{scale:1.12}}
+}
