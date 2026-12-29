@@ -12,7 +12,8 @@ export default defineConfig({
   outputDir: 'node_modules/.cache/playwright-results',
   webServer: {
     timeout: 180_000,
-    command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4381',
+    // Keep Astro's one-off preview in the foreground for Playwright to manage.
+    command: 'npm run build && npm run preview -- --ignore-lock --host 127.0.0.1 --port 4381',
     url: baseURL + 'search.json',
   },
   use: { baseURL, serviceWorkers: 'block', launchOptions: { executablePath: process.env.CHROMIUM_PATH } },
