@@ -1,11 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { globSync, readFileSync } from 'node:fs';
-
-let title: string;
-test.beforeAll(() => {
-  const { posts } = JSON.parse(readFileSync('dist/search.json', 'utf8'));
-  title = posts.find((post: { id: string }) => post.id === 'star-canvas').title;
-});
+import projects from '../src/content/projects.json' with { type: 'json' };
+import { publishedPost, publishedPosts } from './content';
 
 test('generated site chunks keep Three.js out of the bundle', () => {
   const chunks = globSync('dist/_astro/**/*.{js,mjs}');
@@ -19,6 +15,7 @@ test('generated site chunks keep Three.js out of the bundle', () => {
 test('search leaves IME Enter to the editor and opens the first result on regular Enter', async ({
   page,
 }) => {
+  const { title } = publishedPost('star-canvas');
   await page.route('**/search.json', (route) => route.fulfill({
     json: { posts: [{ id: 'star-canvas', title, tags: [], body: '屏幕上的灰尘' }], projects: [] },
   }));
@@ -67,6 +64,7 @@ test('mobile reading progress ends at the article and responds to reflow', async
 });
 
 test('legacy article survives refresh without loading the island', async ({ page }) => {
+  const { title } = publishedPost('star-canvas');
   const scene: string[] = [];
   page.on('request', (r) => {
     if (/three.*\.js|\.glb/i.test(r.url())) scene.push(r.url());
@@ -89,14 +87,21 @@ for (const [hash, heading] of [
   ['build', '折腾记录'],
   ['docs', '文档'],
   ['archive', '归档'],
-  ['tag/前端', '前端'],
 ]) {
   test(`legacy #${hash}`, async ({ page }) => {
     await page.goto('./#' + hash);
     await expect(page.locator('h1')).toContainText(heading);
-    if (hash === 'tag/前端') await expect(page.getByText(title)).toBeVisible();
   });
 }
+
+test('legacy tag links list an article carrying the tag', async ({ page }) => {
+  const member = publishedPosts().find((post) => post.tags.length > 0);
+  if (!member) return test.skip(true, 'No published tags');
+  const tag = member.tags[0];
+  await page.goto('./#tag/' + encodeURIComponent(tag));
+  await expect(page.locator('h1')).toContainText(tag);
+  await expect(page.locator(`a.story[href$="/${member.id}/"] h2`)).toHaveText(member.title);
+});
 
 test('walk parameters and album destinations retain the deployment base', async ({ page, baseURL }) => {
   await page.goto('./album/');
@@ -126,6 +131,7 @@ test('documentation deep links and reading preferences persist', async ({ page, 
 
 for (const width of [390, 1366]) {
   test(`search, back, projects and controls at ${width}`, async ({ page }) => {
+    const { title } = publishedPost('star-canvas');
     await page.setViewportSize({ width, height: 844 });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -148,10 +154,13 @@ for (const width of [390, 1366]) {
     await page.locator('#unfold').click();
     await page.getByText('竹溪听风', { exact: false }).first().click();
     await expect(page.locator('#play')).toHaveAccessibleName('暂停');
-    await page.locator('a[href$="/projects/orbit/"]').click();
-    await expect(page.locator('h1')).toHaveText('星轨画布');
-    await page.locator('a.story[href$="/blog/star-canvas/"]').click();
-    await expect(page.locator('h1')).toHaveText(title);
+    const [project] = projects;
+    const target = publishedPost(project.postId);
+    await page.locator(`a[href$="/projects/${project.id}/"]`).click();
+    await expect(page.locator('h1')).toHaveText(project.title);
+    await page.locator(`a.story[href$="/${target.id}/"]`).click();
+    await expect(page.locator('article')).toHaveAttribute('data-id', target.id);
+    await expect(page.locator('h1')).toHaveText(target.title);
     expect(errors).toEqual([]);
   });
 }

@@ -44,7 +44,7 @@ test('local by default; only opted-in questions and recent Claude turns include 
     return route.fulfill({ json: { content: [{ type: 'text', text: '模拟回答' }] } });
   });
   const log = page.locator('#fishLog');
-  await send(page, '摄影');
+  await send(page, '文档');
   await expect(log.locator('a')).toHaveCount(1);
   await page.locator('#explain').click();
   await expect(log).toContainText((await page.locator('meta[name=description]').getAttribute('content'))!);
@@ -89,7 +89,7 @@ test('clearing credentials aborts a pending request and restores local chat', as
   await failed;
   await expect(page.locator('#fishLog')).not.toContainText('取消这条');
   await expect(page.locator('.pond-top small')).toHaveText('本地陪伴');
-  await send(page, '摄影');
+  await send(page, '文档');
   await expect(page.locator('#fishLog a')).toBeVisible();
   expect(external).toEqual([endpoint]);
 });

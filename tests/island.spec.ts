@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import projects from '../src/content/projects.json' with { type: 'json' };
+import { publishedPost } from './content';
 
 test.use({
   viewport: { width: 640, height: 420 },
@@ -31,7 +33,7 @@ test.afterEach(({ page }) => {
   expect(diagnostics.get(page)).toEqual([]);
 });
 
-test('without WebGL2 the island offers static scenes, reading and a way home', async ({ page }) => {
+test('without WebGL2 the island offers static scenes, reading and a way home', async ({ page, baseURL }) => {
   await page.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {
@@ -41,12 +43,19 @@ test('without WebGL2 the island offers static scenes, reading and a way home', a
   await page.goto('./island/?walk&time=dawn');
   await expect(page.locator('#plate')).toBeVisible();
   await expect(page.locator('#plate')).toHaveAttribute('src', /cove-1.webp$/);
-  await page.locator('#projects').click();
-  await page.getByText('星轨画布', { exact: false }).first().click();
-  await expect(page.locator('#paper h1')).toHaveText('给博客装上一片会呼吸的星空');
-  await page.locator('#dismiss').click();
+  for (const [index, project] of projects.entries()) {
+    const target = publishedPost(project.postId);
+    await page.locator('#projects').click();
+    const card = page.locator('#paper .mail').nth(index);
+    await expect(card).toContainText(project.title);
+    await card.click();
+    await expect(page.locator('#paper h1')).toHaveText(target.title);
+    await expect(page.locator('#paper a').last()).toHaveAttribute('href', new RegExp(`/${target.id}/$`));
+    await page.locator('#dismiss').click();
+  }
   await page.locator('#open').click();
-  await expect(page.locator('body')).toContainText('给博客装上一片会呼吸的星空');
+  await expect(page).toHaveURL(baseURL!);
+  await expect(page.locator('h1')).toContainText('DiRJ');
   await page.goBack();
   await expect(page.locator('#plate')).toBeVisible();
 });
@@ -100,9 +109,10 @@ test('walking route, map teleport, weather worker and island search', async ({ p
   await page.locator('#sound').dispatchEvent('click');
   await worker;
   await page.locator('#search').dispatchEvent('click');
-  await page.locator('#paper input').fill('旅行指南');
+  const guide = publishedPost('island-guide');
+  await page.locator('#paper input').fill(guide.title);
   await page.keyboard.press('Enter');
-  await expect(page.locator('#paper h1')).toHaveText('大肥鱼的海岛旅行指南', { timeout: 20_000 });
+  await expect(page.locator('#paper h1')).toHaveText(guide.title, { timeout: 20_000 });
   await page.evaluate(() => {
     window.addEventListener('pagehide', () => {
       const canvas = document.querySelector<HTMLCanvasElement>('#sea')!;
