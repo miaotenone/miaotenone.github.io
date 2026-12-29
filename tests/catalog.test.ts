@@ -3,6 +3,19 @@ import { globSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { parse } from 'yaml';
 import { catalog, type Post, type Project } from '../src/lib/catalog.ts';
+import { category, tag } from '../src/lib/taxonomy.ts';
+
+test('article categories match available routes', () => {
+  for (const name of ['技术笔记', '生活随笔', '折腾记录', '文档']) assert.equal(category.parse(name), name);
+  assert.throws(() => category.parse('技术随笔'), /技术笔记/);
+});
+
+test('tag names are single, unambiguous path segments', () => {
+  for (const name of ['旅行', 'FFmpeg', '前端_2026-01']) assert.equal(tag.parse(name), name);
+  for (const name of ['', '.', '..', '../blog', 'a/b', 'a\\b', 'a?b', '#', '%2F', ' ', 'a\n']) {
+    assert.throws(() => tag.parse(name), /标签/, JSON.stringify(name));
+  }
+});
 
 const post: Post = {
   id: 'notes', title: '笔记', category: '技术笔记', date: '2026-01-01',
