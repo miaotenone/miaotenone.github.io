@@ -5,6 +5,74 @@ test.use({
   launchOptions: { executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'] },
 });
 
+test.describe('capable device', () => {
+  test.use({ deviceScaleFactor: 1.25 });
+
+  test('room framing survives quality changes and saved low overrides automatic normal', async ({ page }) => {
+    test.setTimeout(180000);
+    await page.addInitScript(() => {
+      Object.defineProperties(navigator, {
+        hardwareConcurrency: { value: 8 }, deviceMemory: { value: 8 },
+      });
+    });
+    await page.route('**/hearth.js', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: await response.text() + `
+        const build = makeHearth;
+        makeHearth = (...args) => {
+          const room = build(...args), eye = room.camera;
+          window.framing = () => ({ zoom: eye.zoom, rotation: eye.quaternion.toArray(),
+            crop: eye.view?.offsetX, aspect: eye.aspect });
+          return room;
+        };
+      ` });
+    });
+    const ready = async () => {
+      await expect(page.locator('body')).toHaveAttribute('data-room', 'hearth', { timeout: 90000 });
+      await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 30000 });
+    };
+    const framing = () => page.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
+      return (window as typeof window & { framing(): { zoom: number; rotation: number[]; crop: number; aspect: number } }).framing();
+    });
+    const sea = page.locator('#sea');
+    const quality = page.locator('#quality');
+    await page.goto('./island/?walk&stop=hearth');
+    await ready();
+    await expect(sea).toHaveAttribute('width', '700'); // normal DPR 1.25, between low and high
+    await expect.poll(async () => (await framing()).zoom).toBe(1);
+    const initial = await framing();
+    await page.mouse.move(270, 180);
+    await page.mouse.down();
+    await page.mouse.move(330, 210);
+    await page.mouse.up();
+    await page.mouse.wheel(0, -300);
+    await expect.poll(async () => (await framing()).zoom).toBeGreaterThan(1.2);
+    const framed = await framing();
+    expect(framed.rotation).not.toEqual(initial.rotation);
+    expect(framed.crop).not.toBe(0);
+    await page.locator('#clock').click();
+    await quality.click();
+    await expect(sea).toHaveAttribute('width', '560');
+    expect.soft(await framing()).toEqual(framed);
+
+    await page.setViewportSize({ width: 600, height: 360 });
+    await expect.poll(framing).toMatchObject({ aspect: 600 / 360, zoom: 1 });
+    await page.reload();
+    await ready();
+    await page.locator('#clock').click();
+    await expect(quality).toContainText('节能');
+    await expect(sea).toHaveAttribute('width', '600');
+    await expect.poll(async () => (await framing()).zoom).toBe(1);
+    // Switch in the same turn so a slow GPU cannot outlast the temporary focus.
+    await quality.evaluate((button: HTMLButtonElement) => {
+      document.querySelector<HTMLButtonElement>('[data-spot="cat"]')!.click();
+      button.click();
+    });
+    await expect.poll(async () => (await framing()).zoom).toBeGreaterThan(1.05);
+  });
+});
+
 test('dawn at Orange Isle: cycle live rendering tiers and save the selection', async ({ page }) => {
   test.setTimeout(150000);
   const errors: string[] = [];

@@ -1092,7 +1092,7 @@ function driveIsland(T,canvas,hud,walker){
     interact,write:text=>rooms.hearth?.write?.(text),outdoor,
     reveal,applyQuality(level){
       light.applyQuality(level);isle.thinCrowns(light.low);
-      if(state.inside)setRoomCamera();refresh=true;
+      refresh=true;
     },
     lamp:on=>rooms.loft?.light(on),spin:on=>rooms.loft?.playing(on),rain:on=>rooms.hearth?.rain(on)};
 }
