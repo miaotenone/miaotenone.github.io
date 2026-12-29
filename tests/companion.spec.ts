@@ -1,16 +1,26 @@
-import { expect, test, type Page, type Request } from '@playwright/test';
+import { expect, test as base, type Page, type Request } from '@playwright/test';
 
 const endpoint = 'https://api.anthropic.com/v1/messages';
 const token = 'fake-browser-test-only';
 
-test.beforeEach(async ({ page, baseURL }) => {
-  await page.route('**/*', (route) =>
-    new URL(route.request().url()).origin === new URL(baseURL!).origin
-      ? route.continue()
-      : route.abort(),
-  );
+const test = base.extend<{ external: string[] }>({
+  external: async ({ context, baseURL }, use) => {
+    const origin = new URL(baseURL!).origin;
+    const attempts: string[] = [];
+    context.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.origin !== origin) attempts.push(url.href);
+    });
+    await context.route((url) => url.origin !== origin, (route) => route.abort());
+    await use(attempts);
+  },
+});
+
+test.beforeEach(async ({ page, external }) => {
   await page.goto('./docs/island-guide/');
+  expect(external).toEqual([]);
   await page.locator('#buddy').click();
+  expect(external).toEqual([]);
 });
 
 async function enable(page: Page) {
@@ -27,7 +37,7 @@ async function send(page: Page, text: string) {
   await input.press('Enter');
 }
 
-test('local by default; only opted-in questions and recent Claude turns include article context', async ({ page }) => {
+test('local by default; only opted-in questions and recent Claude turns include article context', async ({ page, external }) => {
   const requests: Request[] = [];
   await page.route(endpoint, (route) => {
     requests.push(route.request());
@@ -38,10 +48,11 @@ test('local by default; only opted-in questions and recent Claude turns include 
   await expect(log.locator('a')).toHaveCount(1);
   await page.locator('#explain').click();
   await expect(log).toContainText((await page.locator('meta[name=description]').getAttribute('content'))!);
+  expect(external).toEqual([]);
   await enable(page);
   await page.locator('#suggest').click();
   await expect(log.locator('a')).toHaveCount(2);
-  expect(requests).toHaveLength(0);
+  expect(external).toEqual([]);
   await page.locator('#explain').click();
   await expect(log).toContainText('模拟回答');
   const first = requests[0];
@@ -62,9 +73,10 @@ test('local by default; only opted-in questions and recent Claude turns include 
   await page.reload();
   await page.locator('#buddy').click();
   await expect(page.locator('.pond-top small')).toHaveText('本地陪伴');
+  expect(external).toEqual([endpoint, endpoint]);
 });
 
-test('clearing credentials aborts a pending request and restores local chat', async ({ page }) => {
+test('clearing credentials aborts a pending request and restores local chat', async ({ page, external }) => {
   await enable(page);
   let calls = 0;
   await page.route(endpoint, () => { calls++; });
@@ -79,10 +91,10 @@ test('clearing credentials aborts a pending request and restores local chat', as
   await expect(page.locator('.pond-top small')).toHaveText('本地陪伴');
   await send(page, '摄影');
   await expect(page.locator('#fishLog a')).toBeVisible();
-  expect(calls).toBe(1);
+  expect(external).toEqual([endpoint]);
 });
 
-test('provider failures show safe guidance and allow another question', async ({ page }) => {
+test('provider failures show safe guidance and allow another question', async ({ page, external }) => {
   await enable(page);
   for (const [status, message] of [[401, '密钥未通过验证'], [429, '稍后再试'], [500, '暂时没连上']] as const) {
     await page.route(endpoint, (route) => route.fulfill({ status, body: token }), { times: 1 });
@@ -91,4 +103,5 @@ test('provider failures show safe guidance and allow another question', async ({
     await expect(page.locator('#fishLog')).not.toContainText(token);
     await expect(page.locator('#chat button')).toBeEnabled();
   }
+  expect(external).toEqual([endpoint, endpoint, endpoint]);
 });

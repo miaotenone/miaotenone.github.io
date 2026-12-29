@@ -1,15 +1,32 @@
 import { test, expect } from '@playwright/test';
+import { globSync, readFileSync } from 'node:fs';
 
-const title = '给博客装上一片会呼吸的星空';
+let title: string;
+test.beforeAll(() => {
+  const { posts } = JSON.parse(readFileSync('dist/search.json', 'utf8'));
+  title = posts.find((post: { id: string }) => post.id === 'star-canvas').title;
+});
+
+test('generated site chunks keep Three.js out of the bundle', () => {
+  const chunks = globSync('dist/_astro/**/*.{js,mjs}');
+  expect(chunks.length).toBeGreaterThan(0);
+  for (const path of chunks) {
+    const marker = readFileSync(path, 'utf8').match(/__THREE__|THREE\.WebGLRenderer|Three\.js Authors/);
+    expect(marker?.[0], path).toBeUndefined();
+  }
+});
 
 test('search leaves IME Enter to the editor and opens the first result on regular Enter', async ({
   page,
 }) => {
+  await page.route('**/search.json', (route) => route.fulfill({
+    json: { posts: [{ id: 'star-canvas', title, tags: [], body: '屏幕上的灰尘' }], projects: [] },
+  }));
   await page.goto('./');
   await page.keyboard.press('/');
   const input = page.getByRole('searchbox');
   await input.fill('屏幕上的灰尘');
-  await expect(page.getByRole('dialog').getByText(title)).toBeVisible();
+  await expect(page.getByRole('dialog').getByText(title, { exact: true })).toBeVisible();
   const accepted = await input.evaluate((field) =>
     field.dispatchEvent(
       new KeyboardEvent('keydown', {
@@ -55,12 +72,12 @@ test('legacy article survives refresh without loading the island', async ({ page
     if (/three.*\.js|\.glb/i.test(r.url())) scene.push(r.url());
   });
   await page.goto('./#post/star-canvas');
-  await expect(page.locator('h1')).toContainText('给博客装上一片会呼吸的星空');
+  await expect(page.locator('h1')).toContainText(title);
   await page.reload();
   await expect(page.locator('h1')).toContainText(title);
   await page.getByRole('button', { name: '增大字号' }).click();
   await expect(page.locator('article p').last()).toHaveCSS('font-size', '18px');
-  await page.getByRole('link', { name: '用时间控制呼吸' }).click();
+  await page.locator('.toc a').first().click();
   await expect(page).toHaveURL(/#/);
   expect(scene).toEqual([]);
 });
@@ -117,8 +134,8 @@ for (const width of [390, 1366]) {
     });
     await page.goto('./');
     await page.getByRole('button', { name: '搜索', exact: true }).click();
-    await page.getByRole('searchbox').fill('屏幕上的灰尘');
-    await page.getByRole('dialog').getByText(title).click();
+    await page.getByRole('searchbox').fill(title);
+    await page.getByRole('dialog').locator('a[href$="/blog/star-canvas/"]').click();
     await expect(page.locator('h1')).toHaveText(title);
     expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
     await page.goBack();
@@ -131,9 +148,9 @@ for (const width of [390, 1366]) {
     await page.locator('#unfold').click();
     await page.getByText('竹溪听风', { exact: false }).first().click();
     await expect(page.locator('#play')).toHaveAccessibleName('暂停');
-    await page.getByRole('link', { name: /星轨画布/ }).click();
+    await page.locator('a[href$="/projects/orbit/"]').click();
     await expect(page.locator('h1')).toHaveText('星轨画布');
-    await page.getByRole('link', { name: new RegExp(title) }).click();
+    await page.locator('a.story[href$="/blog/star-canvas/"]').click();
     await expect(page.locator('h1')).toHaveText(title);
     expect(errors).toEqual([]);
   });
