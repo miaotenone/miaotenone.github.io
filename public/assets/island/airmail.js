@@ -1,11 +1,12 @@
-async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal}){
+async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,mountCamera}){
   const $=s=>document.querySelector(s),body=document.body,paper=$('#paper'),reader=$('dialog'),clock=$('#clock');
   const times=$('#times'),dial=$('.dial span'),bubble=$('#letter'),stick=$('#joy');
   document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)));
   const {entries,coverUrl}=islandData;
   const periods=['当地时间','清晨','正午','黄昏','深夜'],symbols=['clock','sunrise','sun','sunset','moon'],hh=['','06:26','12:15','17:50','23:00'];
   const views=['庭院','跟随','俯瞰'],eyes=['camera','car','layers'];
-  const params=new URL(location.href),initial=Math.max(0,['A','B','C'].indexOf(params.searchParams.get('variant')));
+  const params=new URL(location.href),variant=['A','B','C'].indexOf(params.searchParams.get('variant'));
+  let cameraKey;
   const walkingPreview=params.searchParams.has('walk');
   const sunrise=walkingPreview&&params.searchParams.get('time')==='dawn';
   let driver,near=null,view=0,ready=false,hiding=false,fallback=false,indoors=false,period=0,hour=0,timer,petCount=0;
@@ -140,7 +141,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal})
     if(canGoHome||fallback)enter('hearth');
     else if(near)enter(near.id);
   }
-  function visit(id){
+  function visit(id,initial=false){
     if(!ready){destination=id;return}
     transition(()=>{
       const direct=id.startsWith('inside:');
@@ -148,13 +149,16 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal})
       const home=Object.hasOwn(homeRooms,id),inside=home||direct&&!fallback;
       if(indoors)setRoom('');
       driver?.travel(home?'home':id);
+      // Preserve authored postcard framing for scenic links and variant A.
+      if(driver&&initial&&variant>0)driver.view(variant);
+      else if(driver&&variant<0&&(home||id==='home'))driver.view(1);
       if(inside)setRoom(id);
       if(inside||id==='home')$('#hints').classList.remove('used');
       if(id==='beach'&&driver)notify('向前走进海里，变身虎鲸！');
       if(fallback&&!home&&id!=='home')notify('当前是静态预览，可以回家或阅读文章。');
     },id.startsWith('inside:')?id.slice(7):null);
   }
-  function arrive(){if(destination){const id=destination;destination=null;visit(id)}}
+  function arrive(){if(destination){const id=destination;destination=null;visit(id,true)}}
   function pet(){
     driver?.pet();note(330,.32);note(392,.39,.17);
     notify(['它把头往你手心里蹭了蹭。','小橘翻了个身，又睡着了。','呼噜声比炉火还响。'][petCount++%3]);
@@ -312,7 +316,9 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal})
       notify(hint+'滚轮或双指缩放，R 回正，F 出门。');return;
     }
     show(`<h2>和大肥鱼去探岛</h2><p>点小地图展开山海图，滚轮或双指缩放，拖动看各地。选「北线巡游」，沿着朱栏石桥去织坊、戏台、金楼和粮仓。点「去海边」，走进水里变成虎鲸，游回岸上继续散步。左上角时钟里可以切换时段和画质。</p><dl>${[
-      ['博客、搜索','B / Ctrl K'],['步行 · 按画面方向走','W A S D'],['开车 · 前进、倒车','W / S'],['开车 · 左转、右转','A / D'],['上车、下车、回岸','C'],['加速、跳跃','Shift / 空格'],['进屋、出门','F'],['在地点互动','E'],['全图、自动兜风','M'],['切换镜头','V 或 ← →'],['环顾、拉近','拖动鼠标 / 滚轮'],['回家、隐藏界面','R / H'],['触屏移动','按住画面拖动']
+      ['博客、搜索','B / Ctrl K'],['步行 · 按画面方向走','W A S D'],['开车 · 前进、倒车','W / S'],['开车 · 左转、右转','A / D'],['上车、下车、回岸','C'],['加速、跳跃','Shift / 空格'],['进屋、出门','F'],['在地点互动','E'],['全图、自动兜风','M'],['切换镜头','V 或 ← →'],
+      ['步行第一、第三人称','I'],['进入、退出摄影','P / Esc 退出'],['摄影平移、升降','WASD / E、Q'],['第一人称、摄影触控','左侧移动 · 右侧转向'],
+      ['环顾、拉近','拖动鼠标 / 滚轮'],['回家、隐藏界面','R / H'],['触屏移动','按住画面拖动']
     ].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><p>走到建筑附近，点建筑或入口进门。室内可点物件、按数字互动，按 G 在家中换层。画坊里直接在纸上落笔。</p><p class="credit">步行角色：大肥鱼 © <a href="https://github.com/FromNextWorld/dafeiyu/tree/1966dae897d4c02ce2393d79867585b547501fe5" target="_blank" rel="noopener noreferrer">FromNextWorld</a> · 基础网格 <a href="https://www.meshy.ai/" target="_blank" rel="noopener noreferrer">Meshy</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>；按岛屿场景调整朝向与步幅。</p><p class="credit">海岛电台：《东方红》（钢琴曲）· 赵海洋。也可以切换到竹溪听风，或选择只在本机播放的音频。</p>`);
   }
   $('#open').onclick=fullList;$('#help').onclick=guide;$('#dismiss').onclick=()=>reader.close();
@@ -348,6 +354,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal})
     };
   }
   function select(i){
+    $('#first').hidden=i===2;
     view=i;dial.innerHTML=`${icon(eyes[i],16)}${views[i]}`;dial.setAttribute('aria-label',`视角 ${'ABC'[i]} ${views[i]}`);
   }
   function cycle(delta){
@@ -373,13 +380,17 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal})
   }
   bubble.onclick=openHere;
   const controls={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',ShiftLeft:'shift',ShiftRight:'shift',ArrowUp:'w',ArrowDown:'s'};
+  const editing=target=>target.matches('input,textarea,select')||target.isContentEditable;
+  document.addEventListener('focusin',e=>{if(editing(e.target)||e.target.closest('dialog'))driver?.halt()},{signal});
   addEventListener('keydown',e=>{
     if(reader.open||!ready||body.classList.contains('crossing')||e.isComposing)return;
     if(friend.visible()){if(e.code==='Escape')friend.close();return}
+    if(document.getElementById('riverside-reader')?.open)return;
+    if(!editing(e.target)&&cameraKey?.(e))return;
     const k=e.code;if(k==='Escape'){putAway();showTimes(false);radio.expand(false);if(hiding)toggle();return}
     if(e.target===line){if(k==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();putAway()}return}
     if(k==='KeyK'&&(e.ctrlKey||e.metaKey)){e.preventDefault();search();return}
-    if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input,textarea'))return;
+    if(e.ctrlKey||e.metaKey||e.altKey||editing(e.target))return;
     if(controls[k]){
       e.preventDefault();
       // Movement is held by the driver. OS repeats must not restart a single
@@ -510,7 +521,8 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal})
       // Choose the subject before the first draw so the van never flashes on a walking link.
       if(walkingPreview&&!destination)driver.startOnFoot();
       if(sunrise)driver.day(1);
-      driver.view(initial);
+      driver.view(variant<0?1:variant);
+      cameraKey=mountCamera(driver,signal,toggle);
     }catch(error){if(!signal.aborted){console.warn(error);still()}}
   }
   friend=fishFriend({icon,entries,visit,read,stop,base,signal});

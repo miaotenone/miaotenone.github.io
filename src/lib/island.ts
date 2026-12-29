@@ -1,5 +1,6 @@
 import { icon, icons } from './icons';
 import { recordDeck } from './deck';
+import { mountCamera } from './camera';
 
 declare function startIsland(options: {
   base: string;
@@ -8,6 +9,7 @@ declare function startIsland(options: {
   icon: typeof icon;
   icons: typeof icons;
   recordDeck: typeof recordDeck;
+  mountCamera: typeof mountCamera;
   islandData: object;
 }): Promise<void>;
 
@@ -42,7 +44,7 @@ export async function mountIsland(base: string): Promise<() => void> {
         document.head.append(script);
       });
     }
-    if (!signal.aborted) await startIsland({ base, asset, signal, icon, icons, recordDeck, islandData });
+    if (!signal.aborted) await startIsland({ base, asset, signal, icon, icons, recordDeck, islandData, mountCamera });
   } catch (error) {
     if (signal.aborted) return dispose;
     console.warn(error);

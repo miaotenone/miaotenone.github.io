@@ -70,6 +70,12 @@ function outerIsles(T){
     return d;
   }
   const land=(x,z)=>islands.some(o=>coast(o,x,z)<-1.07)||bank(x,z)<-.85;
+  const meadowHeight=d=>-min(2.5,max(0,d+.69)**2*3.2);
+  function groundHeight(x,z){
+    let height=bankHeight(bank(x,z));
+    for(const o of islands)height=max(height,meadowHeight(coast(o,x,z)));
+    return height;
+  }
   const region=(x,z)=>islands.find(o=>coast(o,x,z)<0)?.id;
   const buildings={};
   function build(k){
@@ -295,7 +301,7 @@ function outerIsles(T){
       const geom=new T.PlaneGeometry(side,side,165,165);geom.rotateX(-PI/2);geom.translate(x,0,z);
       const pos=geom.attributes.position;
       for(let j=0;j<pos.count;j++){
-        const d=coast(o,pos.getX(j),pos.getZ(j));pos.setY(j,-min(2.5,max(0,d+.69)**2*3.2));
+        const d=coast(o,pos.getX(j),pos.getZ(j));pos.setY(j,meadowHeight(d));
       }
       geom.computeVertexNormals();const floor=new T.Mesh(geom,flagstones(g,mask,o));floor.receiveShadow=true;yard.add(floor);
       if(o.outdoor){orangeGrove(T,k,o);return}
@@ -343,5 +349,5 @@ function outerIsles(T){
     update.fly=t=>k.fly?.(t);return update;
   }
   // The survey is serializable; the live facade meshes belong to the scene.
-  return Object.defineProperty({strokes,bank,islands,loop,northLoop,routes,spans,bounds,road,deck,land,region,railing,build},'buildings',{value:buildings});
+  return Object.defineProperty({strokes,bank,islands,loop,northLoop,routes,spans,bounds,road,deck,land,groundHeight,region,railing,build},'buildings',{value:buildings});
 }

@@ -212,6 +212,13 @@ function makeCove(T,scene,sun,mountains={value:null}){
   const far=z=>17.05+.8*sin(z*.51+1.7)-.55*cos(z*.78);
   const channel=(x,z)=>max(-25.1-x+.6*sin(z*.72),z-21+.77*sin(x*.67),x-31+.55*sin(z*.96),min(max(x-bank(z),-main(x)-z),max(far(z)-x,-10-z+sin(.47*x),z-14+cos(.47*x))));
   const onBridge=(x,z)=>x>6.5&&x<18.8&&abs(z-1.1)<2.16;
+  const shoreHeight=d=>-2.4*smooth((d+.48)/.82)-.2*smooth((d+.95)/.82);
+  function groundHeight(x,z){
+    if(onBridge(x,z)||outer.deck(x,z)<2.78)return 0;
+    // The meshes overlap at landings. Stop at the waterline in the shallow
+    // strip where a walker is about to switch to the swimming rig.
+    return max(-.81,shoreHeight(channel(x,z)),outer.groundHeight(x,z));
+  }
   const lane=z=>1.4+.26*z+1.25*sin(z*.43-1.1);
   function path(x,z){
     const apron=(hypot((x+.65)*.72,z-3)-3.32),yard=hypot((x+4.3)*.7,z+.6)-2.33;
@@ -366,7 +373,7 @@ function makeCove(T,scene,sun,mountains={value:null}){
   const positions=g.attributes.position;
   for(let i=0;i<positions.count;i++){
     const x=positions.getX(i),z=positions.getZ(i),d=channel(x,z);
-    positions.setY(i,-2.4*smooth((d+.48)/.82)-.2*smooth((d+.95)/.82));
+    positions.setY(i,shoreHeight(d));
   }
   g.computeVertexNormals();const land=new T.Mesh(g,flagstones(ground,paving));land.receiveShadow=true;yard.add(land);
   const shore=[0x46555c,0x52646a,0x3c4a52,0x5a6a6d,0x445259];
@@ -1586,7 +1593,7 @@ function makeCove(T,scene,sun,mountains={value:null}){
   yard.add(mites);
   land.material.map.needsUpdate=true;
   return {yard,studio,boxPos,solid,parcels,allowed,surface,outer,horizon,act,cull,reflect:river.finish(),set beaconOn(on){beaconOn=on},water:(x,z)=>channel(x,z)>.1&&!onBridge(x,z)&&outer.deck(x,z)>2.78&&!outer.land(x,z),
-    primeSectors,warmPaving(renderer){for(const texture of pavingTextures)renderer.initTexture(texture)},
+    groundHeight,primeSectors,warmPaving(renderer){for(const texture of pavingTextures)renderer.initTexture(texture)},
     swim(s){wake.value.set(s.x,s.z,s.yaw+(s.speed<0?PI:0),s.form==='orca'?clamp(abs(s.speed)/9)*clamp(1-s.y*1.7):0)},
     path:(x,z)=>x<-22||z>17||z<-16||x>32||x>15&&z>10?outer.road(x,z)-2.5:path(x,z),time,dark,lightAt,step(t,n,x,z){
     time.value=t;dark.value=n;shine.color.setScalar(1.5+n*4.3);

@@ -1,4 +1,5 @@
 // The shoreline samples the same signed distance as the walker and swimmer.
+function bankHeight(distance){return -.035-Math.min(2.8,Math.max(0,distance+.5)**2*2)}
 function paintBanks(T,k,{bank,coast,islands,road,deck,strokes}){
   const {yard,sector,box,beam,xyz,rock,solid,grid,span,pick,river}=k;
   const {abs,min,max,sin,cos}=Math;
@@ -28,7 +29,7 @@ function paintBanks(T,k,{bank,coast,islands,road,deck,strokes}){
       const pos=[],uv=[],indices=[];
       for(let b=0;b<=64;b++)for(let a=0;a<=64;a++){
         const h=(j+b)*(n+1)+i+a,q=pos.length/3;
-        pos.push((i+a)/2-160,-.035-min(2.8,max(0,d[h]+.5)**2*2),(j+b)/2-160);
+        pos.push((i+a)/2-160,bankHeight(d[h]),(j+b)/2-160);
         uv.push((i+a)/n,1-(j+b)/n);
         if(a*b&&min(d[h],d[h-1],d[h-n-1],d[h-n-2])<1.4)indices.push(q-66,q-1,q,q,q-65,q-66);
       }

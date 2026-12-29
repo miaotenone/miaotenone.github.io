@@ -32,7 +32,7 @@ function driveIsland(T,canvas,hud,walker){
     if(avatar)person.add(avatar.root);
   }
   let contextLost=false;
-  const state={view:0,period:0,t:0,dx:0,dy:0,zoom:1,x:0,z:0,y:0,yaw:0,speed:0,night:0,show:true,
+  const state={mode:'follow',view:0,period:0,t:0,dx:0,dy:0,zoom:1,x:0,z:0,y:0,yaw:0,speed:0,night:0,show:true,
     // The dialog's close event can arrive after the next pointer press.
     get paused(){return contextLost||!!hud.reading}
   };
@@ -339,7 +339,7 @@ function driveIsland(T,canvas,hud,walker){
     }
   }
   function ride(){
-    if(state.inside||state.paused)return;
+    if(photo||state.inside||state.paused)return;
     if(boarding){
       const a=boarding,elapsed=clamp(state.t-a.start,0,doorTime);
       halt();driver=!driver;state.form=driver?'car':'fish';state.x=driver?car.position.x:a.path.x;state.z=driver?car.position.z:a.path.z;
@@ -474,10 +474,42 @@ function driveIsland(T,canvas,hud,walker){
     hud.day(period,d);
   }
   function view(i){
+    if(photo)return;
     if(i===1&&state.form==='fish')trackYaw=state.yaw;
     state.view=i;state.dx=state.dy=0;state.zoom=1;hud.view(i);refresh=true;
   }
   function halt(){if(drag?.ink)room.stroke('end',hitTest,state.t);keys.clear();presses.clear();stick=null;drag=null;state.speed=0;drift=steer=jumpBuffer=0;hud.joystick(null)}
+  const firstPerson=()=>state.mode==='first'&&state.form==='fish'&&state.view!==2&&!boarding&&!change&&!state.inside;
+  let photo=null,firstPitch=0;
+  function setMode(mode){
+    if(state.inside||state.paused||mode===state.mode)return;
+    halt();
+    if(mode==='photo'){
+      // Keep the walking lens (including its eased pivot) completely stationary.
+      const rotation=new T.Euler().setFromQuaternion(camera.quaternion,'YXZ');
+      photo={position:camera.position.clone(),rotation:camera.quaternion.clone(),yaw:rotation.y,pitch:rotation.x};
+    }else if(photo){
+      camera.position.copy(photo.position);camera.quaternion.copy(photo.rotation);
+      photo=null;
+    }else{
+      firstPitch=0;refresh=true;
+    }
+    state.mode=mode;
+  }
+  function photograph(dt){
+    const axis=(a,b)=>Number(held(a))-Number(held(b));
+    const scale=stick?max(45,hypot(stick.u,stick.v)):1;
+    const right=axis('d','a')+(stick?.u||0)/scale,forward=axis('w','s')-(stick?.v||0)/scale;
+    const {yaw,pitch}=photo,p=camera.position,step=dt*8;
+    p.x+=step*(cos(yaw)*right-sin(yaw)*forward);
+    p.z-=step*(sin(yaw)*right+cos(yaw)*forward);
+    p.y=clamp(p.y+step*axis('e','q'),.18,90);
+    presses.clear();
+    camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld();
+    // No subject cutaway in the free lens. Cull and light around the photographer.
+    focus.value.set(0,0,1);sightMask.value.z=0;
+    light.follow(p.x,p.z);isle.cull(camera,p.x,p.z);light.render();
+  }
   function park(){
     car.position.set(berth.x,.047,berth.z);car.rotation.set(0,berth.yaw,0);
     shadow.position.set(berth.x,.058,berth.z);shadow.rotation.y=berth.yaw;
@@ -525,7 +557,7 @@ function driveIsland(T,canvas,hud,walker){
     jumping=state.form==='fish'?4.5:6.05;spring=-.086;jumpBuffer=0;
   }
   function jump(){
-    if(state.paused||state.inside||boarding)return;
+    if(photo||state.paused||state.inside||boarding)return;
     hud.used();
     // She hops about 0.6 m; the van keeps a taller arcade hop. A press in the
     // air becomes a buffered hop on landing.
@@ -534,6 +566,8 @@ function driveIsland(T,canvas,hud,walker){
   function resize(){light.resize();if(state.inside)setRoomCamera();refresh=true}
   function key(k,down){
     if(!down){keys.delete(k);return}
+    if(state.paused)return;
+    if(photo){presses.add(k);keys.add(k);return}
     if(state.inside){keys.add(k);return}
     // Keep a direction pressed and released between two draws for one short step.
     if(state.form==='fish'&&k!=='shift'&&!keys.has(k))presses.add(k);
@@ -601,12 +635,13 @@ function driveIsland(T,canvas,hud,walker){
           waitForInk:touch&&room.stroke,ink:!touch&&room.stroke&&pen('start',e)};
       }
     }
-    else if(touch&&!stick){
+    else if(touch&&!stick&&(!(photo||firstPerson())||e.clientX<innerWidth/2)){
       stick={id:e.pointerId,x:e.clientX,y:e.clientY,u:0,v:0};hud.joystick(stick);
-    }else drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:state.dx,pitch:state.dy};
+    }else drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:photo?.yaw??state.dx,pitch:photo?.pitch??(firstPerson()?firstPitch:state.dy)};
     canvas.setPointerCapture(e.pointerId);
   }
   function move(e){
+    if(state.paused)return;
     if(state.inside&&!drag&&e.pointerType==='mouse')canvas.style.cursor=closestObject(e)?'pointer':room.stroke?'crosshair':'grab';
     if(drag?.second){
       const a=drag.first,b=drag.second;
@@ -618,7 +653,7 @@ function driveIsland(T,canvas,hud,walker){
       magnify(span(drag.first,drag.second)/span(a,b),(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2,dx,dy);
     }else if(stick&&stick.id===e.pointerId){
       stick.u=e.clientX-stick.x;stick.v=e.clientY-stick.y;hud.joystick(stick);
-      if(hypot(stick.u,stick.v)>8){state.tour=0;hud.used()}
+      if(!photo&&hypot(stick.u,stick.v)>8){state.tour=0;hud.used()}
     }else if(drag&&drag.id===e.pointerId){
       if(drag.waitForInk){drag.ink=pen('start',drag.first);drag.waitForInk=false}
       const prev=drag.first;drag.first=e;
@@ -629,7 +664,15 @@ function driveIsland(T,canvas,hud,walker){
         if(roomView.zoom>1.01){magnify(1,0,0,e.clientX-prev.clientX,e.clientY-prev.clientY);return}
         roomView.pan=clamp(drag.base+(e.clientX-drag.x)*.0021,-.52,.52);roomView.tilt=clamp(drag.pitch-(e.clientY-drag.y)*.0016,-.23,.21)
       }
-      else {state.dx=drag.base-(e.clientX-drag.x)*.0064;state.dy=clamp(drag.pitch+(e.clientY-drag.y)*.004,-.34,.68)}
+      else {
+        const yaw=drag.base-(e.clientX-drag.x)*.0064,dy=(e.clientY-drag.y)*.004;
+        if(photo){photo.yaw=yaw;photo.pitch=clamp(drag.pitch-dy,-1.54,1.54)}
+        else {
+          state.dx=yaw;
+          if(firstPerson())firstPitch=clamp(drag.pitch-dy,-1.4,1.4);
+          else state.dy=clamp(drag.pitch+dy,-.34,.68);
+        }
+      }
     }
   }
   function release(e){
@@ -640,6 +683,7 @@ function driveIsland(T,canvas,hud,walker){
   // A tap on the actual facade works, too. End drag gestures without opening the house.
   const hitTest=new T.Raycaster();
   canvas.onpointerup=e=>{
+    if(photo)return;
     const start=stick?.id===e.pointerId?stick:drag;
     if(!start||start.id!==e.pointerId||state.paused||start.moved||start.ink||hypot(e.clientX-start.x,e.clientY-start.y)>6)return;
     if(state.inside){
@@ -653,8 +697,8 @@ function driveIsland(T,canvas,hud,walker){
     else if(homeReach()&&hitTest.intersectObject(house.root,true).length)hud.enter('hearth');
   };
   canvas.onpointerdown=begin;canvas.onpointermove=move;canvas.onlostpointercapture=release;
-  canvas.onwheel=e=>{e.preventDefault();if(state.inside)magnify(exp(-e.deltaY*.00093),e.clientX,e.clientY);else state.zoom=clamp(state.zoom*exp(e.deltaY*.00093),.61,1.59)};
-  canvas.ondblclick=e=>{if(!state.inside)view(state.view);else if(!room.stroke&&!closestObject(e))setRoomCamera()};
+  canvas.onwheel=e=>{e.preventDefault();if(photo||state.paused)return;if(state.inside)magnify(exp(-e.deltaY*.00093),e.clientX,e.clientY);else state.zoom=clamp(state.zoom*exp(e.deltaY*.00093),.61,1.59)};
+  canvas.ondblclick=e=>{if(photo||state.paused)return;if(!state.inside)view(state.view);else if(!room.stroke&&!closestObject(e))setRoomCamera()};
   // Static obstacles, expanded by the largest body. Preserve insertion order:
   // a push across a cell edge resumes at the next index in the original list.
   const blocks=new Map(),bin=v=>Math.floor(v/8);
@@ -941,9 +985,18 @@ function driveIsland(T,canvas,hud,walker){
     tilt=lerp(tilt,lerp(clamp((map?1.218:c?.482+.28*bankView:lerp(pitch,.95,lift))+s.dy,.06,1.43),moment==='bridge'?.92:.56,detail),bankView&&!map?1-exp(-8*dt):a);
     range=lerp(range,lerp((map?61:c?12.38:s.form==='orca'?16.1-7.7*bankView:reach)*s.zoom*(portrait?(c?1.13:1.04):1),portrait?7.5:5.1,doorShot),a);
     field=lerp(field,(map?43:c?47:40.5)+(portrait?13:shore*8.4)+moving*2.1,a);
-    camera.fov=field;camera.updateProjectionMatrix();
-    offset.set(sin(angle)*cos(tilt),sin(tilt),cos(angle)*cos(tilt)).multiplyScalar(range);
-    camera.position.copy(center).add(offset);camera.lookAt(center);
+    const first=firstPerson();
+    if(foot&&!boarding&&!change)person.visible=fishShadow.visible=!first;
+    camera.fov=first?(portrait?80:68):field;camera.near=first?.06:.22;camera.updateProjectionMatrix();
+    if(first){
+      // Follow the resolved foot height, including jumps, without animation bob.
+      angle=want+s.dx;
+      camera.position.copy(person.position);camera.position.y+=1.52+isle.groundHeight(s.x,s.z);
+      camera.rotation.set(firstPitch,angle,0,'YXZ');
+    }else{
+      offset.set(sin(angle)*cos(tilt),sin(tilt),cos(angle)*cos(tilt)).multiplyScalar(range);
+      camera.position.copy(center).add(offset);camera.lookAt(center);
+    }
     // At a new stop, the physics step still saw the previous stop's camera.
     if(refresh&&foot&&!hasWalked)person.rotation.y=Math.atan2(camera.position.x-s.x,camera.position.z-s.z);
     const swim=s.form==='orca',vehicle=s.form==='car'||boarding;
@@ -974,7 +1027,9 @@ function driveIsland(T,canvas,hud,walker){
     if(document.hidden||state.paused){last=ms;return}
     const idle=state.t>=activeUntil&&!change&&!stick&&!drag&&!keys.size&&!state.y&&abs(state.speed)<.08;
     if(!refresh&&!presses.size&&ms-last<(idle?30:14))return;
-    const dt=min(.072,(ms-last)*.001);last=ms;state.t+=dt;
+    const dt=min(.072,(ms-last)*.001);last=ms;
+    if(photo){photograph(dt);return}
+    state.t+=dt;
     if(state.inside){indoors(dt);refresh=false;return}
     const steps=Math.ceil(dt/.016),{x,z}=state;
     for(let j=0;j<steps;j++){
@@ -1022,7 +1077,7 @@ function driveIsland(T,canvas,hud,walker){
     avatar?.dispose();walker.dispose();
     light.renderer.dispose();light.renderer.forceContextLoss();
   }
-  return {dispose,state,day,view,reset,startOnFoot,jump,key,ride,halt,parcels,inside,surface,travel,outer,setAvatar,get avatarName(){return avatar?.name},pet:()=>room?.pet?.(state.t),recenter:setRoomCamera,
+  return {dispose,state,setMode,day,view,reset,startOnFoot,jump,key,ride,halt,parcels,inside,surface,travel,outer,setAvatar,get avatarName(){return avatar?.name},pet:()=>room?.pet?.(state.t),recenter:setRoomCamera,
     interact,write:text=>rooms.hearth?.write?.(text),outdoor,
     reveal,setQuality(value){light.setQuality(value);resize()},
     lamp:on=>rooms.loft?.light(on),spin:on=>rooms.loft?.playing(on),rain:on=>rooms.hearth?.rain(on)};

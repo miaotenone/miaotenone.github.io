@@ -24,6 +24,45 @@ const data = {
     {styles.map((name) => (
       <link rel="stylesheet" href={siteUrl(`assets/island/${name}.css`)} />
     ))}
+    <style is:global>
+      #lenses, #flight {
+        position: absolute;
+        display: flex;
+        background: var(--glass);
+        border: var(--rim);
+        border-radius: 20px;
+        color: var(--ink);
+        font-size: 13px;
+        font-weight: 650;
+        white-space: nowrap;
+      }
+      #lenses { left: 0; top: calc(100% + 6px); border-radius: 8px; }
+      @media (max-width: 740px) and (orientation: portrait) {
+        body:not(.inside, .still) #hud #radio:has(#queue[hidden]) { top: calc(var(--edge) + 144px); }
+      }
+      #lenses button, #flight button {
+        width: auto;
+        min-height: 36px;
+        padding: 0 10px;
+        border-radius: 20px;
+        touch-action: none;
+      }
+      #lenses #photo, #flight #exitPhoto { background: var(--sea); color: var(--paper); }
+      body:not([data-form='fish']) #first { display: none; }
+      .photographing #hud > :not(#flight, #joy), .photographing #companion { display: none !important; }
+      .photographing #hud { background: none; }
+      #flight { bottom: var(--bottom); left: 50%; translate: -50%; }
+      #flight p {
+        position: absolute;
+        bottom: 100%;
+        width: 100%;
+        text-align: center;
+        color: white;
+        text-shadow: 0 1px 3px #111, 0 0 6px #111;
+        line-height: 1.6;
+        pointer-events: none;
+      }
+    </style>
   </head>
   <body class="loading" data-base={siteUrl('')} data-island={JSON.stringify(data)}>
     <img id="plate" alt="大鱼之家的海岛风景" hidden />
@@ -146,6 +185,17 @@ const data = {
         <button id="prev" aria-label="上一个镜头" title="上一个镜头 · ←" data-i="chevron-left"></button>
         <span aria-live="polite"></span>
         <button id="next" aria-label="下一个镜头" title="下一个镜头 · →" data-i="chevron-right"></button>
+        <div id="lenses">
+          <button id="first" title="切换步行视角 · I" aria-pressed="false">第一人称</button>
+          <button id="photo" title="自由摄影 · P">摄影</button>
+        </div>
+      </nav>
+      <nav id="flight" aria-label="自由摄影" hidden>
+        <p>左侧拖动平移 · 右侧拖动转向<br />WASD 平移 · Q 降 E 升 · 鼠标拖动转向</p>
+        <button id="lower" title="下降 · Q">下降</button>
+        <button id="raise" title="上升 · E">上升</button>
+        <button id="hidePhoto" title="隐藏界面 · H">隐藏界面</button>
+        <button id="exitPhoto" title="退出摄影 · Esc">退出摄影</button>
       </nav>
       <div id="foot" class="tools">
         <button
