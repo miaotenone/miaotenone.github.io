@@ -2,6 +2,53 @@ import { test, expect } from '@playwright/test';
 
 const title = '给博客装上一片会呼吸的星空';
 
+test('search leaves IME Enter to the editor and opens the first result on regular Enter', async ({
+  page,
+}) => {
+  await page.goto('./');
+  await page.keyboard.press('/');
+  const input = page.getByRole('searchbox');
+  await input.fill('屏幕上的灰尘');
+  await expect(page.getByRole('dialog').getByText(title)).toBeVisible();
+  const accepted = await input.evaluate((field) =>
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        isComposing: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
+  expect(accepted).toBe(true);
+  await expect(input).toBeFocused();
+  await input.press('Enter');
+  await expect(page.locator('h1')).toHaveText(title);
+});
+
+test('mobile reading progress ends at the article and responds to reflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('./docs/island-guide/');
+  const progress = () => page.locator('#progress').evaluate((bar) => parseFloat(bar.style.width));
+  const finish = () =>
+    page.locator('article').evaluate((article) => {
+      window.scrollBy(0, Math.ceil(article.getBoundingClientRect().bottom - innerHeight));
+    });
+  await expect.poll(progress).toBe(0);
+  await finish();
+  await expect.poll(progress).toBe(100);
+  await expect(page.locator('footer')).not.toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 650 });
+  await expect.poll(progress).toBeLessThan(100);
+  await finish();
+  await expect.poll(progress).toBe(100);
+  // Change the font without scrolling the toolbar into view.
+  await page.getByRole('button', { name: '增大字号' }).dispatchEvent('click');
+  await expect.poll(progress).toBeLessThan(100);
+  await finish();
+  await expect.poll(progress).toBe(100);
+});
+
 test('legacy article survives refresh without loading the island', async ({ page }) => {
   const scene: string[] = [];
   page.on('request', (r) => {
