@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// Allow for software rendering on shared CI runners, including high-quality frames.
+const renderBudget = process.env.CI ? 3 : 1;
+
 test.use({
   viewport: { width: 560, height: 360 },
   launchOptions: { executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'] },
@@ -9,7 +12,7 @@ test.describe('capable device', () => {
   test.use({ deviceScaleFactor: 1.25 });
 
   test('room framing survives reading and quality changes and saved low overrides automatic normal', async ({ page }) => {
-    test.setTimeout(270000);
+    test.setTimeout(270000 * renderBudget);
     await page.addInitScript(() => {
       Object.defineProperties(navigator, {
         hardwareConcurrency: { value: 8 }, deviceMemory: { value: 8 },
@@ -79,7 +82,7 @@ test.describe('capable device', () => {
 });
 
 test('dawn at Orange Isle: cycle live rendering tiers and save the selection', async ({ page }) => {
-  test.setTimeout(150000);
+  test.setTimeout(150000 * renderBudget);
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });

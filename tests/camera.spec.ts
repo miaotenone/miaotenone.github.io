@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { publishedPost } from './content';
+
+// SwiftShader shares the hosted runner's CPUs with Chromium and the preview server.
+const renderBudget = process.env.CI ? 3 : 1;
 
 test.use({
   viewport: { width: 560, height: 360 },
@@ -47,7 +51,7 @@ const frames = (page: Page) => page.evaluate(() => new Promise<void>((resolve) =
   requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
 test('reading round trip restores the displaced walker and first-person framing without held input', async ({ page }) => {
-  test.setTimeout(300000);
+  test.setTimeout(300000 * renderBudget);
   const errors = await open(page);
   const start = await snapshot(page);
   await page.keyboard.press('i');
@@ -62,7 +66,7 @@ test('reading round trip restores the displaced walker and first-person framing 
   const before = await snapshot(page);
   expect(before.position.slice(0, 3)).not.toEqual(start.position.slice(0, 3));
   expect(before.visible).toBe(false);
-  await page.locator('#paper input').fill('海岛旅行指南');
+  await page.locator('#paper input').fill(publishedPost('island-guide').title);
   await page.keyboard.press('Enter');
   await page.locator('#paper a').last().dispatchEvent('click');
   await page.keyboard.up('a');
@@ -94,7 +98,7 @@ test('a malformed return snapshot and blocked storage leave navigation usable', 
 });
 
 test('changing walking lenses cancels the active look drag but retains held movement', async ({ page }) => {
-  test.setTimeout(120000);
+  test.setTimeout(120000 * renderBudget);
   const errors = await open(page);
   await page.mouse.move(270, 130);
   await page.mouse.down();
@@ -115,7 +119,7 @@ test('changing walking lenses cancels the active look drag but retains held move
 });
 
 test('keyboard: walking, modal lock, room and vehicle lenses, free camera and restore', async ({ page }) => {
-  test.setTimeout(240000);
+  test.setTimeout(240000 * renderBudget);
   const errors = await open(page);
   const before = await snapshot(page);
   expect(before.view).toBe(1);
@@ -203,8 +207,8 @@ test('keyboard: walking, modal lock, room and vehicle lenses, free camera and re
 test.describe('touch', () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 600 } });
   test('touch: explicit courtyard, first person, pan, turn, lift, hide and return', async ({ page }) => {
-    test.setTimeout(180000);
-    page.setDefaultTimeout(15000);
+    test.setTimeout(180000 * renderBudget);
+    page.setDefaultTimeout(15000 * renderBudget);
     const errors = await open(page, 'walk&variant=A');
     expect((await snapshot(page)).view).toBe(0);
     await page.getByRole('button', { name: '第一人称' }).tap();
