@@ -117,9 +117,18 @@ test('keyboard: walking, modal lock, room and vehicle lenses, free camera and re
   await expect(page.locator('body')).toHaveAttribute('data-form', 'fish');
   await expect.poll(async () => (await snapshot(page)).visible, { timeout: 45000 }).toBe(false);
   const walking = await snapshot(page);
-  await page.keyboard.press('w');
+  await page.keyboard.down('w');
   await frames(page);
   expect((await snapshot(page)).position.slice(0, 3)).not.toEqual(walking.position.slice(0, 3));
+  for (const visible of [true, false]) {
+    await page.keyboard.press('i');
+    await frames(page);
+    const switched = await snapshot(page);
+    expect(switched.visible).toBe(visible);
+    await frames(page);
+    expect((await snapshot(page)).position.slice(0, 3)).not.toEqual(switched.position.slice(0, 3));
+  }
+  await page.keyboard.up('w');
   expect(errors).toEqual([]);
 });
 
@@ -136,10 +145,11 @@ test.describe('touch', () => {
     expect(before.visible).toBe(false);
     await page.locator('#photo').tap();
     const session = await page.context().newCDPSession(page);
-    async function swipe(x: number, y: number, dx: number, dy: number) {
+    async function swipe(x: number, y: number, dx: number, dy: number, whileHeld?: () => Promise<void>) {
       await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{x,y}] });
       await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{x:x+dx,y:y+dy}] });
       await frames(page);
+      await whileHeld?.();
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }
     await swipe(85, 315, 0, -60);
@@ -148,6 +158,7 @@ test.describe('touch', () => {
     await frames(page);
     const after = await snapshot(page);
     expect(after.position).toEqual(before.position);
+    expect(after.visible).toBe(true);
     expect(after.eye[2]).not.toBe(before.eye[2]);
     expect(after.eye[1]).toBeGreaterThan(before.eye[1]);
     expect(after.rotation).not.toEqual(before.rotation);
@@ -161,7 +172,15 @@ test.describe('touch', () => {
     const turned = await snapshot(page);
     expect(turned.position).toEqual(before.position);
     expect(turned.rotation).not.toEqual(before.rotation);
-    await swipe(85, 315, 0, -60);
+    await swipe(85, 315, 0, -60, async () => {
+      await page.keyboard.press('i');
+      await frames(page);
+      await expect(page.locator('#joy')).toBeVisible();
+      const switched = await snapshot(page);
+      expect(switched.visible).toBe(true);
+      await frames(page);
+      expect((await snapshot(page)).position.slice(0, 3)).not.toEqual(switched.position.slice(0, 3));
+    });
     await frames(page);
     expect((await snapshot(page)).position.slice(0, 3)).not.toEqual(before.position.slice(0, 3));
     expect(errors).toEqual([]);

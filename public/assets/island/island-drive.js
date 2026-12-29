@@ -480,10 +480,13 @@ function driveIsland(T,canvas,hud,walker){
   }
   function halt(){if(drag?.ink)room.stroke('end',hitTest,state.t);keys.clear();presses.clear();stick=null;drag=null;state.speed=0;drift=steer=jumpBuffer=0;hud.joystick(null)}
   const firstPerson=()=>state.mode==='first'&&state.form==='fish'&&state.view!==2&&!boarding&&!change&&!state.inside;
+  function syncWalkerVisibility(){
+    if(state.form==='fish'&&!boarding&&!change)person.visible=fishShadow.visible=!firstPerson();
+  }
   let photo=null,firstPitch=0;
   function setMode(mode){
     if(state.inside||state.paused||mode===state.mode)return;
-    halt();
+    if(photo||mode==='photo')halt();
     if(mode==='photo'){
       // Keep the walking lens (including its eased pivot) completely stationary.
       const rotation=new T.Euler().setFromQuaternion(camera.quaternion,'YXZ');
@@ -495,6 +498,8 @@ function driveIsland(T,canvas,hud,walker){
       firstPitch=0;refresh=true;
     }
     state.mode=mode;
+    // Photography renders without running compose or advancing the walking rig.
+    syncWalkerVisibility();
   }
   function photograph(dt){
     const axis=(a,b)=>Number(held(a))-Number(held(b));
@@ -986,7 +991,7 @@ function driveIsland(T,canvas,hud,walker){
     range=lerp(range,lerp((map?61:c?12.38:s.form==='orca'?16.1-7.7*bankView:reach)*s.zoom*(portrait?(c?1.13:1.04):1),portrait?7.5:5.1,doorShot),a);
     field=lerp(field,(map?43:c?47:40.5)+(portrait?13:shore*8.4)+moving*2.1,a);
     const first=firstPerson();
-    if(foot&&!boarding&&!change)person.visible=fishShadow.visible=!first;
+    syncWalkerVisibility();
     camera.fov=first?(portrait?80:68):field;camera.near=first?.06:.22;camera.updateProjectionMatrix();
     if(first){
       // Follow the resolved foot height, including jumps, without animation bob.
