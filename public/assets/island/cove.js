@@ -431,9 +431,9 @@ function makeCove(T,scene,sun,mountains={value:null}){
       c*=1.-.29*exp(-abs(x-10.8)*.78-abs(z+6.2)*.7)*(.6+f*.48);
       float strip=length(normalize(ray.xz)-sun.xz);
       vec3 foil=mix(vec3(1.,.49,.123),vec3(.39,.66,.96),dark);
-      float spark=pow(max(0.,dot(reflected,sun)),225.);
-      float gleam=exp(-strip*13.)*smoothstep(.46,1.19,f)*(.24+2.4*fresnel);
-      c+=foil*(gleam+spark*3.6)*(1.-.68*dark);
+      float spark=pow(max(0.,dot(reflected,sun)),480.);
+      float gleam=exp(-strip*18.)*smoothstep(.53,1.07,f+chop.y)*(.24+3.4*fresnel);
+      c+=foil*gleam*(1.-.68*dark)+mix(foil,vec3(1.,.81,.47),.58)*spark*5.6*(1.-.89*dark);
       // Break up the reflected shapes in the same wind field as the highlights.
       vec2 uv=.5+.5*clipPos.xy/clipPos.w;
       vec2 ripple=vec2(.006*(f-.76),.016*(f-.76)+.003*(glint-.5))+chop*vec2(.017,.043);
@@ -459,7 +459,8 @@ function makeCove(T,scene,sun,mountains={value:null}){
         c+=vec3(.62,.88,.86)*foam*travel*wake.w*(.42+.64*f)*(1.-.67*dark);
       }
       float remote=smoothstep(horizon+7.,horizon+48.,clipPos.w);
-      c=mix(c,haze,remote*.42);
+      float shoal=texture2D(swells,p.xz*.019+vec2(t*.002,0.)).r;
+      c=mix(c,haze,remote*(.15+.29*shoal));
       // The panorama is composed after opaque geometry through destination
       // alpha. Fade only beyond its depth plane to avoid a clear-colour seam.
       gl_FragColor=vec4(c,1.-smoothstep(horizon+36.,horizon+49.8,clipPos.w));

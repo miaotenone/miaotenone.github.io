@@ -181,7 +181,10 @@ function printLight(T,scene,camera,canvas,signal){
         vec2 slope=vec2(.00048*facing,.0042);
         float edge=max(0.,brush.a-textureGrad(layer,uv+slope,dx,dy).a);
         if(ultra>.5)edge=.65*edge+.35*max(0.,brush.a-textureGrad(layer,uv+slope*.36,dx,dy).a);
-        vec3 paint=brush.rgb*ink+rim*(edge*.72+.14*brush.r);
+        // Sample across the face as well as the silhouette: lit spurs and
+        // cool gullies disappear into the next layer of aerial perspective.
+        float spur=brush.a-textureGrad(layer,uv+vec2(.0021*facing,.013),dx,dy).a;
+        vec3 paint=brush.rgb*ink*vec3(.72,.85,.96)+rim*(edge*.62+.11*brush.r+.24*max(0.,spur));
         return mix(base,paint,brush.a*step(0.,v)*step(v,1.));
       }
       float speck(vec2 p){vec3 v=fract(vec3(p.xyx)*vec3(.143,.153,.191));v+=dot(v,v.yzx+19.);return fract((v.x+v.y)*v.z);}
@@ -202,7 +205,8 @@ function printLight(T,scene,camera,canvas,signal){
         vec2 p=vec2(atan(d.x,d.z),y);
         vec2 q=vec2((d.x-.21*d.z)*7.2+wind,y*42.+1.82*d.z+.31*sin(d.x*10.));
         q.y+=1.38*(wash(q*vec2(.74,.30))-.5)+.36*(wash(q*vec2(2.,.88))-.5);
-        float vapor=.51*wash(q)+.26*wash(q*2.27+vec2(.37*wind,2.73))+.145*wash(q*4.75)+.085*wash(q*10.5);
+        q.x+=1.7*wash(vec2(side*12.,y*23.+wind));
+        float vapor=.41*wash(q)+.29*wash(q*2.27+vec2(.37*wind,2.73))+.185*wash(q*4.75)+.115*wash(q*10.5);
         if(ultra>.5)vapor+=.036*(wash(q*19.8)-.5);
         float veil=smoothstep(.40,.66,vapor)*smoothstep(.014,.105,y)*(1.-.71*exp(-r*13.));
         float gilded=1.-smoothstep(.495,.707,vapor);
@@ -214,14 +218,14 @@ function printLight(T,scene,camera,canvas,signal){
         c+=vec3(.93,.96,1.)*moon*(1.-veil)*smoothstep(.89,.994,key)*smoothstep(.04,.17,y)*(1.-smoothstep(.014,.11,length(fract(stars)-.5)));
         c=mix(mist,c,smoothstep(-.008,.053,y));
 
-        // Preserve a saturated cinnabar centre inside the gold aureole.
-        float radius=.028+.008*fire+.002*moon,edge=max(.00035,.73*fwidth(r));
+        // Limb darkening and thin filaments crossing the rising sun.
+        float radius=.023+.005*fire+.002*moon,edge=max(.00035,.73*fwidth(r));
         float height=(y-sun.y)/radius;
-        vec3 seal=mix(vec3(1.34,.065,.009),vec3(.90,.008,.009),smoothstep(-1.,.91,height));
-        seal+=vec3(.28,.131,.024)*(1.-dawn);
+        vec3 seal=mix(vec3(2.3,.39,.042),vec3(4.5,2.35,.69),smoothstep(-1.,.91,height));
+        seal*=1.-.38*smoothstep(.69,1.,r/radius);
         float ribbon=wash(vec2(19.*side-.53*wind,y*386.+.62*sin(side*42.)));
-        seal+=vec3(.36,.103,.013)*smoothstep(.58,.92,ribbon)*(1.-smoothstep(-.85,-.26,height));
-        seal+=vec3(.23,.045,.004)*smoothstep(.84,1.,r/radius);
+        seal*=1.-.53*smoothstep(.53,.89,ribbon)*(1.-smoothstep(-.62,.61,height));
+        c+=glow*fire*(.76*exp(-r*17.)+1.2*exp(-abs(r-radius)*105.));
         vec3 disk=mix(vec3(2.6,1.58,.68),seal,smoothstep(.1,.81,dusk));
         float lunar=1.-.21*wash(vec2(side,y)*181.)-.12*wash(vec2(side,y)*69.);
         disk=mix(disk,vec3(1.06,1.35,1.74)*lunar,moon);
@@ -257,7 +261,10 @@ function printLight(T,scene,camera,canvas,signal){
         c=ridge(c,nearInk,u+slide/730.,(v+eyeHeight/730.)*3.28,facing,rim);
         float tendrils=wash(vec2(drift*23.+d.z*8.-wind*.83,elevation*224.+3.*valley));
         float pool=exp(-abs(elevation+.004-.018*bank+.022*valley)*49.);
-        c=mix(c,haze,pool*(.22+.43*tendrils));
+        float curl=wash(vec2(side*53.+wind*1.5,elevation*153.+valley*2.6));
+        float stratus=exp(-abs(elevation-.026-.021*valley-.009*curl)*108.);
+        vec3 fogLight=mix(mist*vec3(.65,.78,.94),haze+glow*.49,east*fire);
+        c=mix(c,fogLight,clamp(pool*(.13+.36*tendrils)+stratus*(.25+.59*curl),0.,.88));
         c+=glow*east*(.06+.23*fire)*pool;
         // A wooded bank at the foot of the karst gives the water a distant
         // shoreline. Leave the disc and its aureole visible through the pass.
@@ -267,10 +274,11 @@ function printLight(T,scene,camera,canvas,signal){
         c=mix(c,haze,exp(-abs(line-.002-.008*valley)*113.)*(.25+.31*tendrils));
         if(under>0.){
           vec3 river=mix(vec3(.044,.159,.164),vec3(.012,.033,.055),moon);
-          vec3 silver=mix(river,mist,.42+.28*ripples);
-          c=mix(c,silver,under*(.26+.39*smoothstep(.01,.16,line)));
-          float trail=exp(-abs(side+.072*ripples)*24.)*smoothstep(.0,.47,line*25.);
-          c+=glow*under*trail*(.41+2.92*smoothstep(.07,.39,ripples))*(.36+fire);
+          float chop=wash(vec2(side*132.-wind*2.,slope*536.+ripples*1.4));
+          vec3 silver=mix(river,mist,.21+.21*ripples+.23*chop);
+          c=mix(c,silver,under*(.47+.38*smoothstep(.01,.09,line)));
+          float trail=exp(-abs(side+.11*ripples+.045*(chop-.5))*34.)*smoothstep(.0,.42,line*25.);
+          c+=mix(glow,vec3(1.,.74,.39),dawn)*under*trail*(.35+5.6*smoothstep(.03,.29,ripples+.36*(chop-.5)))*(.36+fire);
           c+=glow*under*(.024+.063*east)*smoothstep(.12,.41,ripples);
         }
         gl_FragColor=vec4(c,1.);
