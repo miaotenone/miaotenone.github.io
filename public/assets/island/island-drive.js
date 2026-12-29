@@ -378,6 +378,7 @@ function driveIsland(T,canvas,hud,walker){
   const ray=new V(),sight=new V(),roomOrigin=new V(),rooms={};
   let pins={};
   const roomView={},look=new V(),visitPoint=new V(),lateral=new V();
+  let pendingRoomView;
   const calm=matchMedia('(prefers-reduced-motion: reduce)');
   const builders={hearth:()=>makeHearth(T,hud.effect),loft:()=>makeLoft(T),cafe:()=>makeTeaRoom(T,hud.effect),work:()=>makeInkRoom(T,hud.seal),
     former:()=>makeFormerRoom(T),camp:()=>makeStarRoom(T),pier:()=>makePierRoom(T),light:()=>makeBeaconRoom(T),library:()=>makeLibraryRoom(T,hud.effect),
@@ -399,7 +400,9 @@ function driveIsland(T,canvas,hud,walker){
       room=rooms[area]??=builders[area]();
       pins={};for(const id in room.spots)pins[id]=new V();
       setRoomCamera();
-      roomView.arrival=state.t;
+      if(pendingRoomView){
+        Object.assign(roomView,pendingRoomView);pendingRoomView=null;
+      }else roomView.arrival=state.t;
     }
     state.inside=on;state.room=on?area:null;refresh=true;
     return on?room:null;
@@ -495,7 +498,7 @@ function driveIsland(T,canvas,hud,walker){
     if(mode==='photo'){
       // Keep the walking lens (including its eased pivot) completely stationary.
       const rotation=new T.Euler().setFromQuaternion(camera.quaternion,'YXZ');
-      photo={position:camera.position.clone(),rotation:camera.quaternion.clone(),yaw:rotation.y,pitch:rotation.x};
+      photo={mode:state.mode,position:camera.position.clone(),rotation:camera.quaternion.clone(),yaw:rotation.y,pitch:rotation.x};
     }else if(photo){
       camera.position.copy(photo.position);camera.quaternion.copy(photo.rotation);
       photo=null;
@@ -521,9 +524,43 @@ function driveIsland(T,canvas,hud,walker){
     focus.value.set(0,0,1);sightMask.value.z=0;
     light.follow(p.x,p.z);isle.cull(camera,p.x,p.z);light.render();
   }
-  function park(){
-    car.position.set(berth.x,.047,berth.z);car.rotation.set(0,berth.yaw,0);
-    shadow.position.set(berth.x,.058,berth.z);shadow.rotation.y=berth.yaw;
+  function park({x,z,yaw}=berth){
+    car.position.set(x,.047,z);car.rotation.set(0,yaw,0);
+    shadow.position.set(x,.058,z);shadow.rotation.y=yaw;
+  }
+  // Keep the walking rig, not transient motion, input, or the free photo lens.
+  function snapshot(){
+    const {x,z,yaw,form,view,dx,dy,zoom,period}=state;
+    const {pan,tilt,zoom:scale,cropX,cropY,slide,depth}=roomView;
+    const framing=state.inside?{pan,tilt,scale,cropX,cropY,slide,depth,width:innerWidth,height:innerHeight}:null;
+    return {version:1,x,z,yaw,form,view,dx,dy,zoom,period,mode:photo?.mode??state.mode,
+      framing,trackYaw,firstPitch,hasWalked,bank:{...lastBank},van:{x:car.position.x,z:car.position.z,yaw:car.rotation.y}};
+  }
+  function restore(saved){
+    const {west,east,north,south}=outer.bounds;
+    const within=(n,low,high)=>Number.isFinite(n)&&n>=low&&n<=high;
+    const pose=p=>p&&within(p.x,west,east)&&within(p.z,north,south)&&within(p.yaw,-1e6,1e6);
+    if(saved?.version!==1||!pose(saved)||!pose(saved.bank)||!pose(saved.van))return false;
+    const {x,z,yaw,form:kind,view:lens,dx,dy,zoom,period,mode}=saved;
+    if(!['car','fish','orca'].includes(kind)||!['first','follow'].includes(mode)||
+       ![0,1,2].includes(lens)||![0,1,2,3,4].includes(period)||typeof saved.hasWalked!=='boolean'||
+       !within(dx,-1e6,1e6)||!within(dy,-.34,.68)||!within(zoom,.61,1.59)||
+       !within(saved.trackYaw,-1e6,1e6)||!within(saved.firstPitch,-1.4,1.4))return false;
+    if(saved.framing){
+      const {pan,tilt,scale,cropX,cropY,slide,depth,width,height}=saved.framing;
+      // As on resize, reset the indoor crop if the viewport has changed.
+      if(width===innerWidth&&height===innerHeight&&within(pan,-.52,.52)&&within(tilt,-.23,.21)&&
+         within(scale,1,3)&&within(cropX,-width,width)&&within(cropY,-height,height)&&
+         within(slide,-1.1,1.1)&&within(depth,-.035,.23)){
+        pendingRoomView={pan,tilt,zoom:scale,cropX,cropY,slide,depth};
+      }
+    }
+    halt();park(saved.van);form(kind,true);view(lens);day(period);setMode(mode);
+    Object.assign(state,{x,z,yaw,dx,dy,zoom});
+    trackYaw=saved.trackYaw;firstPitch=saved.firstPitch;hasWalked=saved.hasWalked;
+    lastBank={x:saved.bank.x,z:saved.bank.z,yaw:saved.bank.yaw};
+    if(hasWalked)person.rotation.y=yaw+PI;
+    return true;
   }
   function reset(){
     halt();Object.assign(state,origin,{y:0,speed:0,dx:0,dy:0,zoom:1,inside:false,tour:0});
@@ -1088,7 +1125,7 @@ function driveIsland(T,canvas,hud,walker){
     avatar?.dispose();walker.dispose();
     light.renderer.dispose();light.renderer.forceContextLoss();
   }
-  return {dispose,state,setMode,day,view,reset,startOnFoot,jump,key,ride,halt,parcels,inside,surface,travel,outer,setAvatar,get avatarName(){return avatar?.name},pet:()=>room?.pet?.(state.t),recenter:setRoomCamera,
+  return {dispose,state,snapshot,restore,setMode,day,view,reset,startOnFoot,jump,key,ride,halt,parcels,inside,surface,travel,outer,setAvatar,get avatarName(){return avatar?.name},pet:()=>room?.pet?.(state.t),recenter:setRoomCamera,
     interact,write:text=>rooms.hearth?.write?.(text),outdoor,
     reveal,applyQuality(level){
       light.applyQuality(level);isle.thinCrowns(light.low);

@@ -46,6 +46,53 @@ const snapshot = (page: Page) => page.evaluate(() => (window as typeof window & 
 const frames = (page: Page) => page.evaluate(() => new Promise<void>((resolve) =>
   requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
+test('reading round trip restores the displaced walker and first-person framing without held input', async ({ page }) => {
+  test.setTimeout(300000);
+  const errors = await open(page);
+  const start = await snapshot(page);
+  await page.keyboard.press('i');
+  await page.mouse.move(270, 160);
+  await page.mouse.down();
+  await page.mouse.move(330, 200);
+  await page.mouse.up();
+  await page.keyboard.down('a');
+  await frames(page);
+  await page.keyboard.press('Control+k');
+  await frames(page);
+  const before = await snapshot(page);
+  expect(before.position.slice(0, 3)).not.toEqual(start.position.slice(0, 3));
+  expect(before.visible).toBe(false);
+  await page.locator('#paper input').fill('海岛旅行指南');
+  await page.keyboard.press('Enter');
+  await page.locator('#paper a').last().dispatchEvent('click');
+  await page.keyboard.up('a');
+  await page.locator('a.island').click();
+  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
+  await frames(page);
+  expect(await snapshot(page)).toEqual(before);
+  await expect(page.locator('#first')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#docs').dispatchEvent('click');
+  await expect(page).toHaveURL(/docs\/$/);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).some(key => key.startsWith('dirj-exploration:')))).toBe(true);
+  await page.goto('./?walk&stop=orange');
+  await expect(page.locator('#location')).toHaveText('橘子洲头', { timeout: 90000 });
+  expect(errors).toEqual([]);
+});
+
+test('a malformed return snapshot and blocked storage leave navigation usable', async ({ page, baseURL }) => {
+  const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
+  await page.addInitScript(key => sessionStorage.setItem(key, '{'), key);
+  const errors = await open(page, '');
+  expect(await snapshot(page)).toMatchObject({ form: 'car', view: 1 });
+  expect(await page.evaluate(key => sessionStorage.getItem(key), key)).toBeNull();
+  await page.evaluate(() => Object.defineProperty(window, 'sessionStorage', {
+    get() { throw new DOMException('Blocked', 'SecurityError'); },
+  }));
+  await page.keyboard.press('b');
+  await expect(page).toHaveURL(baseURL!);
+  expect(errors).toEqual([]);
+});
+
 test('changing walking lenses cancels the active look drag but retains held movement', async ({ page }) => {
   test.setTimeout(120000);
   const errors = await open(page);

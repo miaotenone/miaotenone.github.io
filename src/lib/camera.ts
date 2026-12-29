@@ -29,13 +29,17 @@ export function mountCamera(driver: Driver, signal: AbortSignal, toggleHud: () =
 
   function toggleFirst() {
     if (state.form !== 'fish' || state.inside || state.paused || state.view === 2) return;
-    const active = state.mode !== 'first';
-    driver.setMode(active ? 'first' : 'follow');
+    driver.setMode(state.mode === 'first' ? 'follow' : 'first');
+    updateFirst();
+  }
+  function updateFirst() {
+    const active = state.mode === 'first';
     first.setAttribute('aria-pressed', String(active));
     first.textContent = active ? '第三人称' : '第一人称';
     document.getElementById('hintTouch')!.textContent = active ? '左侧移动 · 右侧转向' : '按住画面拖动移动';
   }
 
+  updateFirst();
   first.addEventListener('click', toggleFirst, { signal });
   for (const id of ['photo', 'exitPhoto']) button(id).addEventListener('click', togglePhoto, { signal });
   button('hidePhoto').addEventListener('click', toggleHud, { signal });

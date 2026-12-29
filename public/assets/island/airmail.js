@@ -158,7 +158,11 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       if(fallback&&!home&&id!=='home')notify('当前是静态预览，可以回家或阅读文章。');
     },id.startsWith('inside:')?id.slice(7):null);
   }
-  function arrive(){if(destination){const id=destination;destination=null;visit(id,true)}}
+  let resumeRoom;
+  function arrive(){
+    if(destination){const id=destination;destination=null;visit(id,true)}
+    else if(resumeRoom)enter(resumeRoom);
+  }
   function pet(){
     driver?.pet();note(330,.32);note(392,.39,.17);
     notify(['它把头往你手心里蹭了蹭。','小橘翻了个身，又睡着了。','呼噜声比炉火还响。'][petCount++%3]);
@@ -212,7 +216,35 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   rideButton.insertAdjacentHTML('afterbegin',icon('car',17));
   const rideIcon=rideButton.firstElementChild;
   const rideText={car:'下车',fish:'上车',orca:'回岸'};
-  $('#docs').onclick=()=>location.href=base+'docs/';rideButton.onclick=()=>driver?.ride();
+  const returnKey='dirj-exploration:'+base;
+  function remember(){
+    if(!driver||!ready)return;
+    driver.halt();
+    const saved={...driver.snapshot(),room:indoors?area:null};
+    // Back (including a disposed BFCache page reloaded by mountIsland) revisits
+    // this exact entry, even if its original URL was an explicit postcard.
+    try{history.replaceState({...history.state,exploration:saved},'')}catch{}
+    try{sessionStorage.setItem(returnKey,JSON.stringify(saved))}catch{}
+  }
+  function resume(){
+    let saved=history.state?.exploration;
+    if(saved){
+      try{history.replaceState({...history.state,exploration:null},'')}catch{}
+    }
+    try{
+      const raw=sessionStorage.getItem(returnKey);
+      sessionStorage.removeItem(returnKey);
+      if(!saved&&!params.search&&raw)saved=JSON.parse(raw);
+    }catch{/* Storage may be unavailable or contain a partial write. */}
+    if(!driver.restore(saved))return;
+    destination=null;
+    if(typeof saved.room==='string'&&Object.hasOwn(rooms,saved.room))resumeRoom=saved.room;
+  }
+  paper.addEventListener('click',event=>{
+    const link=event.target.closest('a[href]');
+    if(link&&link.origin===location.origin&&!link.target&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey)remember();
+  },{signal});
+  $('#docs').onclick=()=>{remember();location.href=base+'docs/'};rideButton.onclick=()=>driver?.ride();
   $('#swim').onclick=()=>visit('beach');shortTrip.onclick=()=>{driver.state.tour=0;driver.halt()};
   const $audio=$('#sound');let audio,motor,gain,volume,effects,enabled=false,hitAt=-1,raining=false,shower,returnToMute;
   // Keep a single SVG viewport and both glyphs mounted while audio resumes.
@@ -304,7 +336,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     paper.innerHTML=content;if(!reader.open)reader.showModal();reader.scrollTop=0;$('#dismiss').focus({preventScroll:true});
   }
   function fullList(){
-    reader.close();location.href=base;
+    remember();reader.close();location.href=base;
   }
   function read(id){
     const post=document.getElementById('post-'+id);
@@ -527,6 +559,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       if(walkingPreview&&!destination)driver.startOnFoot();
       if(sunrise)driver.day(1);
       driver.view(variant<0?1:variant);
+      resume();
       cameraKey=mountCamera(driver,signal,toggle);
     }catch(error){if(!signal.aborted){console.warn(error);still()}}
   }

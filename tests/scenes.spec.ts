@@ -8,8 +8,8 @@ test.use({
 test.describe('capable device', () => {
   test.use({ deviceScaleFactor: 1.25 });
 
-  test('room framing survives quality changes and saved low overrides automatic normal', async ({ page }) => {
-    test.setTimeout(180000);
+  test('room framing survives reading and quality changes and saved low overrides automatic normal', async ({ page }) => {
+    test.setTimeout(270000);
     await page.addInitScript(() => {
       Object.defineProperties(navigator, {
         hardwareConcurrency: { value: 8 }, deviceMemory: { value: 8 },
@@ -51,6 +51,11 @@ test.describe('capable device', () => {
     const framed = await framing();
     expect(framed.rotation).not.toEqual(initial.rotation);
     expect(framed.crop).not.toBe(0);
+    await page.keyboard.press('b');
+    await page.locator('a.island').waitFor({ state: 'attached' });
+    await page.goBack();
+    await ready();
+    await expect.poll(framing).toEqual(framed);
     await page.locator('#clock').click();
     await quality.click();
     await expect(sea).toHaveAttribute('width', '560');
