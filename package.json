@@ -1,0 +1,14 @@
+{
+  "name": "dirj-island",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.14.0" },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
+  },
+  "dependencies": { "astro": "^6.4.8" },
+  "devDependencies": { "yaml": "^2.8.0" }
+}
