@@ -35,7 +35,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: sudo apt-get install -y fonts-noto-cjk
       # Playwright builds the static site before starting the preview server.
-      - run: npx playwright test --workers=1
+      - run: npx playwright test --workers=1 --reporter=list,github
 
   build:
     needs: check
