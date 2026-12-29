@@ -1,0 +1,138 @@
+[
+  {
+    "cover": "visit-former",
+    "title": "从一盏灯开始",
+    "place": "故居",
+    "time": "06:26",
+    "stop": "former",
+    "summary": "这趟旅程从故居出发。我们把对毛主席笔下未来生活的想象，放进田里、窗前和一张张书桌上。点亮油灯，读一封写给明天的家书。"
+  },
+  {
+    "cover": "visit-terraces",
+    "title": "田埂上的早晨",
+    "place": "稻香梯田",
+    "time": "06:26",
+    "stop": "terraces",
+    "summary": "上田的谷穗已经低了头，下田的水里映着斗笠。顺着田埂往东走，粮仓里正等着今年的新米。"
+  },
+  {
+    "cover": "visit-village",
+    "title": "巷里有灯",
+    "place": "徽州水巷",
+    "time": "17:50",
+    "stop": "village",
+    "summary": "晒谷的人从长廊下走过，孩子们抱着书回家。隔着一道白墙，听得见茶壶里的水开了。"
+  },
+  {
+    "cover": "visit-orange",
+    "title": "江上放纸鸢",
+    "place": "橘子洲头",
+    "time": "06:26",
+    "stop": "orange",
+    "summary": "沿着「东」字的第一横走到江边，青年毛泽东艺术雕塑立在橘林尽头。回望来路，能看见稻田、书亭和戏台。按 E 放飞燕子纸鸢，迎接江上的第一缕阳光。"
+  },
+  {
+    "cover": "cove-1",
+    "title": "推门见日出",
+    "place": "大鱼之家",
+    "time": "06:26",
+    "stop": "home",
+    "summary": "山口透出第一缕晨光。门前的书亭里，多了一本邻居还回来的书。"
+  },
+  {
+    "cover": "visit-rice",
+    "title": "风过稻田",
+    "place": "稻香田",
+    "time": "06:26",
+    "stop": "rice",
+    "summary": "五月里一起插下的秧，如今压弯了腰。收完这一季，就能尝到新米。"
+  },
+  {
+    "cover": "visit-wheel",
+    "title": "水车悠悠",
+    "place": "水车埠",
+    "time": "12:15",
+    "stop": "wheel",
+    "summary": "一筒水升上来，顺着木槽流进田里。站在桥上数一数，转一圈能汲多少筒水？"
+  },
+  {
+    "cover": "visit-bridge",
+    "title": "石桥听澜",
+    "place": "听澜桥",
+    "time": "12:15",
+    "stop": "bridge",
+    "summary": "桥东有人赶早集，桥西有人送新茶。桥下的水，绕过小岛又汇到一起。"
+  },
+  {
+    "cover": "visit-cafe",
+    "title": "一盏新茶",
+    "place": "渔村茶寮",
+    "time": "06:26",
+    "stop": "cafe",
+    "summary": "晨雾还在，第一壶水已经开了。靠窗的位子，留给远道而来的朋友。"
+  },
+  {
+    "cover": "visit-pier",
+    "title": "远帆归来",
+    "place": "观潮台",
+    "time": "12:15",
+    "stop": "pier",
+    "summary": "潮涨起来了。篷船靠岸，挑鱼的扁担一头颤，一头亮。"
+  },
+  {
+    "cover": "visit-work",
+    "title": "晚霞入画",
+    "place": "潮汐画坊",
+    "time": "17:50",
+    "stop": "work",
+    "summary": "把今天的江面画在宣纸上，再添一座明天想去的桥。"
+  },
+  {
+    "cover": "visit-camp",
+    "title": "仰望北斗",
+    "place": "松林观星台",
+    "time": "23:00",
+    "stop": "camp",
+    "summary": "古人用北斗辨方向。今夜在松林里，我们也把目光投向更远的星空。"
+  },
+  {
+    "cover": "visit-granary",
+    "title": "新谷满仓",
+    "place": "丰收粮仓",
+    "time": "12:15",
+    "stop": "granary",
+    "summary": "稻浪从田埂一路涌到仓门。拾起几颗新谷，在手心里搓一搓，第一粒白米露了出来。"
+  },
+  {
+    "cover": "visit-sunrise",
+    "title": "东方红",
+    "place": "旭日金楼",
+    "time": "06:26",
+    "stop": "sunrise",
+    "summary": "登楼推帘，江上的晨雾已经散了。朝阳越过山脊，照亮了桥上第一辆运粮的车。"
+  },
+  {
+    "cover": "visit-opera",
+    "title": "锣鼓开场",
+    "place": "红绸戏台",
+    "time": "17:50",
+    "stop": "opera",
+    "summary": "戏台前的石坪刚洒过水。孩子们搬来小板凳，挨着坐成一排，等红幕拉开。"
+  },
+  {
+    "cover": "visit-silk",
+    "title": "云霞织成锦",
+    "place": "锦绣织坊",
+    "time": "06:26",
+    "stop": "silk",
+    "summary": "一根金线，一根红线。梭子从清早忙到傍晚，今天的云霞就留在了锦上。"
+  },
+  {
+    "cover": "home-4",
+    "title": "为你留一盏灯",
+    "place": "海景书房",
+    "time": "23:00",
+    "stop": "hearth",
+    "summary": "雨落在瓦上，猫伏在灯下。把明天要做的事写进手记，合上书，回家了。"
+  }
+]

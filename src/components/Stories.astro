@@ -1,0 +1,24 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { siteUrl, postPath } from '../lib/routes';
+interface Props {
+  posts: CollectionEntry<'posts'>['data'][];
+}
+const { posts } = Astro.props;
+---
+
+<div class="stories">
+  {posts.map((post) => (
+    <a class="story panel" href={siteUrl(postPath(post))}>
+      <img src={siteUrl(`covers/${post.cover}.webp`)} alt="" loading="lazy" />
+      <div>
+        <small>
+          {post.category}　·　<time>{post.date}</time>
+        </small>
+        <h2>{post.title}</h2>
+        <p>{post.summary}</p>
+        <span class="meta">{post.tags.map((t) => `# ${t}`).join('　')}</span>
+      </div>
+    </a>
+  ))}
+</div>

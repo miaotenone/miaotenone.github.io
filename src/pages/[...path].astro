@@ -1,0 +1,144 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import Site from '../layouts/Site.astro';
+import Stories from '../components/Stories.astro';
+import projects from '../content/projects.json';
+import album from '../content/album.json';
+import { categories, postPath, siteUrl } from '../lib/routes';
+
+type Entry = CollectionEntry<'posts'>;
+interface Props {
+  title: string;
+  entry?: Entry;
+  posts?: Entry['data'][];
+  project?: (typeof projects)[number];
+}
+export async function getStaticPaths() {
+  const entries = await getCollection('posts');
+  const all = entries.map((e) => e.data).sort((a, b) => b.date.localeCompare(a.date));
+  const page = (path: string, title: string, props: Partial<Props> = {}) => ({
+    params: { path },
+    props: { title, ...props },
+  });
+  return [
+    page('blog', '博客', { posts: all.filter((p) => p.category !== '文档') }),
+    page('docs', '文档', { posts: all.filter((p) => p.category === '文档') }),
+    page('archive', '文章归档', { posts: all }),
+    page('album', '海岛相册'),
+    page('projects', '个人项目'),
+    page('missing', '未找到这篇内容'),
+    ...entries.map((entry) => page(postPath(entry.data).slice(0, -1), entry.data.title, { entry })),
+    ...projects.map((project) =>
+      page(`projects/${project.id}`, project.title, {
+        project,
+        posts: all.filter((p) => p.id === project.postId),
+      }),
+    ),
+    ...Object.entries(categories).map(([key, title]) =>
+      page(`category/${key}`, title, { posts: all.filter((p) => p.category === title) }),
+    ),
+    ...Array.from(new Set(all.flatMap((p) => p.tags)), (tag) =>
+      page(`tag/${tag}`, '# ' + tag, { posts: all.filter((p) => p.tags.includes(tag)) }),
+    ),
+  ];
+}
+const { path } = Astro.params;
+const { title, entry, posts, project } = Astro.props;
+const post = entry?.data;
+const rendered = entry && (await render(entry));
+const Content = rendered?.Content;
+const parent = post?.category === '文档' ? 'docs' : 'blog';
+---
+
+<Site title={title} description={post?.summary || project?.summary} headings={rendered?.headings}>
+  {post && (
+    <a class="back" href={siteUrl(`${parent}/`)}>
+      ← {parent === 'docs' ? '文档' : '博客'}
+    </a>
+  )}
+  {project && (
+    <a class="back" href={siteUrl('projects/')}>
+      ← 个人项目
+    </a>
+  )}
+  <h1>{title}</h1>
+  {post && Content && (
+    <>
+      <div class="reading">
+        <small>
+          {post.date} · {post.category}
+        </small>
+        <button aria-label="减小字号" data-size="-1">
+          A−
+        </button>
+        <button aria-label="增大字号" data-size="1">
+          A+
+        </button>
+        <button id="share">复制链接</button>
+      </div>
+      <article data-id={post.id}>
+        <Content />
+      </article>
+      <div class="tags">
+        {post.tags.map((tag) => (
+          <a href={siteUrl(`tag/${encodeURIComponent(tag)}/`)}># {tag}</a>
+        ))}
+      </div>
+      <a class="back" href="#top">
+        ↑ 回到顶部
+      </a>
+    </>
+  )}
+  {project && (
+    <>
+      <small>{project.tag}</small>
+      <p>{project.summary}</p>
+      <img class="feature" src={siteUrl(`covers/${project.cover}.webp`)} alt="" />
+      <h2>关联文章</h2>
+    </>
+  )}
+  {posts &&
+    (path === 'archive' ? (
+      posts.map((p, i) => (
+        <>
+          {posts[i - 1]?.date.slice(0, 4) !== p.date.slice(0, 4) && <h2>{p.date.slice(0, 4)}</h2>}
+          <a class="row" href={siteUrl(postPath(p))}>
+            {p.title}
+            <time>{p.date.slice(5)}</time>
+          </a>
+        </>
+      ))
+    ) : (
+      <Stories posts={posts} />
+    ))}
+  {path === 'projects' &&
+    projects.map((p) => (
+      <a class="story panel" href={siteUrl(`projects/${p.id}/`)}>
+        <img src={siteUrl(`covers/${p.cover}.webp`)} alt="" />
+        <div>
+          <small>{p.tag}</small>
+          <h2>{p.title}</h2>
+          <p>{p.summary}</p>
+        </div>
+      </a>
+    ))}
+  {path === 'album' && (
+    <div class="tiles album">
+      {album.map((p) => (
+        <a class="panel" href={siteUrl(`island/?walk&stop=${p.stop}`)}>
+          <img src={siteUrl(`covers/${p.cover}.webp`)} alt={p.title} loading="lazy" />
+          <h2>
+            {p.place} <small>{p.time}</small>
+          </h2>
+          <p>{p.summary}</p>
+          <strong>去这里 →</strong>
+        </a>
+      ))}
+    </div>
+  )}
+  {path === 'missing' && (
+    <p>
+      链接可能已经失效。试试搜索，或<a href={siteUrl('archive/')}>浏览文章归档</a>。
+    </p>
+  )}
+</Site>

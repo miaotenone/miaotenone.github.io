@@ -1,0 +1,246 @@
+---
+import { getCollection } from 'astro:content';
+import Credits from '../components/Credits.astro';
+import Companion from '../components/Companion.astro';
+import { categories, siteUrl } from '../lib/routes';
+import { icon } from '../lib/icons';
+import '../styles/site.css';
+interface Props {
+  title: string;
+  description?: string;
+  headings?: { slug: string; text: string }[];
+}
+const { title, description = '写代码，拍照片，和大肥鱼一起住在海边。', headings } = Astro.props;
+const posts = (await getCollection('posts')).map((e) => e.data);
+const tags = Array.from(new Set(posts.flatMap((p) => p.tags)));
+const nav = [
+  ['', '首页'],
+  ['blog/', '博客'],
+  ['docs/', '文档'],
+  ['projects/', '项目'],
+  ['album/', '相册'],
+  ['archive/', '归档'],
+];
+const current = Astro.url.pathname.slice(siteUrl('').length);
+---
+
+<!doctype html>
+<html lang="zh-CN" id="top">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>{title} · DiRJ 的理想岛居</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href={siteUrl('media/whale-avatar.png')} />
+    <style
+      is:global
+      set:html={`@font-face{font-family:Outfit;src:url('${siteUrl('media/outfit.woff2')}');font-display:swap}`}
+    ></style>
+    <script is:inline>
+      try {
+        const root = document.documentElement;
+        root.dataset.theme = localStorage.getItem('dirj-theme') || 'dark';
+        const size = Number(localStorage.getItem('dirj-font')) || 17;
+        root.style.setProperty('--prose', Math.max(15, Math.min(23, size)) + 'px');
+      } catch {}
+    </script>
+  </head>
+  <body class="blogging">
+    <a class="skip" href="#main">
+      跳到正文
+    </a>
+    <header>
+      <div class="wrap mast">
+        <a class="brand" href={siteUrl('')}>
+          <img src={siteUrl('media/whale-avatar.png')} alt="" />
+          DiRJ <b>的理想岛居</b>
+        </a>
+        <nav aria-label="主导航">
+          {nav.map(([path, label]) => (
+            <a
+              aria-current={(path ? current.startsWith(path) : !current) ? 'page' : undefined}
+              href={siteUrl(path)}
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
+        <button id="lookup" aria-label="搜索" aria-keyshortcuts="Control+k Meta+k /">
+          <Fragment set:html={icon('search', 19)} />
+          <span>搜索</span>
+          <kbd>/</kbd>
+        </button>
+        <button id="scheme" aria-label="切换主题">
+          <Fragment set:html={icon('sun', 21) + icon('moon', 21)} />
+        </button>
+        <a class="island" href={siteUrl('island/')}>
+          <Fragment set:html={icon('pad', 20)} />
+          去探岛
+        </a>
+      </div>
+      <div id="progress"></div>
+    </header>
+    <slot name="hero" />
+    <div class="wrap columns">
+      <main id="main">
+        <slot />
+      </main>
+      <aside class="rail">
+        {headings?.length && (
+          <nav class="panel toc" aria-label="目录">
+            <h2>目录</h2>
+            {headings.map((h) => (
+              <a href={`#${h.slug}`}>{h.text}</a>
+            ))}
+          </nav>
+        )}
+        <section id="radio" class="panel" aria-label="海岛电台"></section>
+        <section class="panel">
+          <h2>
+            <Fragment set:html={icon('folder')} />
+            文章分类
+          </h2>
+          {Object.entries(categories).map(([key, label]) => (
+            <a class="row" href={siteUrl(`category/${key}/`)}>
+              {label}
+              <span>{posts.filter((p) => p.category === label).length}</span>
+            </a>
+          ))}
+          <a class="row" href={siteUrl('docs/')}>
+            文档<span>{posts.filter((p) => p.category === '文档').length}</span>
+          </a>
+        </section>
+        <section class="panel">
+          <h2>
+            <Fragment set:html={icon('hash')} />
+            标签
+          </h2>
+          <div class="tags">
+            {tags.map((t) => (
+              <a href={siteUrl(`tag/${encodeURIComponent(t)}/`)}>{t}</a>
+            ))}
+          </div>
+        </section>
+      </aside>
+    </div>
+    <Credits />
+    <dialog aria-label="站内搜索">
+      <form method="dialog">
+        <input type="search" placeholder="搜索正文、项目或地点…" aria-label="关键词" autofocus />
+        <button>关闭</button>
+      </form>
+      <div id="results" aria-live="polite"></div>
+    </dialog>
+    <Companion />
+    <script>
+      import { icon } from '../lib/icons';
+      import { recordDeck } from '../lib/deck';
+      import { searchItems } from '../lib/search';
+      const root = document.documentElement;
+      const theme = document.querySelector<HTMLButtonElement>('#scheme')!;
+      function label() {
+        theme.ariaLabel = root.dataset.theme === 'light' ? '深色阅读' : '浅色阅读';
+      }
+      label();
+      theme.onclick = () => {
+        root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+        label();
+        try {
+          localStorage.setItem('dirj-theme', root.dataset.theme);
+        } catch {}
+      };
+      const dialog = document.querySelector('dialog')!;
+      const input = dialog.querySelector('input')!;
+      const results = document.querySelector('#results')!;
+      document.querySelector<HTMLButtonElement>('#lookup')!.onclick = () => {
+        dialog.showModal();
+        input.focus();
+        input.select();
+      };
+      document.addEventListener('keydown', (event) => {
+        if (dialog.open || (event.target as Element).closest('input,textarea,[contenteditable]')) return;
+        if (event.key === '/' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')) {
+          event.preventDefault();
+          dialog.showModal();
+          input.select();
+        }
+      });
+      input.oninput = async () => {
+        results.textContent = '正在查找…';
+        try {
+          const matches = await searchItems(input.value);
+          results.replaceChildren(
+            ...matches.map((item) => {
+              const a = document.createElement('a');
+              a.className = 'row';
+              a.textContent = item.title;
+              a.href = item.href;
+              a.onclick = () => dialog.close();
+              return a;
+            }),
+          );
+          if (!matches.length) results.textContent = '没有找到相关内容';
+        } catch {
+          results.textContent = '暂时无法加载索引，请重试。';
+        }
+      };
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          results.querySelector('a')?.click();
+        }
+      };
+      recordDeck({ icon });
+      for (const button of document.querySelectorAll<HTMLButtonElement>('[data-size]'))
+        button.onclick = () => {
+          const size = Math.max(
+            15,
+            Math.min(
+              23,
+              (parseInt(root.style.getPropertyValue('--prose')) || 17) + Number(button.dataset.size),
+            ),
+          );
+          root.style.setProperty('--prose', size + 'px');
+          try {
+            localStorage.setItem('dirj-font', String(size));
+          } catch {}
+        };
+      function copy(button: HTMLButtonElement, text: string) {
+        const initial = button.textContent;
+        button.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            button.textContent = '已复制';
+          } catch {
+            button.textContent = '复制失败';
+          }
+          setTimeout(() => (button.textContent = initial), 1500);
+        };
+      }
+      const share = document.querySelector<HTMLButtonElement>('#share');
+      if (share) {
+        copy(share, location.href.split('#')[0]);
+        for (const block of document.querySelectorAll('article pre')) {
+          const button = document.createElement('button');
+          button.textContent = '复制代码';
+          button.className = 'copy';
+          copy(button, block.textContent || '');
+          block.before(button);
+        }
+        const links = document.querySelectorAll('.toc a');
+        const headings = document.querySelectorAll('article :is(h2,h3,h4)');
+        function update() {
+          const max = root.scrollHeight - innerHeight;
+          document.getElementById('progress')!.style.width = `${max ? (100 * scrollY) / max : 0}%`;
+          const index = Math.max(
+            0,
+            [...headings].findLastIndex((h) => h.getBoundingClientRect().top < 160),
+          );
+          links.forEach((link, i) => link.classList.toggle('active', i === index));
+        }
+        addEventListener('scroll', update, { passive: true });
+        update();
+      }
+    </script>
+  </body>
+</html>

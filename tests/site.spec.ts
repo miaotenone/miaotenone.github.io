@@ -1,0 +1,93 @@
+import { test, expect } from '@playwright/test';
+
+const title = '给博客装上一片会呼吸的星空';
+
+test('legacy article survives refresh without loading the island', async ({ page }) => {
+  const scene: string[] = [];
+  page.on('request', (r) => {
+    if (/three.*\.js|\.glb/i.test(r.url())) scene.push(r.url());
+  });
+  await page.goto('./#post/star-canvas');
+  await expect(page.locator('h1')).toContainText('给博客装上一片会呼吸的星空');
+  await page.reload();
+  await expect(page.locator('h1')).toContainText(title);
+  await page.getByRole('button', { name: '增大字号' }).click();
+  await expect(page.locator('article p').last()).toHaveCSS('font-size', '18px');
+  await page.getByRole('link', { name: '用时间控制呼吸' }).click();
+  await expect(page).toHaveURL(/#/);
+  expect(scene).toEqual([]);
+});
+
+for (const [hash, heading] of [
+  ['post/missing', '未找到'],
+  ['tech', '技术笔记'],
+  ['life', '生活随笔'],
+  ['build', '折腾记录'],
+  ['docs', '文档'],
+  ['archive', '归档'],
+  ['tag/前端', '前端'],
+]) {
+  test(`legacy #${hash}`, async ({ page }) => {
+    await page.goto('./#' + hash);
+    await expect(page.locator('h1')).toContainText(heading);
+    if (hash === 'tag/前端') await expect(page.getByText(title)).toBeVisible();
+  });
+}
+
+test('walk parameters and album destinations retain the deployment base', async ({ page, baseURL }) => {
+  await page.goto('./album/');
+  await expect(page.getByRole('link', { name: /橘子洲头/ })).toHaveAttribute(
+    'href',
+    new URL('island/?walk&stop=orange', baseURL).pathname + '?walk&stop=orange',
+  );
+  await page.goto('./?walk&stop=orange#island');
+  await expect(page).toHaveURL(new URL('island/?walk&stop=orange', baseURL).href);
+});
+
+test('documentation deep links and reading preferences persist', async ({ page, baseURL }) => {
+  await page.goto('./#post/island-guide');
+  await expect(page).toHaveURL(new URL('docs/island-guide/', baseURL).href);
+  await page.getByRole('button', { name: '浅色阅读' }).click();
+  await page.getByRole('button', { name: '减小字号' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: '深色阅读' })).toBeVisible();
+  await expect(page.locator('article p').last()).toHaveCSS('font-size', '16px');
+  await page.keyboard.press('/');
+  await page.getByRole('searchbox').fill('橘子洲头');
+  await expect(page.getByRole('dialog').getByRole('link', { name: /江上放纸鸢/ })).toHaveAttribute(
+    'href',
+    new URL('island/?walk&stop=orange', baseURL).pathname + '?walk&stop=orange',
+  );
+});
+
+for (const width of [390, 1366]) {
+  test(`search, back, projects and controls at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('response', (r) => {
+      if (r.status() >= 400) errors.push(r.url());
+    });
+    await page.goto('./');
+    await page.getByRole('button', { name: '搜索', exact: true }).click();
+    await page.getByRole('searchbox').fill('屏幕上的灰尘');
+    await page.getByRole('dialog').getByText(title).click();
+    await expect(page.locator('h1')).toHaveText(title);
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.goBack();
+    await expect(page.locator('h1')).toContainText('DiRJ');
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.locator('#buddy').click();
+    await page.getByText('喂白饭', { exact: true }).click();
+    await expect(page.locator('#bond')).toHaveText('亲密度 3');
+    await page.locator('#closePond').click();
+    await page.locator('#unfold').click();
+    await page.getByText('竹溪听风', { exact: false }).first().click();
+    await expect(page.locator('#play')).toHaveAccessibleName('暂停');
+    await page.getByRole('link', { name: /星轨画布/ }).click();
+    await expect(page.locator('h1')).toHaveText('星轨画布');
+    await page.getByRole('link', { name: new RegExp(title) }).click();
+    await expect(page.locator('h1')).toHaveText(title);
+    expect(errors).toEqual([]);
+  });
+}

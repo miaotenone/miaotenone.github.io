@@ -1,0 +1,170 @@
+---
+import { siteUrl } from '../lib/routes';
+import { icon } from '../lib/icons';
+import '../styles/companion.css';
+---
+
+<div id="companion">
+  <button id="buddy" aria-label="大肥鱼桌宠，点击聊天" aria-expanded="false" aria-controls="pond">
+    <span class="whale-figure">
+      <img src={siteUrl('media/whale-01.png')} alt="" draggable="false" width="330" height="439" />
+    </span>
+  </button>
+  <div class="whale-note">
+    <span id="whaleLine" aria-live="polite"></span>
+  </div>
+  <div class="reader-actions">
+    <button id="readAlong" aria-label="讲讲这篇" set:html={icon('book-open')} />
+    <button id="shareRice" aria-label="喂白饭" set:html={icon('rice')} />
+    <button id="pat" aria-label="摸摸" set:html={icon('heart')} />
+  </div>
+</div>
+<aside id="pond" aria-label="和大肥鱼聊天" hidden>
+  <div class="pond-top">
+    <img src={siteUrl('media/whale-avatar.png')} alt="" />
+    <div>
+      <strong>大肥鱼</strong>
+      <small>本地陪伴</small>
+    </div>
+    <button id="closePond" aria-label="关闭聊天" set:html={icon('x')} />
+  </div>
+  <div id="care">
+    <button id="stroke">摸摸</button>
+    <button id="snack">喂白饭</button>
+    <button id="nap">小睡</button>
+    <span id="bond"></span>
+  </div>
+  <div id="fishLog" role="log" aria-label="聊天记录"></div>
+  <div id="prompts">
+    <button id="suggest">推荐文章</button>
+    <a href={siteUrl('island/?walk&stop=beach')}>带我去海边</a>
+    <button id="explain">讲讲这篇</button>
+  </div>
+  <form id="chat">
+    <input
+      aria-label="和大肥鱼聊天"
+      autocomplete="off"
+      maxlength="1000"
+      placeholder="问我文章、地点或玩法…"
+    />
+    <button aria-label="发送" set:html={icon('send')} />
+  </form>
+  <div id="petOptions">
+    <button id="petHome">回到原位</button>
+    <button id="petPlayback"></button>
+  </div>
+</aside>
+<script>
+  import { companionPlayer } from '../lib/companion';
+  import { searchItems } from '../lib/search';
+  const player = companionPlayer();
+  const button = (id: string) => document.getElementById(id) as HTMLButtonElement;
+  const buddy = button('buddy'),
+    panel = document.getElementById('pond')!,
+    log = document.getElementById('fishLog')!;
+  const article = document.querySelector('article');
+  const summary = document.querySelector<HTMLMetaElement>('meta[name=description]')!.content;
+  let care = { love: 0, meal: 0 },
+    asleep = false,
+    turn = 0;
+  try {
+    const saved = JSON.parse(localStorage.getItem('dirj-pet') || 'null');
+    if (Number.isFinite(saved?.love) && Number.isFinite(saved?.meal)) care = saved;
+  } catch {}
+  function message(text: string, mine = false) {
+    const p = document.createElement('p');
+    p.textContent = text;
+    if (mine) p.className = 'mine';
+    log.append(p);
+    while (log.childElementCount > 40) log.firstElementChild!.remove();
+    log.scrollTop = log.scrollHeight;
+  }
+  function draw() {
+    document.getElementById('bond')!.textContent = `亲密度 ${care.love}`;
+    button('nap').textContent = asleep ? '叫醒' : '小睡';
+    button('explain').hidden = !article;
+  }
+  function toggle(show: boolean) {
+    panel.hidden = !show;
+    buddy.ariaExpanded = String(show);
+    if (show) {
+      player.layout();
+      if (!asleep) player.select('chat', null);
+      draw();
+    }
+  }
+  function react(feed: boolean) {
+    asleep = false;
+    const full = feed && Date.now() - care.meal < 180000;
+    if (!full) {
+      care.love += feed ? 3 : 1;
+      if (feed) care.meal = Date.now();
+      try {
+        localStorage.setItem('dirj-pet', JSON.stringify(care));
+      } catch {}
+    }
+    const reply = full
+      ? '吃饱啦，下一碗留到待会儿吧。'
+      : feed
+        ? '热乎乎的白饭！碗底最后一粒也吃掉啦。'
+        : '头发都被你揉乱啦。';
+    draw();
+    message(reply);
+    player.select(full ? 'look' : feed ? 'rice' : 'pet', reply);
+  }
+  async function suggest(query = '') {
+    try {
+      const items = await searchItems(query);
+      const posts = items.filter((i) => 'category' in i);
+      const item = query ? items[0] : posts[turn++ % posts.length];
+      if (!item) return message('换个词试试，比如「摄影」或「Canvas」。');
+      message(item.summary);
+      const link = document.createElement('a');
+      link.href = item.href;
+      link.textContent = item.title;
+      log.append(link);
+      log.scrollTop = log.scrollHeight;
+    } catch {
+      message('暂时找不到书单，等会儿再试试吧。');
+    }
+  }
+  player.page(true, article, article ? summary : '点我聊天，按住可以把我拖到别处。');
+  message(article ? '想一起读读这篇文章吗？' : '想找哪篇文章？告诉我一个词，比如「星空」或「摄影」。');
+  buddy.onclick = () => toggle(panel.hidden);
+  button('closePond').onclick = () => toggle(false);
+  document.addEventListener('pointerdown', (e) => {
+    if (!panel.hidden && !(e.target as Element).closest('#pond,#companion')) toggle(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') toggle(false);
+  });
+  button('snack').onclick = button('shareRice').onclick = () => react(true);
+  button('stroke').onclick = button('pat').onclick = () => react(false);
+  button('suggest').onclick = () => suggest();
+  button('explain').onclick = button('readAlong').onclick = () => {
+    toggle(true);
+    message(summary);
+    player.select('note', null);
+  };
+  button('nap').onclick = () => {
+    asleep = !asleep;
+    draw();
+    player.select(asleep ? 'sleep' : 'hello', null);
+    message(asleep ? '我眯一会儿。' : '早呀！刚才梦见自己变成了虎鲸。');
+  };
+  const input = document.querySelector<HTMLInputElement>('#chat input')!;
+  document.querySelector<HTMLFormElement>('#chat')!.onsubmit = (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    message(text, true);
+    if (/摸摸|摸头/.test(text)) return react(false);
+    if (/喂食|喂饭|白饭/.test(text)) return react(true);
+    suggest(
+      /玩法|上车|虎鲸/.test(text)
+        ? '海岛旅行指南'
+        : text.replace(/想看|帮我|推荐|找找|的文章|[？?。！!]/g, ''),
+    );
+  };
+</script>
