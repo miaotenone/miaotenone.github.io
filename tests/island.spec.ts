@@ -33,6 +33,41 @@ test.afterEach(({ page }) => {
   expect(diagnostics.get(page)).toEqual([]);
 });
 
+test('island cards and search show editorial markup literally', async ({ page }) => {
+  const literal = '<b>海岛</b> " &amp;';
+  await page.route('**/island-days.js', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: await response.text() + `
+      const literal = ${JSON.stringify(literal)};
+      const original = islandDays;
+      islandDays = options => {
+        const { projects, prints, entries } = options.islandData;
+        Object.assign(projects[0], { title: literal, tag: literal, summary: literal });
+        Object.assign(prints[0], { title: literal, place: literal, time: literal, summary: literal });
+        entries[0].title = literal;
+        return original(options);
+      };` });
+  });
+  await page.goto('./island/?still');
+  await expect(page.locator('#plate')).toBeVisible();
+  await page.locator('#projects').dispatchEvent('click');
+  expect(await page.locator('#paper .mail span').first().textContent()).toBe(`${literal}　${literal}${literal}`);
+  await page.locator('#dismiss').dispatchEvent('click');
+  await page.locator('#album').dispatchEvent('click');
+  const card = page.locator('.prints button').first();
+  expect(await card.textContent()).toBe(`${literal}${literal} · ${literal}`);
+  await card.click();
+  await expect(page.locator('.print')).toHaveAttribute('alt', literal);
+  await expect(page.locator('#paper h1')).toHaveText(literal);
+  await expect(page.locator('.memory p')).toHaveText(literal);
+  await expect(page.locator('#paper .date')).toContainText(`${literal} ${literal}`);
+  await page.locator('#dismiss').dispatchEvent('click');
+  await page.locator('#search').dispatchEvent('click');
+  await page.locator('#paper input').fill(literal);
+  const titles = await page.locator('#results span').evaluateAll(rows => rows.map(row => row.firstChild?.textContent));
+  expect(titles).toEqual([literal, literal, literal]);
+});
+
 test('without WebGL2 the island offers static scenes, reading and a way home', async ({ page, baseURL }) => {
   await page.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext;

@@ -13,14 +13,16 @@ function scenicStop(x,z){
 }
 function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,signal}){
   const {projects,prints,coverUrl}=islandData;
+  // Editorial values appear in both text and double-quoted attributes.
+  const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
   function album(){
-    show(`<h2>海岛相册</h2><div class="prints">${prints.map(({cover:file,title,place,time})=>`<button><img alt="" src="${coverUrl(file)}"><span>${title}</span><small>${place} · ${time}</small></button>`).join('')}</div>`);
+    show(`<h2>海岛相册</h2><div class="prints">${prints.map(({cover:file,title,place,time})=>`<button><img alt="" src="${escape(coverUrl(file))}"><span>${escape(title)}</span><small>${escape(place)} · ${escape(time)}</small></button>`).join('')}</div>`);
     paper.querySelectorAll('.prints button').forEach((b,i)=>b.onclick=()=>photo(i));
   }
   function photo(i){
     const {cover:file,title,place:stop,time,stop:id,summary:caption}=prints[i];
-    show(`<div class="date">${icon('camera')} ${stop}　${time}</div><h1>${title}</h1><img class="print" src="${coverUrl(file)}" alt="${title}">
-      <div class="memory"><p>${caption}</p><button id="visitPhoto" class="primary" ${document.body.classList.contains('still')&&id!=='home'&&id!=='hearth'?'hidden':''}>去这里 ${icon('chevron-right',16)}</button></div>
+    show(`<div class="date">${icon('camera')} ${escape(stop)}　${escape(time)}</div><h1>${escape(title)}</h1><img class="print" src="${escape(coverUrl(file))}" alt="${escape(title)}">
+      <div class="memory"><p>${escape(caption)}</p><button id="visitPhoto" class="primary" ${document.body.classList.contains('still')&&id!=='home'&&id!=='hearth'?'hidden':''}>去这里 ${icon('chevron-right',16)}</button></div>
       <div class="links"><button id="before">${icon('chevron-left')}上一张</button><button id="index">回到相册</button><button id="after">下一张${icon('chevron-right')}</button></div>`);
     paper.querySelector('#visitPhoto').onclick=()=>{reader.close();visit(id)};
     paper.querySelector('#before').onclick=()=>photo((i+prints.length-1)%prints.length);
@@ -28,7 +30,7 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,sign
   }
 
   function work(){
-    show(`<h2>潮汐画坊 · 项目</h2>${projects.map(({cover,title:name,summary:line,tag:tech})=>`<button class="mail"><img src="${coverUrl(cover)}" alt=""><span>${name}　<em>${tech}</em><small>${line}</small></span>${icon('chevron-right',16)}</button>`).join('')}`);
+    show(`<h2>潮汐画坊 · 项目</h2>${projects.map(({cover,title:name,summary:line,tag:tech})=>`<button class="mail"><img src="${escape(coverUrl(cover))}" alt=""><span>${escape(name)}　<em>${escape(tech)}</em><small>${escape(line)}</small></span>${icon('chevron-right',16)}</button>`).join('')}`);
     paper.querySelectorAll('.mail').forEach((b,i)=>b.onclick=()=>read(projects[i].postId));
   }
   function search(entries,stops){
@@ -63,7 +65,7 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,sign
         const button=document.createElement('button');button.className='mail';button.onclick=go;
         const detail=fields.find(s=>s&&terms.some(t=>norm(s).includes(t)))||fields[0];
         const at=Math.max(0,norm(detail).indexOf(terms.find(t=>norm(detail).includes(t))||'')-10);
-        button.innerHTML=`<img loading="lazy" alt="" src="${coverUrl(cover)}"><span>${title}<small></small></span>${icon('chevron-right',15)}`;
+        button.innerHTML=`<img loading="lazy" alt="" src="${escape(coverUrl(cover))}"><span>${escape(title)}<small></small></span>${icon('chevron-right',15)}`;
         button.querySelector('small').textContent=`${kind} · ${at?'…':''}${detail.slice(at)}`;
         list.append(button);
       }
