@@ -46,6 +46,27 @@ const snapshot = (page: Page) => page.evaluate(() => (window as typeof window & 
 const frames = (page: Page) => page.evaluate(() => new Promise<void>((resolve) =>
   requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
+test('changing walking lenses cancels the active look drag but retains held movement', async ({ page }) => {
+  test.setTimeout(120000);
+  const errors = await open(page);
+  await page.mouse.move(270, 130);
+  await page.mouse.down();
+  await page.mouse.move(270, 180);
+  await page.keyboard.down('w');
+  await page.keyboard.press('i');
+  await frames(page);
+  const first = await snapshot(page);
+  await page.mouse.move(270, 220);
+  await frames(page);
+  const next = await snapshot(page);
+  await page.mouse.up();
+  await page.keyboard.up('w');
+  expect(first.visible).toBe(false);
+  expect(next.rotation).toEqual(first.rotation);
+  expect(next.position.slice(0, 3)).not.toEqual(first.position.slice(0, 3));
+  expect(errors).toEqual([]);
+});
+
 test('keyboard: walking, modal lock, room and vehicle lenses, free camera and restore', async ({ page }) => {
   test.setTimeout(240000);
   const errors = await open(page);

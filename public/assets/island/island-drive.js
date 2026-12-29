@@ -495,7 +495,8 @@ function driveIsland(T,canvas,hud,walker){
       camera.position.copy(photo.position);camera.quaternion.copy(photo.rotation);
       photo=null;
     }else{
-      firstPitch=0;refresh=true;
+      // Walking lenses use different pitch origins and opposite drag signs.
+      drag=null;firstPitch=0;refresh=true;
     }
     state.mode=mode;
     // Photography renders without running compose or advancing the walking rig.
