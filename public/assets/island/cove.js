@@ -1048,6 +1048,7 @@ function makeCove(T,scene,sun,mountains={value:null}){
   // Foliage is lit from an artist-directed sky gradient; it must read as a
   // single shape even when a leaf is edge-on to the sun.
   const foliageMap=image(leaf);
+  const crowns=[];
   function vegetation(pos,colors,uv){
     if(!pos.length)return;
     const leaves=uv===leafUV,g=new T.BufferGeometry();
@@ -1056,6 +1057,18 @@ function makeCove(T,scene,sun,mountains={value:null}){
     // Every blade and leaf uses exactly (0,1,0), including in the shadow pass.
     const normals=new Uint8Array(pos.length);for(let i=1;i<normals.length;i+=3)normals[i]=255;
     g.setAttribute('normal',new T.BufferAttribute(normals,3,true));
+    if(leaves){
+      // Move every fourth tuft to the end; one draw range can then thin all
+      // crowns evenly, without allocating another buffer on quality changes.
+      const count=pos.length/18,thin=Math.floor(count/4)*3;
+      for(const attr of [g.attributes.position,g.attributes.color,g.attributes.uv]){
+        const data=attr.array,stride=6*attr.itemSize;
+        for(let i=2,j=thin;i<thin;i+=3,j++)for(let k=0;k<stride;k++){
+          const a=i*stride+k,b=j*stride+k,tmp=data[a];data[a]=data[b];data[b]=tmp;
+        }
+      }
+      crowns.push({g,thin:thin*6});
+    }
     const m=new T.MeshLambertMaterial({vertexColors:true,map:leaves?foliageMap:null,alphaTest:leaves?.31:0,side:T.DoubleSide});
     m.onBeforeCompile=shader=>{
       shader.uniforms.breeze=time;
@@ -1593,6 +1606,7 @@ function makeCove(T,scene,sun,mountains={value:null}){
   yard.add(mites);
   land.material.map.needsUpdate=true;
   return {yard,studio,boxPos,solid,parcels,allowed,surface,outer,horizon,act,cull,reflect:river.finish(),set beaconOn(on){beaconOn=on},water:(x,z)=>channel(x,z)>.1&&!onBridge(x,z)&&outer.deck(x,z)>2.78&&!outer.land(x,z),
+    thinCrowns(low){for(const {g,thin} of crowns)g.setDrawRange(0,low?thin:Infinity)},
     groundHeight,primeSectors,warmPaving(renderer){for(const texture of pavingTextures)renderer.initTexture(texture)},
     swim(s){wake.value.set(s.x,s.z,s.yaw+(s.speed<0?PI:0),s.form==='orca'?clamp(abs(s.speed)/9)*clamp(1-s.y*1.7):0)},
     path:(x,z)=>x<-22||z>17||z<-16||x>32||x>15&&z>10?outer.road(x,z)-2.5:path(x,z),time,dark,lightAt,step(t,n,x,z){
@@ -1645,8 +1659,7 @@ function riverMirror(T,col,dark){
         }`,fragmentShader:`varying vec4 wash;void main(){gl_FragColor=wash;}`});
     mirror.add(new T.Mesh(g,m));
     mirror.updateMatrixWorld(true);mirror.matrixWorldAutoUpdate=false;
-    return (renderer,eye,w,h,high)=>{
-      const scale=high?.5:1/3;
+    return (renderer,eye,w,h,scale)=>{
       target.setSize(Math.ceil(w*scale),Math.ceil(h*scale));
       renderer.setRenderTarget(target);renderer.render(mirror,eye);
     };

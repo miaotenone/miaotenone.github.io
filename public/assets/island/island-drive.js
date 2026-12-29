@@ -113,6 +113,11 @@ function driveIsland(T,canvas,hud,walker){
     m.scale.set(w,d,1);m.rotation.x=-PI*.5;m.rotation.order='YXZ';scene.add(m);return m;
   }
   const shadow=contact(3.15,4.91,.75),fishShadow=contact(2.7,3.16,.58);
+  const foot=document.createElement('canvas');foot.width=foot.height=96;
+  const brush=foot.getContext('2d'),falloff=brush.createRadialGradient(48,48,0,48,48,48);
+  falloff.addColorStop(0,'white');falloff.addColorStop(.32,'rgba(255,255,255,.66)');falloff.addColorStop(1,'rgba(255,255,255,0)');
+  brush.fillStyle=falloff;brush.fillRect(0,0,96,96);
+  fishShadow.material.map=new T.CanvasTexture(foot);fishShadow.material.color.set(0x1b1510);
   for(const p of parcels)p.shadow=contact(1.93*p.s,1.73*p.s,.59);
   // Droplets, wheel dust and contact flecks share one draw. Keep trajectories
   // in world space so the spray follows the curve of a turn.
@@ -872,7 +877,7 @@ function driveIsland(T,canvas,hud,walker){
       const face=hasWalked?s.yaw+PI:Math.atan2(camera.position.x-s.x,camera.position.z-s.z);
       const turnBy=bearing(face,person.rotation.y)*(1-exp(-dt*(hasWalked?24:6)));
       person.rotation.y+=clamp(turnBy,-18*dt,18*dt);
-      fishShadow.position.set(s.x,.065,s.z);fishShadow.rotation.y=s.yaw;fishShadow.material.opacity=.56/(1+s.y*1.27);
+      fishShadow.position.set(s.x,.065,s.z);fishShadow.rotation.y=s.yaw;fishShadow.material.opacity=.78/(1+s.y*2.4);
     }else{
       // The vertical velocity resets on contact. Let the body settle through that change.
       const pitch=orca.rotation.x,targetPitch=jumping*.081;
@@ -1085,6 +1090,9 @@ function driveIsland(T,canvas,hud,walker){
   }
   return {dispose,state,setMode,day,view,reset,startOnFoot,jump,key,ride,halt,parcels,inside,surface,travel,outer,setAvatar,get avatarName(){return avatar?.name},pet:()=>room?.pet?.(state.t),recenter:setRoomCamera,
     interact,write:text=>rooms.hearth?.write?.(text),outdoor,
-    reveal,setQuality(value){light.setQuality(value);resize()},
+    reveal,applyQuality(level){
+      light.applyQuality(level);isle.thinCrowns(light.low);
+      if(state.inside)setRoomCamera();refresh=true;
+    },
     lamp:on=>rooms.loft?.light(on),spin:on=>rooms.loft?.playing(on),rain:on=>rooms.hearth?.rain(on)};
 }

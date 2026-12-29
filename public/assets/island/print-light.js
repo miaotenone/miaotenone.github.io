@@ -136,7 +136,7 @@ function printLight(T,scene,camera,canvas,signal){
         float reach=exp(-dot(q,q)*2.8)*smoothstep(3.,17.,z)*(1.-smoothstep(34.,clip.y-4.,z));
         c+=vec3(.156,.069,.018)*ultra*source.z*reach*bloom.a*(1.-.85*vermilion);
       }
-      c*=1.095-.31*dot(p,p)-.066*indoor;
+      c*=1.055-.24*dot(p,p)-.058*indoor;
       c=pow(max(vec3(0.),c),vec3(1.04,1.047,1.035));
       c+=mix(vec3(.005,.008,.010),vec3(.005,.007,.012),night)*(1.-smoothstep(.0,.31,luminance(c)));
       c=c*(1.+c*.18)/(1.+c*.52);
@@ -417,7 +417,7 @@ function printLight(T,scene,camera,canvas,signal){
     dawn.value=h<12?clamp(m*1.28)*(1-n*n):0;
     const tint=(day,sunset,moon)=>c(day).lerp(c(sunset),m).lerp(c(moon),n*n);
     fill.color.copy(tint(0xe1f3ff,0xf6efe7,0x87a8cf));fill.groundColor.copy(tint(0xbac2ae,0xbfab99,0x394957));
-    fill.intensity=1.87-.81*n+.04*m;
+    fill.intensity=1.68-.62*n+.08*m;
     const high=(1-m)*(1-n);
     sun.value.set(h<12?1:-1,.19-.065*m-.014*n+1.31*high*high,-.22-.56*high*high).normalize();
     key.color.copy(tint(0xfff4d9,h<12?0xffc17a:0xffad72,0xadc9eb));key.intensity=2.72+1.32*m-1.57*n;
@@ -429,20 +429,22 @@ function printLight(T,scene,camera,canvas,signal){
     ink.value.copy(tint(0xf0fffc,0xffe9df,0x7389a6));
     return n;
   }
-  function setQuality(mode){
-    const high=mode==='ultra'?1:0;
-    if(high===ultra.value)return;
-    ultra.value=high;resize();
+  const constrained=!soft||limit<4096||navigator.hardwareConcurrency<=4||navigator.deviceMemory<=4;
+  let low=constrained;
+  function applyQuality(level){
+    low=level==='low'||level==='auto'&&constrained;
+    ultra.value=level==='high'?1:0;
+    resize();
   }
   function resize(){
     const high=ultra.value,desktop=innerWidth>850;
-    const scale=high?Math.min(2.25,Math.max(1.4,devicePixelRatio*1.25)):Math.min(1.65,devicePixelRatio);
-    const ratio=Math.min(scale,Math.sqrt((high?4200000:2140000)/(innerWidth*innerHeight)),limit/Math.max(innerWidth,innerHeight));
+    const scale=low?Math.min(1,devicePixelRatio):high?Math.min(2.25,Math.max(1.4,devicePixelRatio*1.25)):Math.min(1.65,devicePixelRatio);
+    const ratio=Math.min(scale,Math.sqrt((low?920000:high?4200000:2140000)/(innerWidth*innerHeight)),limit/Math.max(innerWidth,innerHeight));
     const w=Math.max(1,Math.round(innerWidth*ratio)),h=Math.max(1,Math.round(innerHeight*ratio));
-    const msaa=desktop||high?samples:0;
+    const msaa=!low&&(desktop||high)?samples:0;
     if(sheet.samples!==msaa){sheet.dispose();sheet.samples=msaa}
     aa.value=msaa?0:1;
-    const resolution=Math.min(limit,high?(desktop?4096:3072):2048);
+    const resolution=Math.min(limit,low?1024:high?(desktop?4096:3072):2048);
     const shadow=key.shadow;
     if(shadow.mapSize.x!==resolution){
       shadow.dispose();shadow.map=null;shadow.mapSize.set(resolution,resolution);
@@ -465,7 +467,7 @@ function printLight(T,scene,camera,canvas,signal){
     if(trim){eye.far=scene.fog.far;eye.updateProjectionMatrix()}
     clip.value.set(eye.near*eye.far,eye.far,eye.far-eye.near,indoor.value?eye.far:scene.fog.near);
     try{
-      if(!indoor.value)reflect?.(renderer,eye,sheet.width,sheet.height,ultra.value);
+      if(!indoor.value)reflect?.(renderer,eye,sheet.width,sheet.height,low?.2:ultra.value?.5:1/3);
       renderer.setRenderTarget(sheet);
       // Queue the exterior shaders together, including the hidden facades and
       // van. Their lighting and output colour space must match the main pass.
@@ -503,5 +505,5 @@ function printLight(T,scene,camera,canvas,signal){
     key.position.x+=x-key.target.position.x;key.position.z+=z-key.target.position.z;
     key.target.position.set(x,0,z);
   }
-  resize();return {render,set,setQuality,resize,renderer,follow,sun,mistStart,mountains:sky.material.uniforms.nearInk,setRiver(draw){reflect=draw}};
+  resize();return {render,set,applyQuality,get low(){return low},resize,renderer,follow,sun,mistStart,mountains:sky.material.uniforms.nearInk,setRiver(draw){reflect=draw}};
 }

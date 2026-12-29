@@ -340,17 +340,22 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   for(const b of times.children)b.onclick=()=>{showTimes(false);setHour(+b.dataset.time)};
   function mountQuality(){
     const b=document.createElement('button');b.id='quality';b.title='高画质会增加显卡负载';times.append(b);
-    let ultra=false;
-    try{ultra=localStorage.getItem('dirj-quality')==='ultra'}catch{}
+    const modes=['auto','low','high'],labels=['自动','节能','精细'];
+    let index=0;
+    try{
+      const saved=localStorage.getItem('dirj-quality');
+      index=saved==='ultra'?2:Math.max(0,modes.indexOf(saved));
+    }catch{}
     function display(){
-      b.innerHTML=`${icon('layers',16)}画质<small>${ultra?'极致':'均衡'}</small>`;
-      b.setAttribute('aria-pressed',ultra);b.setAttribute('aria-label','极致画质');
+      driver.applyQuality(modes[index]);
+      b.innerHTML=`${icon('layers',16)}画质<small>${labels[index]}</small>`;
+      b.setAttribute('aria-label',`画质 ${labels[index]}，切换至${labels[(index+1)%3]}`);
     }
-    if(ultra)driver.setQuality('ultra');display();
+    display();
     b.onclick=()=>{
-      const next=ultra?'balanced':'ultra';driver.setQuality(next);ultra=!ultra;display();showTimes(false);
-      try{localStorage.setItem('dirj-quality',next)}catch{}
-      notify(ultra?'极致画质 · 超采样与精细阴影':'均衡画质');
+      index=(index+1)%3;display();showTimes(false);
+      try{localStorage.setItem('dirj-quality',modes[index])}catch{}
+      notify(`${labels[index]}画质`);
     };
   }
   function select(i){
@@ -497,7 +502,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       // Preserve the contrast of the face and lace in full daylight.
       const update=walker.update;
       walker.update=(dt,t,speed,y,night)=>{
-        for(const m of litMaterials)m.emissiveIntensity=.29+.71*night;
+        for(const m of litMaterials)m.emissiveIntensity=.13+.64*night;
         update(dt,t,speed,y);
       };
       return walker;
