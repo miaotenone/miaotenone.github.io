@@ -84,6 +84,46 @@ test('reading round trip restores the displaced walker and first-person framing 
   expect(errors).toEqual([]);
 });
 
+test('an explicit dawn and lens override a tab save, while Back keeps the last framing', async ({ page }) => {
+  const errors = await open(page, 'walk&room=library');
+  await page.evaluate(() => (window as any).exploration.day(2));
+  await page.locator('#docs').dispatchEvent('click');
+  await expect(page).toHaveURL(/docs\/$/);
+  await page.goto('./island/?walk&time=dawn&variant=A');
+  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
+  const pose = () => page.evaluate(() => (window as any).exploration.snapshot());
+  expect(await pose()).toMatchObject({x: -670, z: 74, period: 1, view: 0});
+  await page.evaluate(() => {
+    const d = (window as any).exploration;
+    d.view(2); d.day(4);
+  });
+  await page.keyboard.press('b');
+  await page.locator('a.island').waitFor({state: 'attached'});
+  await page.goBack();
+  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
+  expect(await pose()).toMatchObject({period: 4, view: 2});
+  expect(errors).toEqual([]);
+});
+
+for (const id of ['beach', 'orange']) {
+  test(`variant A keeps the ${id} postcard composition`, async ({ page }) => {
+    const errors = await open(page, `walk&stop=${id}&variant=A`);
+    const {entry, postcard} = await page.evaluate(id => {
+      const d = (window as any).exploration;
+      const framing = () => {
+        const {view, dx, dy, zoom} = d.snapshot();
+        return {view, dx, dy, zoom};
+      };
+      const entry = framing();
+      d.travel(id);
+      return {entry, postcard: framing()};
+    }, id);
+    expect(entry).toEqual(postcard);
+    expect(entry.zoom).not.toBe(1);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('a malformed return snapshot and blocked storage leave navigation usable', async ({ page, baseURL }) => {
   const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
   await page.addInitScript(key => sessionStorage.setItem(key, '{'), key);

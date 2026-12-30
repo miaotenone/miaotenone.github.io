@@ -195,7 +195,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   }
   async function resume(){
     let saved=history.state?.exploration;
-    if(!saved&&!destination){
+    if(!saved&&!destination&&!sunrise&&variant<0){
       try{saved=JSON.parse(sessionStorage.getItem(returnKey))}catch{}
     }
     let restored=false;
@@ -606,7 +606,8 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
           if(signal.aborted)return;
           driver.travel(id);
           if(sunrise)driver.day(1);
-          if(variant>=0)driver.view(variant);
+          // Re-selecting the current lens would reset the postcard's pan and zoom.
+          if(variant>=0&&variant!==driver.state.view)driver.view(variant);
         }
       }catch(error){if(signal.aborted)return;console.warn(error);driver.startOnFoot();notify('未能抵达，刷新页面可重试。')}
       destination=null;driver.start();
