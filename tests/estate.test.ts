@@ -40,3 +40,50 @@ test('all mapped landings are clear on the requested floor', () => {
   assert.equal(stops.library.y, 4.2);
   for (const { x, z, y, label } of Object.values(stops) as any[]) assert.equal(floor(x, z, y), y, label);
 });
+
+test('the return flight rises south to the archive, leaving ground level clear', () => {
+  const { floor } = survey();
+  let y = 4.2;
+  for (let i = 0; i <= 140; i++) {
+    const z = i / 10 - 7;
+    assert.equal(floor(-29, z, 0), 0);
+    y = floor(-29, z, y);
+    assert.ok(y != null);
+  }
+  assert.equal(y, 8.4);
+  assert.equal(floor(-27, 9, y), null);
+  assert.equal(floor(-29, 0, y), null);
+  for (let i = 0; i <= 140; i++) y = floor(-29, 7 - i / 10, y);
+  assert.equal(y, 4.2);
+});
+
+test('moon gates, courtyard walls and trunks leave only real gaps open', () => {
+  const { floor } = survey();
+  for (const side of [-1, 1]) {
+    assert.equal(floor(side * 26, 53, 0), 0);
+    assert.equal(floor(side * 22, 53, 0), null);
+    assert.equal(floor(side * 12, 58, 0), null);
+  }
+  assert.equal(floor(8, 22, 0), null);
+});
+
+test('the gate, skywell, bridge, reading room and study form one walkable route', () => {
+  const { floor } = survey();
+  let x = 0, z = 74, y = 0;
+  for (const [u, v, height] of [
+    [0, 15, 0], [16, 15, 0], [16, 0, 0], [-16, 0, 0], [-16, 11, 0],
+    [-27, 11, 0], [-27, 7, 0], [-32.5, 7, 0], [-32.5, -7, 4.2],
+    [-23, -7, 4.2], [-23, 0, 4.2], [-23, -7, 4.2], [-32.5, -7, 4.2],
+    [-32.5, 7, 0], [-27, 7, 0], [-27, 11, 0], [-16, 11, 0], [-16, 0, 0],
+    [16, 0, 0], [16, 9, 0], [27, 9, 0], [27, 2, 0], [23, 2, 0],
+  ]) {
+    const count = Math.ceil(Math.hypot(u - x, v - z) * 10);
+    for (let i = 1; i <= count; i++) {
+      const a = x + (u - x) * i / count, b = z + (v - z) * i / count;
+      y = floor(a, b, y, true);
+      assert.notEqual(y, null, `blocked at ${a},${b}`);
+    }
+    assert.equal(y, height);
+    x = u; z = v;
+  }
+});
