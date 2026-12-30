@@ -31,6 +31,7 @@ const islandEstate=(()=>{
   function room(x,z){
     return buildings.find(b=>Math.abs(x-b.x)<b.w/2&&Math.abs(z-b.z)<b.d/2)?.id;
   }
+  const gangway=(b,x,z)=>b.id==='work'&&x>b.x&&Math.abs(z-b.z)<=1.55;
   function floor(x,z,from,open=true){
     const ax=Math.abs(x),az=Math.abs(z);
     if(Math.abs(z-53)<.56&&Math.abs(ax-26)<10.25&&Math.abs(ax-26)>1.72)return null;
@@ -46,7 +47,7 @@ const islandEstate=(()=>{
     for(const b of buildings){
       const dx=Math.abs(x-b.x),dz=Math.abs(z-b.z);
       if(dx>b.w/2+.48||dz>b.d/2+.48)continue;
-      if(dx>b.w/2-.48)return null;
+      if(dx>b.w/2-.48&&!gangway(b,x,z))return null;
       if(dz>b.d/2-.48&&(dx>1.55||from>1||b.id==='gate'&&z>60&&!open))return null;
     }
     // The last grounded height disambiguates the three floors. The stair
@@ -65,5 +66,5 @@ const islandEstate=(()=>{
     }
     return y;
   }
-  return {origin,trees,flights,buildings,furniture,stops,contains,room,floor};
+  return {origin,trees,flights,buildings,furniture,stops,contains,room,gangway,floor};
 })();

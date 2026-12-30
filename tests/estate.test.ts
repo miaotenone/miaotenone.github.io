@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 
 function survey() {
   const path = 'public/assets/island/estate.js';
@@ -18,6 +19,25 @@ test('walk through both sides of the hall but not the gate, walls or pond', () =
   assert.equal(floor(-66, 8, 0), 0);
   assert.equal(floor(-76, 15, 0), 0);
   assert.equal(floor(-76, 10, 0), null);
+});
+
+test('the east gangway has a real opening onto the painting deck', () => {
+  const estate = survey();
+  for (let i = 0; i <= 170; i++) {
+    const x = -50 - i / 10;
+    assert.equal(estate.floor(x, 0, 0), 0, `gangway blocked at ${x}`);
+  }
+  assert.equal(estate.floor(-59, 3, 0), null);
+  assert.equal(estate.floor(-73, 0, 0), null);
+  const script = (name: string) => readFileSync(`public/assets/island/${name}.js`, 'utf8');
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const make = Function(`${script('manor')}\nreturn makeManor`)();
+  const { root } = make(T, estate);
+  root.updateMatrixWorld();
+  for (const height of [.3, 1.6]) {
+    const ray = new T.Raycaster(new T.Vector3(-52, height, 0), new T.Vector3(-1, 0, 0), 0, 14);
+    assert.equal(ray.intersectObject(root, true).length, 0, 'a wall crosses the gangway');
+  }
 });
 
 test('climb and descend without snapping between stacked reading rooms', () => {

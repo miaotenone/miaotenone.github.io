@@ -92,7 +92,7 @@ function makeManor(T,estate){
     const floors=library?3:1;
     for(let level=0;level<floors;level++){
       const base=level*4.2,H=library?Math.min(4.2,h-base):h;
-      const door=!side&&!level,view=side&&((library&&k===1)||(k===-1&&(x===18||x===-72)));
+      const door=(!side||boat&&k===1)&&!level,view=side&&((library&&k===1)||(k===-1&&(x===18||x===-72)));
       const start=door?2:0,bay=width/2-start,low=boat ? .54 : view ? .62 : 1.03,high=H-.86;
       if(door){
         wall(lime,0,3+(H-3)/2,4,H-3);wall(beam,0,3.16,4.85,.32,.56);
