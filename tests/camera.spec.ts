@@ -388,33 +388,60 @@ test('the hillside supports the walker, the first-person lens and a return to th
   expect(errors).toEqual([]);
 });
 
+async function nightView(page: Page, x: number, z: number, yaw: number) {
+  expect(await page.evaluate(([x,z,yaw]) => {
+    const d = (window as any).exploration;
+    return d.restore({...d.snapshot(), x, z, yaw, mode:'first', period:4, trackYaw:yaw, dx:0});
+  }, [x,z,yaw])).toBe(true);
+  await frames(page);
+  const { eye } = await snapshot(page);
+  expect(eye[0]).toBeCloseTo(x, 5);
+  expect(eye[2]).toBeCloseTo(z, 5);
+}
+
+async function meanColor(page: Page, x: number, y: number, width: number, height: number) {
+  const patch = await page.screenshot({ clip: { x, y, width, height } });
+  return page.evaluate(async data => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + data;
+    await image.decode();
+    const { width, height } = image;
+    const ctx = new OffscreenCanvas(width, height).getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    const rgb = [0, 0, 0];
+    for (let i = 0; i < pixels.length; i += 4) {
+      rgb[0] += pixels[i]; rgb[1] += pixels[i+1]; rgb[2] += pixels[i+2];
+    }
+    return rgb.map(total => total / (width * height));
+  }, patch.toString('base64'));
+}
+
 test('the first-person floor stays visible on the hall, study and gate thresholds', async ({ page }) => {
   const errors = await open(page, 'walk&stop=home');
   // The underlying slab can fill the foreground even though raycasts hit the
   // paving. Compare the same patch of the rendered floor a centimetre apart.
   const floor = async (x: number, z: number, yaw: number) => {
-    expect(await page.evaluate(([x,z,yaw]) => {
-      const d = (window as any).exploration;
-      return d.restore({...d.snapshot(), x, z, yaw, mode:'first', period:4, trackYaw:yaw, dx:0});
-    }, [x,z,yaw])).toBe(true);
-    await frames(page);
-    expect((await snapshot(page)).eye[2]).toBeCloseTo(z, 5);
-    const patch = await page.screenshot({ clip: { x: 240, y: 235, width: 80, height: 40 } });
-    return page.evaluate(async data => {
-      const image = new Image();
-      image.src = 'data:image/png;base64,' + data;
-      await image.decode();
-      const ctx = new OffscreenCanvas(80, 40).getContext('2d')!;
-      ctx.drawImage(image, 0, 0);
-      const pixels = ctx.getImageData(0, 0, 80, 40).data;
-      let total = 0;
-      for (let i = 0; i < pixels.length; i += 4) total += pixels[i] + pixels[i+1] + pixels[i+2];
-      return total / (80 * 40 * 3);
-    }, patch.toString('base64'));
+    await nightView(page, x, z, yaw);
+    const [r, g, b] = await meanColor(page, 240, 235, 80, 40);
+    return (r + g + b) / 3;
   };
   for (const [x,z,yaw] of [[-670,45,0], [-643,7,0], [-670,56,Math.PI]]) {
     const beside = await floor(x, z + .01, yaw), onEdge = await floor(x, z, yaw);
     expect(Math.abs(onEdge - beside), `floor at ${x},${z}`).toBeLessThan(10);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('the bridge windows look warm in both directions while the stone stays moonlit', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=home');
+  for (const yaw of [-Math.PI/2, Math.PI/2]) {
+    await nightView(page, -670, 0, yaw);
+    // Cover the window surrounds, not just the glowing bulbs themselves.
+    const [red, , blue] = await meanColor(page, 180, 146, 200, 50);
+    const [stoneRed, , stoneBlue] = await meanColor(page, 240, 235, 80, 40);
+    expect.soft(red, yaw < 0 ? 'study' : 'library').toBeGreaterThan(blue);
+    expect(stoneRed).toBeLessThan(stoneBlue);
   }
   expect(errors).toEqual([]);
 });

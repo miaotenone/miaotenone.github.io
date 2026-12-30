@@ -18,6 +18,39 @@ function makeManor(T,estate){
   const grain=new T.DataTexture(grains,256,256);
   grain.generateMipmaps=true;grain.minFilter=T.LinearMipmapLinearFilter;grain.magFilter=T.LinearFilter;grain.needsUpdate=true;
   const matte=new T.MeshLambertMaterial({map:grain}),glow=new T.MeshLambertMaterial({emissive:0xff7733});
+  // Fixed lanterns still light the wood and plaster when both room lights
+  // are elsewhere. Bake their short falloffs once, one byte per cubic metre.
+  const width=176,height=20,depth=136,corner=new T.Vector3(-88,-2,-56);
+  const warmth=new Uint8Array(width*height*depth),dimmer={value:0};
+  function bounce(x,y,z,r){
+    x-=corner.x;y-=corner.y;z-=corner.z;
+    for(let k=Math.max(0,Math.ceil(z-r));k<=z+r&&k<depth;k++){
+      for(let j=Math.max(0,Math.ceil(y-r));j<=y+r&&j<height;j++){
+        for(let i=Math.max(0,Math.ceil(x-r));i<=x+r&&i<width;i++){
+          const index=(k*height+j)*width+i;
+          const weight=Math.max(0,1-((x-i)**2+(y-j)**2+(z-k)**2)/(r*r));
+          warmth[index]=Math.max(warmth[index],255*weight*weight);
+        }
+      }
+    }
+  }
+  const lightField=new T.Data3DTexture(warmth,width,height,depth);
+  lightField.format=T.RedFormat;lightField.minFilter=lightField.magFilter=T.LinearFilter;lightField.needsUpdate=true;
+  matte.onBeforeCompile=shader=>{
+    const offset=corner.clone().addScalar(-.5);offset.x+=estate.origin;
+    Object.assign(shader.uniforms,{lightField:{value:lightField},fieldOrigin:{value:offset},dimmer});
+    shader.fragmentShader=`uniform highp sampler3D lightField;
+      uniform vec3 fieldOrigin;
+      uniform float dimmer;
+    `+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      if(dimmer>0.){
+        vec3 world=cameraPosition-vViewPosition*mat3(viewMatrix);
+        vec3 uvw=(world-fieldOrigin)/vec3(textureSize(lightField,0));
+        // A little reflected light from the plaster softens dark woodwork.
+        vec3 bounce=mix(diffuseColor.rgb,vec3(.52),.24)*vec3(1.06,.50,.155);
+        totalEmissiveRadiance+=bounce*texture(lightField,uvw).r*dimmer;
+      }`);
+  };
   const cube=new T.BoxGeometry(),pole=new T.CylinderGeometry(.5,.5,1,8),ball=new T.SphereGeometry(.5,9,6),
     rock=new T.DodecahedronGeometry(.5),leaf=new T.OctahedronGeometry(.5),cone=new T.ConeGeometry(.5,1,8);
   const up=new T.Vector3(0,1,0),obj=new T.Object3D(),tint=new T.Color(),cells=new Map();
@@ -37,6 +70,7 @@ function makeManor(T,estate){
     put(g,c,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,axis.length(),r,new T.Quaternion().setFromUnitVectors(up,axis.normalize()));
   }
   function lantern(x,y,z,s=1){
+    bounce(x,y,z,6.5);
     rod(beam,x,y+.55*s,z,.036,.55*s,.036);
     orb(0xf49246,x,y,z,.63*s,.82*s,.63*s,0,0,0,glow);
     for(const k of both){
@@ -472,6 +506,7 @@ function makeManor(T,estate){
     }
   }
   function paperLamp(x,y,z,s=1){
+    bounce(x,y+.53*s,z,4.5);
     rod(wood,x,y+.042*s,z,.39*s,.084*s,.39*s);
     rod(brass,x,y+.21*s,z,.052*s,.36*s,.052*s);
     rod(paper,x,y+.53*s,z,.45*s,.56*s,.45*s,0,0,0,glow);
@@ -798,6 +833,7 @@ function makeManor(T,estate){
     waterMap.offset.set(.006*t,.016*t);
     gauge.position.y+=((highTide?-.12:-.73)-gauge.position.y)*(1-Math.exp(-dt*1.1));
     glow.emissiveIntensity=.28+night*1.24;
+    dimmer.value=night;
     spill.opacity=night*.37;
     shade.emissiveIntensity=lit?1.36:0;
     lightRoom(x,z,level,night);
