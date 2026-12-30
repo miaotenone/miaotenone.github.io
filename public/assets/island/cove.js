@@ -1,5 +1,5 @@
 // Coordinates in metres. Looking from the south-east, tide beyond the headland.
-function makeCove(T,scene,sun,mountains={value:null}){
+function makeCove(T,scene,sun,mountains={value:null},monument){
   const {sin,cos,PI,abs,max,min,hypot,exp,pow,sqrt,floor}=Math,TAU=2*PI,V=T.Vector3,C=T.Color;
   let seed=708953;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),span=(a,b)=>a+rand()*(b-a),pick=a=>a[floor(rand()*a.length)],clamp=a=>min(1,max(0,a));
@@ -1489,7 +1489,8 @@ function makeCove(T,scene,sun,mountains={value:null}){
   const standard=riverStandards(T,{yard,canvas,box,pole,ball,beam,xyz,shine,time});
   standard(-10.1,.58,4.8,-1,.14);standard(-.2,-1,4.78,1,.14);
   solid.push([-10.1,.58,.32],[-.2,-1,.32]);
-  const updateOuter=outer.build({yard,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,stoneMat,sector,standard,willow,ginkgo,bamboo,blackPine,river,gallery,mineral,time});
+  if(monument)farGeometry.set(monument.near.geometry,monument.far.geometry);
+  const updateOuter=outer.build({yard,monument,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,stoneMat,sector,standard,willow,ginkgo,bamboo,blackPine,river,gallery,mineral,time});
   // 三潭印月 and 迎客松. The bay keeps the famous West Lake mark: three stone
   // lantern pagodas standing in the water, each a plinth, a drum with five lit
   // openings and a small 宝顶. They are placed after the survey, with the

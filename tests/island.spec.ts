@@ -123,12 +123,46 @@ test('invalid walker falls back with time, rooms, companion and album available'
   await expect(page.locator('#riverside-reader')).toBeVisible();
 });
 
+test('Orange Isle stays interactive when the monument download stalls', async ({ page }) => {
+  test.setTimeout(120_000);
+  let requested = false;
+  await page.route('**/orange-isle.glb', () => { requested = true; });
+  await page.goto('./island/?walk&stop=orange', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#location')).toHaveText('橘子洲头', { timeout: 90_000 });
+  expect(requested).toBe(true);
+  await expect(page.locator('body')).not.toHaveClass(/still|loading|crossing/, { timeout: 25_000 });
+  await page.keyboard.press('m');
+  await expect(page.locator('.ink-chart')).toBeVisible();
+});
+
 test('walking route, map teleport, weather worker and island search', async ({ page }) => {
   test.setTimeout(180_000);
   const worker = page.waitForEvent('worker', (w) => w.url().endsWith('/assets/island/weather-worker.js'));
+  // Inspect the installed scene, not just the HTTP response for the asset.
+  await page.route('**/cove.js', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: await response.text() + `
+      const buildCove = makeCove;
+      makeCove = (...args) => {
+        const cove = buildCove(...args);
+        window.monument = cove.yard.getObjectByName('青年毛泽东艺术雕塑');
+        return cove;
+      }` });
+  });
   await page.goto('./island/?walk&time=dawn&stop=orange');
   await expect(page.locator('#location')).toHaveText('橘子洲头', { timeout: 90_000 });
   await expect(page.locator('body')).not.toHaveClass(/crossing/, { timeout: 30_000 });
+  const landmark = await page.evaluate(() => {
+    const mesh = (window as typeof window & { monument: {
+      visible: boolean; material: { map?: { image: { width: number } } };
+      geometry: { boundingBox: { min: { x: number }; max: { x: number } } };
+    } }).monument;
+    const { min, max } = mesh.geometry.boundingBox;
+    return { visible: mesh.visible, texture: mesh.material.map?.image.width ?? 0, span: max.x - min.x };
+  });
+  expect(landmark.visible).toBe(true);
+  expect(landmark.texture).toBeGreaterThanOrEqual(1024);
+  expect(landmark.span).toBeGreaterThan(14);
   await page.keyboard.press('m');
   await page.locator('.ink-chart').evaluate((chart) => {
     window.addEventListener('pagehide', () => {

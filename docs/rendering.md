@@ -12,7 +12,9 @@
 
 ## 场景与素材
 
-沿用仓库内的 Three.js r160、角色 GLB、地标和书房陈设。新增纹理、几何、风场和光效均由项目代码生成，无需联网取材。
+沿用仓库内的 Three.js r160、角色 GLB 和书房陈设。模型和纹理由本站提供，风场和光效由项目代码生成。
+
+橘子洲头的《毛泽东青年艺术雕塑》（黎明、胡建国）使用 `orange-isle.glb`。这是根据实景照片制作的缩比例模型，并非现场扫描。纹理改编自 Huangdan2060 的[正面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110303.jpg)和[侧面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110306.jpg)照片，经过裁剪、投影、混合和调色，按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 署名。模型的 `near` 和 `far` 网格共用一张内嵌纹理，由场景按距离切换。加载失败时使用原有几何体。[素材署名与许可](../public/assets/island/orange-isle-LICENSE.txt)
 
 - 橘子洲头：`print-light.js` 用多层山脊、雾带和云层遮蔽日轮，远景在水线下翻转并扰动；`cove.js` 用相同太阳方向计算近水高光。
 - 徽州水巷：`dong-banks.js` 生成圆筒瓦和瓦口，`villages.js` 用矿物纹理模拟烧制色差、受潮墙脚与石板接缝。路面积水重用江面简化倒影，近距离和画面边缘会有投影误差。

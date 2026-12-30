@@ -539,6 +539,25 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       };
       return walker;
   }
+  async function prepareMonument(){
+    const download=AbortSignal.any([signal,AbortSignal.timeout(8000)]);
+    const [{GLTFLoader},response]=await Promise.all([
+      import(asset+'GLTFLoader.js'),fetch(asset+'orange-isle.glb',{signal:download})
+    ]);
+    if(!response.ok)throw new Error(`Orange Isle: HTTP ${response.status}`);
+    const {scene}=await new GLTFLoader().parseAsync(await response.arrayBuffer(),'');
+    const near=scene.getObjectByName('near'),far=scene.getObjectByName('far');
+    if(!near?.isMesh||!far?.isMesh||!near.material.map?.image||near.material!==far.material){
+      throw new Error('Orange Isle: expected two meshes with a shared granite texture');
+    }
+    const dispose=()=>{
+      near.geometry.dispose();far.geometry.dispose();near.material.map.image.close?.();
+      near.material.map.dispose();near.material.dispose();
+    };
+    if(signal.aborted){dispose();return}
+    signal.addEventListener('abort',dispose,{once:true});
+    return {near,far};
+  }
   async function world(){
     const canvas=$('#sea');
     try{
@@ -547,13 +566,15 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       await load('three.min');
       if(signal.aborted)return;
       const files=['posthouse','mailvan','shoal','print-light','villages','dawn-halls','north-court','hearth','loft','former','dong-banks','outer-isles','cove','island-drive','tide-map'];
+      const model=prepareMonument().catch(error=>{if(!signal.aborted)console.warn(error)});
       const walker=await prepareWalker(canvas.dataset.walker);
       if(signal.aborted){walker.dispose();return}
       try{await Promise.all(files.map(load))}catch(error){walker.dispose();throw error}
+      const monument=await model;
       if(signal.aborted){walker.dispose();return}
       radar=tideMap({asset,host:$('#radar'),icon,signal,open:()=>activities.map(driver)});
       warmAudio();
-      driver=driveIsland(THREE,canvas,hud,walker);
+      driver=driveIsland(THREE,canvas,hud,walker,monument);
       mountQuality();
       // Choose the subject before the first draw so the van never flashes on a walking link.
       if(walkingPreview&&!destination)driver.startOnFoot();

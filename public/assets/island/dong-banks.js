@@ -99,6 +99,20 @@ function paintBanks(T,k,{bank,coast,islands,road,deck,strokes}){
 // A static riverside monument. Local +Z is the face; the locks sweep back
 // into the granite hillside. Bake the carved surfaces into one indexed mesh.
 function youthMonument(T,k){
+  if(k.monument){
+    const statue=k.monument.near;
+    statue.name='青年毛泽东艺术雕塑';
+    statue.position.set(135.8,0,-91.6);statue.rotation.y=-.64;
+    statue.castShadow=statue.receiveShadow=true;
+    statue.material.userData.cutaway=true;
+    k.yard.add(statue);
+    for(let x=-7.5;x<=7.5;x+=1.5){
+      const p=new T.Vector3(x,0,-.25).applyQuaternion(statue.quaternion).add(statue.position);
+      k.solid.push([p.x,p.z,Math.abs(x)>6?1.75:2.65]);
+    }
+    return;
+  }
+  // Offline fallback for an unavailable model.
   const {sin,cos,PI,abs,exp,pow}=Math,points=[],colors=[],indices=[];
   const stone=new T.Color(0xb8b4ac),V=T.Vector3;
   function surface(n,m,point){
@@ -197,9 +211,9 @@ function orangeGrove(T,k){
   for(const [x,z] of [[121,-96],[137,-94],[140,-79],[116,-89]])k.willow(x,z,5.1);
   for(let i=0;i<3;i++)box(135,.11+i*.17,-91,3.8-i*.45,.19,6-i*.45,0x898982,0,0,0,k.stoneMat);
   youthMonument(T,k);
-  box(132.2,.82,-91,4.56,1.51,.58,0x755b43,-1.03,0,0,k.stoneMat);
-  sign(131.88,.86,-90.81,4.22,1.13,-1.03,'橘 子 洲 头','#ded0b7','#a02617',.32);
-  for(const i of [-1,0,1])solid.push([132.2+i*.78,-91+i*1.29,.84]);
+  box(132.8,.68,-89.55,4.56,1.36,.58,0x87786d,-.78,0,0,k.stoneMat);
+  sign(132.54,.72,-89.29,4.22,1.07,-.78,'橘 子 洲 头','#ded0b7','#a02617',.32);
+  for(const i of [-1,0,1])solid.push([132.8+i*1.05,-89.55+i*1.05,.84]);
   for(const [x,z,a] of [[162,-82,.4],[167,-103,-.4],[176,-89,.28],[155,-69,.3]])k.sail(x,z,.96,a,0xae3921);
   // Painted swallow kite, two trailing silk ribbons and the taut line.
   const g=k.canvas(512);g.translate(256,256);
