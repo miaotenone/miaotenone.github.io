@@ -151,6 +151,12 @@ test('courtyard overlaps world scripts with the walker and defers distant assets
   await expect(page.locator('body')).not.toHaveClass(/still/);
   expect(requests.filter(name => name === 'meshopt.module.js')).toHaveLength(1);
   expect(requests.filter(name => ['orange-isle.glb', 'cove.js', 'ground.js', 'selected-works.js'].includes(name))).toEqual([]);
+  // Reserve part of a four-second, 10 Mbit/s transfer for the document and headers.
+  const bytes = await page.evaluate(() => performance.getEntriesByType('resource')
+    .filter(entry => entry.name.startsWith(location.origin + '/'))
+    .reduce((sum, entry) => sum + (entry as PerformanceResourceTiming).encodedBodySize, 0));
+  expect(bytes).toBeGreaterThan(0);
+  expect(bytes).toBeLessThan(4_600_000);
   await page.keyboard.press('m');
   await page.locator('button[data-scale="coast"]').click();
   await page.locator('[data-place="orange"]').click();
