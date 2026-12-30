@@ -493,7 +493,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     if(nearLake(saved.x,saved.z,135)||needsLake(saved.bank,coast)||needsLake(saved.van,berth))await lake();
     return !signal.aborted&&restore(saved);
   }
-  function safePose({x,z},kind,level,gate){
+  function safePose({x,z},kind,level,gate,wading=false){
     if(kind==='boat'||kind==='bike')return level===0&&estateRides.canRide(kind,x-estate.origin,z);
     if(estate.inside(x,z)){
       if(kind==='orca'||level>8.4||islandEstate.floor(x-estate.origin,z,level,gate)!==level)return false;
@@ -501,8 +501,11 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     }
     if(nearLake(x,z)){
       if(!isle||level!==0)return false;
-      if(kind==='orca')return terrain(x,z)===-1;
-      if(!allowed(x,z)||outer.railing(x,z,kind==='car'?1.2:.82))return false;
+      const surface=terrain(x,z);
+      if(kind==='orca')return surface===-1;
+      // Walkers can stop in the shallows, but landings and return banks must be dry.
+      if(surface!==1&&!(wading&&surface===0))return false;
+      if(outer.railing(x,z,kind==='car'?1.2:.82))return false;
       if(buildings.some(o=>abs(x-o.x)<4.84&&abs(z-o.house)<3.38))return false;
       return abs(x-isle.studio.x)>=4.33||abs(z-isle.studio.z)>=3.1;
     }
@@ -522,7 +525,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
        !within(saved.trackYaw,-1e6,1e6)||!within(saved.firstPitch,-1.4,1.4))return false;
     const level=saved.version===1?0:saved.level;
     const gate=saved.gate===true;
-    if(!Number.isFinite(level)||level<0||!safePose(saved,kind,level,gate)||
+    if(!Number.isFinite(level)||level<0||!safePose(saved,kind,level,gate,kind==='fish')||
        !at(saved.bank,coast)&&!safePose(saved.bank,'fish',islandCoast.elevation(saved.bank.x,saved.bank.z),gate)||
        !at(saved.van,berth)&&!safePose(saved.van,'car',0,gate))return false;
     estate.restoreGate(gate);

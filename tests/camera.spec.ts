@@ -120,6 +120,27 @@ test('resume rejects stranded vehicles, impossible terrain and unsafe return poi
   expect(errors).toEqual([]);
 });
 
+test('a walker can return from reading in the shallows without making them a dry landing', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=beach');
+  await page.evaluate(() => { (window as any).exploration.state.x = 30; });
+  await page.keyboard.press('i');
+  await frames(page);
+  const before = await snapshot(page);
+  expect(before).toMatchObject({form: 'fish', position: [30, 0, 8.6, expect.any(Number)]});
+  await page.keyboard.press('c');
+  await expect(page.locator('#toast')).toContainText('岸上');
+  await page.locator('#docs').dispatchEvent('click');
+  await page.locator('a.island').click();
+  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
+  expect(await snapshot(page)).toEqual(before);
+  expect(await page.evaluate(() => {
+    const d = (window as any).exploration, saved = d.snapshot();
+    const wet = {x: 30, z: 8.6, yaw: 0};
+    return d.restore({...saved, bank: wet}) || d.restore({...saved, van: wet});
+  })).toBe(false);
+  expect(errors).toEqual([]);
+});
+
 test('a return upstairs validates the parked car at the lake before restoring the walker', async ({ page, baseURL }) => {
   const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
   await page.addInitScript(key => {
