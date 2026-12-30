@@ -7,7 +7,7 @@ function outerIsles(T){
     {id:'work',x:0,z:109,w:19,h:21,house:108,label:'潮汐画坊'},
     {id:'camp',x:89,z:88,w:20,h:19,house:87,label:'松林观星台'},
     {id:'former',x:-84,z:-4,w:20,h:18,house:-5,label:'故居'},
-    {id:'orange',x:126,z:-88,w:25,h:16,house:-89,label:'橘子洲头',outdoor:true},
+    {id:'orange',x:126,z:-88,w:25,h:16,house:-89,label:'橘子洲头',outdoor:true,headland:{x:114,z:-122,w:55,h:38}},
     {id:'granary',x:-107,z:-88,w:36,h:23,house:-89,label:'丰收粮仓',north:true},
     {id:'sunrise',x:-43,z:-88,w:26,h:22,house:-89,label:'旭日金楼',north:true},
     {id:'opera',x:42,z:-88,w:26,h:22,house:-89,label:'红绸戏台',north:true},
@@ -23,7 +23,8 @@ function outerIsles(T){
   const branch=[[-60,2],[-64,-2],[-66,-8],[-62,-20],[-37,-54],[-22,-75],[-21,-79]];
   const northLoop=[...west,...branch,[-26,-81],[-42,-81],[-76,-81],[-106,-81],[-112,-80],[-115,-76],[-113,-73],[-107,-72],[-90,-77],[-78,-81],[-42,-81],[-12,-81],[15,-81],[43,-81],[64,-81],[105,-81],[127,-81]];
   const loop=[...west.slice(0,24),[3,8],[2.8,15],[2.8,28],[2.8,42],[1,47],[-4,49],[-44,49],[-55,59],[-71,79],[-77,90],[-82,95],[-89,95]];
-  const routes=[northLoop,[[2.8,49],[44,49],[71,79],[77,90],[82,95],[89,95]],[[2.8,49],[2.8,94],[8,99],[9,110],[6,116],[0,116]],...strokes];
+  const routes=[northLoop,[[2.8,49],[44,49],[71,79],[77,90],[82,95],[89,95]],[[2.8,49],[2.8,94],[8,99],[9,110],[6,116],[0,116]],
+    [[130,-81],[130,-85],[122,-105]],...strokes];
   function line(x,z,u,v){
     const dx=u-x,dz=v-z,n=dx*dx+dz*dz;
     return (a,b)=>{const t=max(0,min(1,((a-x)*dx+(b-z)*dz)/n)),l=a-x-dx*t,r=b-z-dz*t;return l*l+r*r};
@@ -55,7 +56,14 @@ function outerIsles(T){
   for(const path of routes)for(let i=1;i<path.length;i++)roads.push(line(...path[i-1],...path[i]));
   function distance(lines,x,z){let d=1e6;for(const l of lines)d=min(d,l(x,z));return sqrt(d)}
   const deck=(x,z)=>distance(bridges,x,z),road=(x,z)=>distance(roads,x,z);
-  function coast(o,x,z){return (hypot((x-o.x)/o.w,(z-o.z)/o.h)-1)*17+.58*sin(x*.56+z*.23)+.44*cos(z*.69-x*.14)}
+  // Join the two shores before applying the same ripple as the water shader.
+  // Widening the original landing instead would close the channel under the bridge.
+  const rim=(o,x,z)=>hypot((x-o.x)/o.w,(z-o.z)/o.h);
+  function coast(o,x,z){
+    let r=rim(o,x,z);
+    if(o.headland)r=min(r,rim(o.headland,x,z));
+    return (r-1)*17+.58*sin(x*.56+z*.23)+.44*cos(z*.69-x*.14);
+  }
   const ink=strokes.flatMap((s,i)=>s.slice(1).map((p,j)=>[line(...s[j],...p),[13,12,11,12,12][i]]));
   const cuts=spans.map(([x,z,u,v])=>{
     const n=hypot(u-x,v-z),a=(u-x)/n,b=(v-z)/n;
@@ -207,7 +215,10 @@ function outerIsles(T){
       solid.push([x,z,s*.095]);
     }
     function meadow(o){
-      const {x,z,w,h,house,id}=o,side=2*max(w,h)+8,scale=1024/side;
+      const {house,id,headland}=o;
+      // One sheet and paving mask for the entire site, including its landing.
+      const {x,z}=headland||o,w=max(headland?.w||0,abs(x-o.x)+o.w),h=max(headland?.h||0,abs(z-o.z)+o.h);
+      const side=2*max(w,h)+8,scale=1024/side;
       const g=canvas(1024);g.setTransform(scale,0,0,scale,512-x*scale,512-z*scale);
       const turf=({granary:['#ab9142','#d4af4a','#77893e'],sunrise:['#65834d','#839e58','#486c45'],opera:['#6d8449','#a1ab5d','#5a763d'],silk:['#53836a','#84a664','#356951']})[id]||
         (id==='camp'?['#53795c','#879f69','#356b53']:id==='work'?['#788d59','#96a56b','#63815b']:['#648958','#8ca963','#9bad76']);
@@ -224,7 +235,8 @@ function outerIsles(T){
       slabs.setTransform(g.getTransform());g.lineJoin=g.lineCap=slabs.lineJoin=slabs.lineCap='round';
       for(const [r,c] of [[6.15,'#9a999044'],[5.54,'#69756588'],[5.14,'#90947d']]){g.strokeStyle=c;g.lineWidth=r;g.stroke(lane)}
       slabs.strokeStyle=slabs.fillStyle='#70796e';slabs.lineWidth=4.94;slabs.stroke(lane);
-      slabs.fillRect(x-5.2,house-3.35,10.4,7.31);slabs.fillRect(x-3.06,house+3.7,6.12,3.25);
+      if(headland){slabs.beginPath();slabs.ellipse(x,z,46,28,0,0,PI*2);slabs.fill()}
+      else{slabs.fillRect(x-5.2,house-3.35,10.4,7.31);slabs.fillRect(x-3.06,house+3.7,6.12,3.25)}
       if(o.north){slabs.fillRect(x-7.8,house+2.9,15.6,6);slabs.beginPath();slabs.arc(x,house+8,5.94,0,PI*2);slabs.fill()}
       const rgba=slabs.getImageData(0,0,1024,1024).data,mask=new Uint8Array(1024*1024);
       for(let i=0;i<mask.length;i++)mask[i]=rgba[4*i+3];
@@ -235,9 +247,9 @@ function outerIsles(T){
       slabs.fillRect(x-side/2,z-side/2,side,side);
       g.save();g.resetTransform();g.drawImage(slabs.canvas,0,0);g.restore();
       if(o.north)northernCourt(T,k,o,g,road,coast);
-      g.save();g.translate(x,house);
       function shadow(u,v,w,d,opacity){
-        g.save();g.translate(u,v);g.scale(w,d);wash(0,0,1,'#1b2926'+opacity);g.restore();
+        if(o.outdoor)return;
+        g.save();g.translate(x+u,house+v);g.scale(w,d);wash(0,0,1,'#1b2926'+opacity);g.restore();
       }
       shadow(0,0,8.4,5.1,'ba');shadow(0,.81,6.1,1.94,'aa');
       const contacts={cafe:[[-3.4,2.48,1,.68],[-2,1.48,2.8,.74],[1.17,1.65,1.78,.91],[3,2.23,1.86,1.48]],
@@ -245,13 +257,13 @@ function outerIsles(T){
         camp:[[-1.53,-.7,4.55,4.14],[3.2,-1.33,2.23,2.09],[-1.33,2.55,2.89,1.68],[1.72,1.89,1.71,1.58],[3.89,2.32,1.44,1.17]]};
       for(const [u,v,w,d] of contacts[id]||[[-4,3,1.6,.9],[4,3,1.6,.9],[0,3,4.9,.95]])shadow(u,v,w,d,'ee');
       for(const s of [-1,1]){shadow(s*5.86,3.59,1.16,.87,'bd');shadow(s*4.14,1.5,1,.74,'cd')}
-      g.restore();
       for(let i=0;i<9200;i++){
         const a=span(x-w,x+w),b=span(z-h,z+h);g.fillStyle=pick(['#e6e3d440','#2c3a351c','#b6ab8a28']);g.fillRect(a,b,span(.033,.115),span(.014,.055));
       }
-      for(let j=0;j<235;j++){
-        let a=j*PI*2/235,u=x+cos(a)*w,v=z+sin(a)*h;
-        const f=1-coast(o,u,v)/17;u=x+(u-x)*f;v=z+(v-z)*f;
+      for(const shore of headland?[o,headland]:[o])for(let j=0;j<235;j++){
+        const a=j*PI*2/235,dx=cos(a)*shore.w,dz=sin(a)*shore.h;
+        const f=1-coast(shore,shore.x+dx,shore.z+dz)/17,u=shore.x+dx*f,v=shore.z+dz*f;
+        if(headland&&abs(coast(o,u,v))>.59)continue;
         if(deck(u,v)<3.55||road(u,v)<3.4||bank(u,v)<0)continue;
         const s=span(1.1,2.23),height=span(1.77,2.43),lean=.15*sin(a*21);
         rock(u,-1.02,v,s,height,s,pick([0x46555c,0x52646a,0x5a6a6d,0x445259]),a,lean,-lean,stoneMat);
@@ -277,7 +289,7 @@ function outerIsles(T){
       const colors=(id==='camp'?[0x688364,0x9aa465,0x4b765e]:[0x84a362,0xb4a45f,0x628859]).map(c=>new T.Color(c));
       for(let j=0;j<(o.north?16200:23700);j++){
         const u=span(x-w,x+w),v=span(z-h,z+h);
-        if(coast(o,u,v)>-.58||abs(u-x)<5.46&&abs(v-house)<3.89||road(u,v)<span(2.32,3.06))continue;
+        if(coast(o,u,v)>-.58||!o.outdoor&&abs(u-x)<5.46&&abs(v-house)<3.89||road(u,v)<span(2.32,3.06))continue;
         const c=colors[sin(u)+cos(v)>1?1:sin(v-u)>.2?0:2],r=span(.14,.5);
         const paved=mask[Math.floor(512+(v-z)*scale)*1024+Math.floor(512+(u-x)*scale)]>0;
         const len=r*min(1,.38+max(0,road(u,v)-2.5)*.7);
@@ -328,7 +340,9 @@ function outerIsles(T){
         });
       }
     }
-    for(const o of islands)if(!o.north)k.sector(()=>meadow(o));
+    // Reserve the original grove's random sequence so the next islands' trees
+    // and their collision circles remain at saved-world coordinates.
+    for(const o of islands)if(!o.north)k.sector(()=>o.headland?decorate(()=>meadow(o),316682):meadow(o));
     for(let i=5;i<spans.length;i++)k.sector(()=>walkway(spans[i],i));
     for(const o of islands)if(o.north)k.sector(()=>meadow(o));
     paintBanks(T,k,{bank,coast,islands,road,deck,strokes});

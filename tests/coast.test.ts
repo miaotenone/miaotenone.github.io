@@ -5,6 +5,28 @@ import {runInNewContext} from 'node:vm';
 
 const source = (file: string) => readFileSync(new URL(`../public/assets/island/${file}.js`, import.meta.url), 'utf8');
 const coast = () => runInNewContext(`${source('coast')}\nislandCoast`);
+const lake = () => runInNewContext(`${source('coast')}\n${source('dong-banks')}\n${source('outer-isles')}\nouterIsles()`);
+
+test('the Orange Isle approach joins the headland without filling the north bridge', () => {
+  const outer = lake();
+  function dry(x:number,z:number) {
+    assert.ok(outer.land(x,z), `water at ${x},${z}`);
+    assert.equal(outer.region(x,z), 'orange');
+    assert.ok(Math.abs(outer.groundHeight(x,z)) < .001);
+  }
+  for (const [x,z] of [[114,-121],[74,-121],[154,-121],[114,-140],[114,-102]]) dry(x,z);
+  // Walk from the old landing up to the stone apron.
+  for (let i=0;i<=80;i++) {
+    const x = 130-i*.1, z = -85-i*.2;
+    dry(x,z);
+    assert.ok(outer.road(x,z)<2.5, `unlevelled approach at ${x},${z}`);
+  }
+  for (let x=76;x<=101;x+=.25) {
+    assert.ok(!outer.land(x,-81) && outer.groundHeight(x,-81)<-1);
+    assert.ok(outer.deck(x,-81)<.01);
+  }
+  for (const x of [64,105,127]) assert.ok(outer.land(x,-81));
+});
 
 test('D coastline encloses the manor and tapers towards both ends', () => {
   const {outline, land} = coast();

@@ -394,7 +394,7 @@ function makeCove(T,scene,sun,mountains={value:null},monument,terrain=islandGrou
       float d=min(max(x-(8.05+.85*sin(z*.6)+.93*sin(z*.32-.5)),-12.2-1.2*cos(.39*x)+1.4*sin(.55*x)-z),max(17.05+.8*sin(z*.51+1.7)-.55*cos(z*.78)-x,max(-10.-z+sin(.47*x),z-14.+cos(.47*x))));
       d=max(d,max(max(-25.1-x+.6*sin(z*.72),z-21.+.77*sin(x*.67)),x-31.+.55*sin(z*.96)));
       float rim=1.e3;
-      ${outer.islands.map(o=>`rim=min(rim,length((p.xz-vec2(${o.x}.,${o.z}.))/vec2(${o.w}.,${o.h}.)));`).join('\n')}
+      ${outer.islands.flatMap(o=>o.headland?[o,o.headland]:[o]).map(o=>`rim=min(rim,length((p.xz-vec2(${o.x}.,${o.z}.))/vec2(${o.w}.,${o.h}.)));`).join('\n')}
       d=min(d,(rim-1.)*17.+.58*sin(x*.56+z*.23)+.44*cos(z*.69-x*.14));
       float shore=d+noise(p.xz*2.+t*.24)*.46;
       vec2 q=vec2(x*.92-z*.38,z*.92+x*.38);
