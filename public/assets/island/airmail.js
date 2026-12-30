@@ -198,16 +198,17 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     if(!saved&&!destination&&!sunrise&&variant<0){
       try{saved=JSON.parse(sessionStorage.getItem(returnKey))}catch{}
     }
-    let restored=false;
-    if(saved?.version===1&&Object.hasOwn(rooms,saved.room))destination=saved.room;
-    else if(saved)restored=await driver.resume(saved);
-    // Consume a resolved or invalid pose, but leave both copies on download failure.
-    if(signal.aborted)return false;
+    if(!saved)return false;
+    if(saved.version===1&&Object.hasOwn(rooms,saved.room)){
+      destination=saved.room;return false;
+    }
+    return driver.resume(saved);
+  }
+  function consumeReturn(){
     if(history.state?.exploration){
       try{history.replaceState({...history.state,exploration:null},'')}catch{}
     }
     try{sessionStorage.removeItem(returnKey)}catch{}
-    return restored;
   }
   paper.addEventListener('click',event=>{
     const link=event.target.closest('a[href]');
@@ -599,8 +600,9 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       const stop=direct||stopAt;
       if(Object.hasOwn(islandEstate.stops,stop))destination=stop;
       try{
-        if(!await resume()){
-          if(signal.aborted)return;
+        const restored=await resume();
+        if(signal.aborted)return;
+        if(!restored){
           const id=destination?.replace(/^inside:/,'')||'home';
           if(!Object.hasOwn(islandEstate.stops,id))await driver.lake();
           if(signal.aborted)return;
@@ -609,6 +611,8 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
           // Re-selecting the current lens would reset the postcard's pan and zoom.
           if(variant>=0&&variant!==driver.state.view)driver.view(variant);
         }
+        // Legacy rooms also need a successful landing before we discard the save.
+        consumeReturn();
       }catch(error){if(signal.aborted)return;console.warn(error);driver.startOnFoot();notify('未能抵达，刷新页面可重试。')}
       destination=null;driver.start();
       cameraKey=mountCamera(driver,signal,toggle);

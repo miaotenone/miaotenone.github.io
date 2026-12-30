@@ -197,27 +197,38 @@ test('a mainland return does not depend on nearby lake scenery', async ({ page }
   expect((await snapshot(page)).position).toEqual([-284, 0, -64, 0]);
 });
 
-test('an upstairs return can retry loading terrain for the parked car after a download failure', async ({ page, baseURL }) => {
-  const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
-  await page.goto('./');
-  await page.evaluate(key => {
-    const state = {version: 2, x: -693, z: 0, level: 4.2, yaw: 0, form: 'fish', view: 1,
+for (const {name, state, arrival} of [
+  {
+    name: 'an upstairs return with a parked car at the lake',
+    state: {version: 2, x: -693, z: 0, level: 4.2, yaw: 0, form: 'fish', view: 1,
       dx: 0, dy: 0, zoom: 1, period: 2, mode: 'first', gate: true, trackYaw: 0, firstPitch: 0, hasWalked: true,
-      bank: {x: -152, z: -81, yaw: 0}, van: {x: 24.2, z: 5.1, yaw: -Math.PI/2}};
-    sessionStorage.setItem(key, JSON.stringify(state));
-  }, key);
-  await page.route('**/cove.js', route => route.abort(), {times: 1});
-  const errors = await open(page);
-  await expect(page.locator('#location')).toHaveText('大鱼之家');
-  expect(await page.evaluate(key => sessionStorage.getItem(key), key)).not.toBeNull();
-  await page.reload();
-  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
-  const saved = await page.evaluate(() => (window as any).exploration.snapshot());
-  expect(saved).toMatchObject({x: -693, z: 0, level: 4.2, mode: 'first', gate: true,
-    bank: {x: -152, z: -81}, van: {x: 24.2, z: 5.1}});
-  expect(await page.evaluate(key => sessionStorage.getItem(key), key)).toBeNull();
-  expect(errors.filter(error => !error.includes('net::ERR_FAILED'))).toEqual([]);
-});
+      bank: {x: -152, z: -81, yaw: 0}, van: {x: 24.2, z: 5.1, yaw: -Math.PI/2}},
+    arrival: {x: -693, z: 0, level: 4.2, mode: 'first', gate: true,
+      bank: {x: -152, z: -81}, van: {x: 24.2, z: 5.1}},
+  },
+  {
+    name: 'a legacy room return to the former residence',
+    state: {version: 1, room: 'former', x: -84, z: 2, yaw: 0, form: 'fish', view: 0,
+      dx: 0, dy: 0, zoom: 1, period: 0, mode: 'follow', trackYaw: 0, firstPitch: 0, hasWalked: false,
+      bank: {x: 28, z: 8.6, yaw: -Math.PI/2}, van: {x: 23.1, z: 5.6, yaw: -.42}},
+    arrival: {x: -83, z: 3, form: 'fish', level: 0},
+  },
+]) {
+  test(`${name} can retry after a download failure`, async ({ page, baseURL }) => {
+    const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
+    await page.goto('./');
+    await page.evaluate(({key, state}) => sessionStorage.setItem(key, JSON.stringify(state)), {key, state});
+    await page.route('**/cove.js', route => route.abort(), {times: 1});
+    const errors = await open(page, '');
+    await expect(page.locator('#location')).toHaveText('大鱼之家');
+    expect.soft(await page.evaluate(key => sessionStorage.getItem(key), key)).not.toBeNull();
+    await page.reload();
+    await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
+    expect(await page.evaluate(() => (window as any).exploration.snapshot())).toMatchObject(arrival);
+    expect(await page.evaluate(key => sessionStorage.getItem(key), key)).toBeNull();
+    expect(errors.filter(error => !error.includes('net::ERR_FAILED'))).toEqual([]);
+  });
+}
 
 test('a van waits on the west bridge for missing ground and drives on after retry', async ({ page }) => {
   await page.route('**/cove.js', route => route.abort(), {times: 1});
