@@ -580,6 +580,30 @@ test.describe('touch in the study', () => {
     expect(errors).toEqual([]);
   });
 
+  test('both paws are within reach above or beside the controls on short screens', async ({ page }) => {
+    const errors = await open(page, 'walk&room=hearth');
+    await page.locator('#letter').tap();
+    await page.getByRole('button', {name:'陪小橘'}).tap();
+    for (const [width,height] of [[640,260],[480,320]]) {
+      await page.setViewportSize({width,height});
+      await frames(page);
+      const paws = await page.evaluate(() => ['小橘 · 前爪','小橘 · 左前爪'].map(name => {
+        const [u,v] = (window as any).screenPosition(name);
+        const x = Math.round((u+1)*innerWidth/2), y = Math.round((1-v)*innerHeight/2);
+        return {x,y,v,hit:document.elementFromPoint(x,y)?.id};
+      }));
+      expect(paws.map(p => p.hit), `${width}×${height}`).toEqual(['sea','sea']);
+      await page.touchscreen.tap(paws[1].x,paws[1].y);
+      await expect.poll(() => page.evaluate(() => (window as any).screenPosition('小橘 · 左前爪')[1])).toBeGreaterThan(paws[1].v+.08);
+      await page.getByRole('button', {name:'打个盹'}).tap();
+      await page.getByRole('button', {name:'叫醒它'}).tap();
+      await expect.poll(() => page.evaluate(() => (window as any).screenPosition('小橘 · 左前爪')[1])).toBeLessThan(paws[1].v+.01);
+    }
+    await page.getByRole('button', {name:'回书房'}).tap();
+    await expect(page.locator('#letter')).toContainText('书桌');
+    expect(errors).toEqual([]);
+  });
+
   test('tap a paw, put Xiaoju to sleep and wake it by tapping the cat, not the empty cushion', async ({ page }) => {
     const errors = await open(page, 'walk&room=hearth');
     // At the desk the head should be in frame and clear of the walker in the centre.
