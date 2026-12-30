@@ -34,7 +34,7 @@ const islandEstate=(()=>{
   for(const k of [-1,1]){
     fixtures.push(['flowers',k*4.62,65.24,1.07,1.07],['bench',k*4.53,57,3,.72],
       ['flowers',k*3.42,46.08,1.02,1.02],['planter',k*3.17,36.9,.91,1.87],['flowers',k*3.45,32.15,.87,.87],
-      ['flowers',k*3.32,29.65,1.08,1.08],['planter',k*3.52,54.45,1.12,1.97],['planter',k*3.55,70.23,1.24,1.64]);
+      ['flowers',k*3.32,29.65,1.08,1.08],['planter',k*3.52,54.45,1.12,1.97],['planter',k*4.84,67.31,1.24,1.64]);
     for(const y of [0,upper,2*upper])fixtures.push(['reading',-21.05,k*4.42,2.4,1.08,y],['stool',-21.36,k*3.34,.7,.7,y]);
   }
   const fittings=fixtures.map(([id,x,z,w,d,y=0])=>({id,x,z,w,d,y}));

@@ -41,6 +41,15 @@ test('the access road leaves the gate and its pedestrian approach clear of vehic
   for (let z=60;z<=67;z++) for (let x=-674;x<=-666;x++) assert.ok(!road(x,z));
 });
 
+test('parking and stepping out on either side of the south drive leaves a walkable return', () => {
+  const { road } = coast();
+  const estate = runInNewContext(`${source('estate')}\nislandEstate`);
+  // A van at x=-1.14 facing north lets the driver out at (-3,71).
+  for (let z=68;z<73;z+=.25) for (let x=-6;x<=6;x+=.25) {
+    if (road(estate.origin+x,z)) assert.equal(estate.floor(x,z,0,false),0,`stranded at ${x},${z}`);
+  }
+});
+
 test('the outer road passes through groves that unload and grow back in the same places', () => {
   const T = runInNewContext(`${source('three.min')}\nTHREE`);
   const terrain = coast(), model = terrain.build(T);
