@@ -97,7 +97,8 @@ function estateWorld(T,scene){
   function clearance(center,offset){
     const x=center.x-origin,z=center.z,length=offset.length();
     if(!contains(x,z)||!length)return 1;
-    for(let d=.16;d<length;d+=.12){
+    let reach=length;
+    for(let d=.16;d<reach;d+=.12){
       const k=d/length,u=x+offset.x*k,v=z+offset.z*k,h=center.y+offset.y*k;
       for(const f of tall){
         if(h>=f.y&&h<f.y+f.h+.16&&abs(u-f.x)<f.w/2+.16&&abs(v-f.z)<f.d/2+.16)return max(.05,(d-.13)/length);
@@ -108,6 +109,12 @@ function estateWorld(T,scene){
         const side=a>b.w/2-.28&&(h>2.76||!islandEstate.gangway(b,u,v));
         const wall=side||c>b.d/2-.28&&(a>1.72||h>2.76||!open&&b.id==='gate'&&v>60);
         if(wall||h>b.h-.3)return max(.05,(d-.13)/length);
+        // Ease the boom in as the sightline nears a jamb or lintel. A hard
+        // cut here also moves the room lighting several metres in one step.
+        if(c>b.d/2-.28){
+          const gap=min(1.72-a,2.76-h);
+          reach=min(reach,T.MathUtils.lerp(d-.13,length,T.MathUtils.smoothstep(gap,0,.8)));
+        }
         if(b.id==='library')for(const f of islandEstate.flights){
           const across=abs(u-f.x),opening=across<1.5&&abs(v)<6;
           const step=f.base+(6+f.dir*v)*.35;
@@ -116,7 +123,7 @@ function estateWorld(T,scene){
         }
       }
     }
-    return 1;
+    return max(.05,reach/length);
   }
   // The eyepiece looks through the roof opening. Map the seven stars onto
   // its focal plane, with a separate, switchable tracing of the asterism.

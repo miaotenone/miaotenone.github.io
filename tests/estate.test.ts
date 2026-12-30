@@ -168,6 +168,36 @@ test('the night lights reach both sides of the skywell from the threshold and th
   assert.ok(!lit(-3.2,-38.6));
 });
 
+test('stepping past the hall doorposts in follow view keeps the paving steadily lit', () => {
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const scene = new T.Scene();
+  const world = Function(['coast','estate','estate-rides','xiaoju','manor','estate-world'].map(script).join('\n')+'\nreturn estateWorld')()(T,scene);
+  const paving = new T.Vector3(1.5,.05,37.6);
+  function lightAt(x:number,z:number,direction:number) {
+    const eye = new T.Vector3(world.origin+x,1.35,z);
+    const boom = new T.Vector3(0,Math.sin(.19),direction*Math.cos(.19)).multiplyScalar(5.4);
+    const state = {x:eye.x,z,level:0,t:0,night:1,mode:'follow',view:1,form:'fish',yaw:0,speed:0};
+    eye.addScaledVector(boom,world.clearance(eye,boom));
+    world.update(state,eye,0);
+    const lights = scene.getObjectByName('大鱼之家').children.filter((o:any) => o.isPointLight);
+    const power = lights.reduce((sum:number,l:any) => {
+      const d = l.position.distanceTo(paving);
+      return sum + l.intensity * Math.max(0,1-(d/l.distance)**4)**2 / d**l.decay;
+    },0);
+    return {power,eye:eye.z};
+  }
+  for (const [z,dir] of [[33,-1],[43,1]]) for (const side of [-1,1]) {
+    let previous = lightAt(.87*side,z,dir);
+    for(let i=1;i<=84;i++) {
+      const x = side*(1.752-.021*Math.abs(42-i));
+      const {power,eye} = lightAt(x,z,dir);
+      assert.ok(power>1 && Math.abs(power-previous.power)<.45, `light at ${x},${z}: ${previous.power} → ${power}`);
+      assert.ok(Math.abs(eye-previous.eye)<.25, `camera jumped at ${x},${z}`);
+      previous = {power,eye};
+    }
+  }
+});
+
 test('courtyard light changes gradually along the gate walk and across the side paths', () => {
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
   const manor = makeManor(T, survey());
