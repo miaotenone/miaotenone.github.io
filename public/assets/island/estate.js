@@ -37,7 +37,7 @@ const islandEstate=(()=>{
       ['flowers',k*3.32,29.65,1.08,1.08],['planter',k*3.52,54.45,1.12,1.97],['planter',k*4.84,67.31,1.24,1.64]);
     for(const y of [0,upper,2*upper])fixtures.push(['reading',-21.05,k*4.42,2.4,1.08,y],['stool',-21.36,k*3.34,.7,.7,y]);
   }
-  const fittings=fixtures.map(([id,x,z,w,d,y=0])=>({id,x,z,w,d,y}));
+  const fittings=fixtures.map(([id,x,z,w,d,y=0])=>({id,x,z,w,d,y,h:id==='bookcase'?2.34:undefined}));
   const solids=furniture.concat(fittings);
   const stop=(label,x,z,yaw=0,y=0)=>({label,x,z,yaw,y});
   const stops={

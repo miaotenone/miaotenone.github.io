@@ -92,13 +92,16 @@ function estateWorld(T,scene){
     s.x=origin+stand.x;s.z=stand.z;s.yaw=stand.kind==='boat'?0:-PI/2;
     return stand.kind;
   }
-  // Limit the camera boom by the actual walls. The nearer floor in a
-  // stacked room matters when climbing along the stair opening.
+  // The boom can pass over low seats, but not through a full-height case.
+  const tall=islandEstate.fittings.filter(f=>f.h>1.35);
   function clearance(center,offset){
     const x=center.x-origin,z=center.z,length=offset.length();
     if(!contains(x,z)||!length)return 1;
     for(let d=.16;d<length;d+=.12){
       const k=d/length,u=x+offset.x*k,v=z+offset.z*k,h=center.y+offset.y*k;
+      for(const f of tall){
+        if(h>=f.y&&h<f.y+f.h+.16&&abs(u-f.x)<f.w/2+.16&&abs(v-f.z)<f.d/2+.16)return max(.05,(d-.13)/length);
+      }
       for(const b of buildings){
         const a=abs(u-b.x),c=abs(v-b.z);
         if(a>b.w/2+.28||c>b.d/2+.28||h>b.h+3)continue;

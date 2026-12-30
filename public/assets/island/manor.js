@@ -504,8 +504,7 @@ function makeManor(T,estate){
       pad(k<0?flax:rust,k*length*.28,-.071,.805,.47,.034,.025,-.25);
     }
   }
-  function cupboard({id,x,z,y,w,d}){
-    const top=id==='bookcase'?2.34:.89;
+  function cupboard({id,x,z,y,w,d,h:top=.89}){
     box(beam,x,y+top/2,z,w-.07,top-.14,d-.06);box(cedar,x,y+top-.04,z,w,.08,d);
     const n=Math.round(w/.65);
     for(let i=0;i<n;i++){

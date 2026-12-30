@@ -54,6 +54,22 @@ test('the reading and painting cameras clear the stairs and leave room for the w
   }
 });
 
+test('a low follow camera sees the walker in front of the study and guest room bookcases', () => {
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const world = Function(['coast', 'estate', 'estate-world'].map(script).join('\n') + '\nreturn estateWorld')();
+  const estate = world(T, new T.Scene());
+  const { root } = makeManor(T, survey());
+  root.updateMatrixWorld();
+  for (const [x,z] of [[34,-1.25],[55.8,-36.45]]) {
+    const aim = new T.Vector3(x + estate.origin,1.35,z);
+    const offset = new T.Vector3(0,Math.sin(.06),-Math.cos(.06)).multiplyScalar(5.4);
+    offset.multiplyScalar(estate.clearance(aim,offset));
+    assert.ok(offset.length() > 3.4, 'the walker should still fit in the frame');
+    const ray = new T.Raycaster(new T.Vector3(x,1.35,z),offset.clone().normalize(),0,offset.length());
+    assert.equal(ray.intersectObject(root,true).length,0,`bookcase blocks the view at ${x},${z}`);
+  }
+});
+
 test('the star finder sees through the roof and the west terrace ends at a working tide gauge', () => {
   const estate = survey();
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
