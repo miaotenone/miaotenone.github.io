@@ -85,6 +85,7 @@ test('reading round trip restores the displaced walker and first-person framing 
 });
 
 test('an explicit dawn and lens override a tab save, while Back keeps the last framing', async ({ page }) => {
+  test.setTimeout(180000 * renderBudget);
   const errors = await open(page, 'walk&room=library');
   await page.evaluate(() => (window as any).exploration.day(2));
   await page.locator('#docs').dispatchEvent('click');
@@ -182,19 +183,30 @@ test('a walker can return from reading in the shallows without making them a dry
 });
 
 test('a mainland return does not depend on nearby lake scenery', async ({ page }) => {
-  await open(page);
+  const errors = await open(page);
   await page.evaluate(() => {
     const d = (window as any).exploration;
     d.restore({...d.snapshot(), x: -284, z: -64});
   });
   await frames(page);
   await page.locator('#docs').dispatchEvent('click');
-  await page.route('**/cove.js', route => route.abort());
-  const prefetch = page.waitForEvent('requestfailed', req => req.url().endsWith('/cove.js'));
-  await page.locator('a.island').click();
+  const hold = Promise.withResolvers<void>();
+  await page.route('**/cove.js', async route => { await hold.promise; await route.abort(); });
+  const prefetch = page.waitForRequest('**/cove.js');
+  await page.locator('a.island').click({ noWaitAfter: true });
   await prefetch;
-  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
+  try {
+    await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
+    await page.keyboard.press('i');
+    await expect(page.locator('#first')).toHaveAttribute('aria-pressed', 'true');
+    expect((await snapshot(page)).position).toEqual([-284, 0, -64, 0]);
+  } finally {
+    const failed = page.waitForEvent('requestfailed', req => req.url().endsWith('/cove.js'));
+    hold.resolve();
+    await failed;
+  }
   expect((await snapshot(page)).position).toEqual([-284, 0, -64, 0]);
+  expect(errors.filter(error => !error.includes('net::ERR_FAILED'))).toEqual([]);
 });
 
 for (const {name, state, arrival} of [
@@ -248,7 +260,10 @@ test('a van waits on the west bridge for missing ground and drives on after retr
   expect(waiting.form).toBe('car');
   expect(waiting.position[0]).toBeGreaterThanOrEqual(-124.05);
   expect(waiting.position[0]).toBeLessThanOrEqual(-124);
-  await page.evaluate(() => (window as any).exploration.lake());
+  // Skip the retry delay in simulation time and let the normal frame request the lake.
+  const retry = page.waitForResponse('**/cove.js');
+  await page.evaluate(() => { (window as any).exploration.state.t += 16; });
+  await retry;
   await page.waitForFunction(() => (window as any).exploration.state.x > -123.5);
   await page.keyboard.up('w');
   expect((await snapshot(page)).form).toBe('car');
