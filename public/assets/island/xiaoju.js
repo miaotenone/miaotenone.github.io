@@ -154,13 +154,13 @@ function makeXiaoju(T){
   toy.visible=false;
 
   const up=new T.Vector3(0,1,0),axis=new T.Vector3();
-  let mode='wake',elapsed=0,sleep=0,rub=0,side=1,target,held=0;
+  let mode='wake',elapsed=0,sleep=0,rub=0,lean=0,side=1,target,held=0;
   function act(id,point){
     if(id==='lure'&&mode==='play'){
       target=point;held=1;return;
     }
     mode=id;elapsed=held=0;
-    if(id==='pet')side=point?Math.sign(point.x)||1:-side;
+    if(id==='pet')side=point?clamp(point.x/.1,-1,1):side>0?-1:1;
   }
   function update(t,dt,x,z){
     elapsed+=dt;
@@ -168,6 +168,7 @@ function makeXiaoju(T){
     const play=mode==='play',nap=mode==='nap'||!visitor;
     sleep=lerp(sleep,+nap,ease(4.5));
     rub=lerp(rub,mode==='pet'&&elapsed<1.18?1:0,ease(7));
+    lean=lerp(lean,side*rub,ease(12));
     const breath=sin(t*2.9),awake=1-sleep;
     body.scale.set(1+.012*breath+.12*sleep,1+.018*breath-.37*sleep,1+.16*sleep);
     // Lay the tip out on the silk as the head comes down onto the paws.
@@ -185,8 +186,8 @@ function makeXiaoju(T){
     const tilt=play?(toy.position.y-.4)*-1.27:visitor?-.14:0;
     head.rotation.y=lerp(head.rotation.y,clamp(aim,-.86,.86)*awake*(1-rub),ease(8));
     head.rotation.x=lerp(head.rotation.x,tilt*awake+.19*sleep-.27*rub,ease(8));
-    head.rotation.z=.04*sin(t*1.74)+.27*side*rub-.28*sleep;
-    head.position.set(side*rub*.048+.043*sleep,.407+.004*breath+.033*rub-.187*sleep,.094+.026*rub+.064*sleep);
+    head.rotation.z=.04*sin(t*1.74)+.27*lean-.28*sleep;
+    head.position.set(lean*.048+.043*sleep,.407+.004*breath+.033*rub-.187*sleep,.094+.026*rub+.064*sleep);
     const blink=smoothstep(sin(t*1.61+.49*sin(t*1.3)),.987,1),shut=max(blink,sleep,rub);
     for(let i=0;i<2;i++){
       const k=sides[i],paw=paws[i],leg=legs[i];

@@ -271,6 +271,25 @@ test('Xiaoju looks at the walker, leans into a stroke, bats at the lure and sett
   assert.ok(pos(head).distanceTo(idle)<.025 && pos(paw).distanceTo(rest)<.025);
 });
 
+test('reversing a stroke lets Xiaoju lean across instead of snapping to the other cheek', () => {
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const cat = Function(`${script('xiaoju')}\nreturn makeXiaoju`)()(T);
+  const head = cat.kitten.getObjectByName('小橘 · 头');
+  let t = 0;
+  const pose = () => cat.update(t+=1/60, 1/60, 0, 1.5);
+  cat.act('pet', {x:-.12});
+  for (let i=0;i<30;i++) pose();
+  const left = head.position.x;
+  assert.ok(left < -.025);
+  cat.act('pet', {x:.12});
+  pose();
+  assert.ok(Math.abs(head.position.x-left)<.02, 'head jumped in one frame');
+  for (let i=0;i<30;i++) pose();
+  assert.ok(head.position.x > .025);
+  for (let i=0;i<110;i++) pose();
+  assert.ok(Math.abs(head.position.x)<.005, 'still leaning after the stroke');
+});
+
 test('only the sleeping cat can be stroked, not the empty cushion or the put-away feather', () => {
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
   const world = Function(['coast','estate','estate-rides','xiaoju','manor','estate-world'].map(script).join('\n')+'\nreturn estateWorld')();

@@ -555,6 +555,31 @@ test('play with Xiaoju from the desk and the cushion without losing the walking 
 
 test.describe('touch in the study', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('Xiaoju follows one stroke across both cheeks only when it starts on the cat', async ({ page }) => {
+    const errors = await open(page, 'walk&room=hearth');
+    await page.locator('#letter').tap();
+    await page.getByRole('button', {name:'陪小橘'}).tap();
+    const head = () => page.evaluate(() => (window as any).screenPosition('小橘 · 头')[0]);
+    const hint = page.locator('#lookout span').first();
+    const greeting = await hint.innerText();
+    await page.mouse.move(18,80);
+    await page.mouse.down();
+    await page.mouse.move(224,370);
+    await page.mouse.up();
+    await page.mouse.move(166,370);
+    await frames(page);
+    expect(await hint.innerText()).toBe(greeting);
+    await page.mouse.down();
+    await expect.poll(head).toBeLessThan(-.03);
+    await page.mouse.move(224,370, {steps:4});
+    await expect.poll(head).toBeGreaterThan(.03);
+    await page.mouse.up();
+    await page.mouse.move(166,370);
+    await frames(page);
+    expect(await head()).toBeGreaterThanOrEqual(-.005);
+    expect(errors).toEqual([]);
+  });
+
   test('a tap on the sleeping cat wakes it; taps outside the cushion do not', async ({ page }) => {
     const errors = await open(page, 'walk&room=hearth');
     // At the desk the head should be in frame and clear of the walker in the centre.

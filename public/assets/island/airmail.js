@@ -279,9 +279,14 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   const actions={...houseLabels,desk:'书桌',tea:'沏茶与咖啡',paint:'展开画纸',guide:'游园指南',sunset:'观潮与落日'};
   const lookout=$('#lookout'),trace=$('#traceSky'),magnify=$('#magnify'),endWatch=$('#endWatch');
   const catTools=$('#catTools'),pet=$('#petCat'),tease=$('#teaseCat'),nap=$('#napCat');
-  let petMode;
+  const sea=$('#sea');
+  let petMode,stroke;
+  function endStroke(){
+    if(stroke!==undefined&&sea.hasPointerCapture(stroke))sea.releasePointerCapture(stroke);
+    stroke=undefined;
+  }
   function greet(mode,point){
-    petMode=mode;driver.estate.act(mode,point);
+    endStroke();petMode=mode;driver.estate.act(mode,point);
     tease.setAttribute('aria-pressed',mode==='play');
     nap.textContent=mode==='nap'?'叫醒它':'打个盹';
     lookout.querySelector('span').textContent={wake:'小橘 · 轻触它的脑袋',pet:'小橘蹭了蹭你的手',play:'拖动羽毛逗小橘',nap:'小橘睡着了'}[mode];
@@ -291,14 +296,21 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   nap.onclick=()=>greet(petMode==='nap'?'wake':'nap');
   function touchCat(e){
     if(catTools.hidden||!e.isPrimary)return;
-    const playing=petMode==='play';
-    if(!playing&&(e.type==='pointermove'||e.button!==0))return;
+    const playing=petMode==='play',start=e.type==='pointerdown';
+    if(!playing&&(start?e.button!==0||stroke!==undefined:e.pointerId!==stroke||!(e.buttons&1)))return;
     const point=driver.pointCat(e.clientX,e.clientY,playing);
     if(!point)return;
-    if(playing)driver.estate.act('lure',point);else greet('pet',point);
+    if(playing)return driver.estate.act('lure',point);
+    if(!start)return driver.estate.act('pet',point);
+    greet('pet',point);
+    stroke=e.pointerId;sea.setPointerCapture(stroke);
   }
-  $('#sea').addEventListener('pointerdown',touchCat,{signal});
-  $('#sea').addEventListener('pointermove',touchCat,{signal});
+  sea.addEventListener('pointerdown',touchCat,{signal});
+  sea.addEventListener('pointermove',touchCat,{signal});
+  for(const type of ['pointerup','pointercancel','lostpointercapture']){
+    sea.addEventListener(type,e=>{if(e.pointerId===stroke)endStroke()},{signal});
+  }
+  addEventListener('blur',endStroke,{signal});
   function observe(kind){
     const stars=kind==='scope',cat=kind==='cat';
     let guide=false,zoom=false;
@@ -309,7 +321,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     endWatch.textContent=cat?'回书房':'结束观景';endWatch.title=endWatch.textContent+' · Esc';
     endWatch.onclick=()=>{
       if(kind==='sunset'&&guide)driver.estate.act('tide');
-      catTools.hidden=true;tease.setAttribute('aria-pressed',false);
+      endStroke();catTools.hidden=true;tease.setAttribute('aria-pressed',false);
       driver.observe(null);lookout.hidden=true;body.classList.remove('observing');bubble.focus();
     };
     if(cat){driver.observe(kind);greet('wake');pet.focus();return}
