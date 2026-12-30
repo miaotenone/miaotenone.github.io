@@ -353,27 +353,51 @@ function makeManor(T,estate){
   // bays, often several metres from the geometric centre of the building.
   const key=new T.PointLight(0xffd8a4,0,14,1.65),fill=new T.PointLight(0xffbb7d,0,12,1.65);
   root.add(shutter,key,fill);
+  // Along the open walk, stagger the two fades so one lamp always covers
+  // the other while it is dark and can move to its next fixed position.
+  // Each row: lamp x/y/z, strength, then the four edges of its fade in eye Z.
+  const west=[
+    [0,3.5,66.6,54, 61,66,80,83],
+    [0,3.7,48.2,30, 50,53,56,61],
+    [-4.3,3.5,37.6,62, 24,29,46,50],
+    [-6.3,2.9,17,22, 13,16,20,24]
+  ],east=[
+    [0,3,57,32, 55,59,80,83],
+    [4.3,3.5,37.6,62, 28,33,50,55],
+    [6.3,2.9,17,24, 13,16,24,28]
+  ];
+  const {smoothstep}=T.MathUtils;
+  function lightWalk(light,rows,eyeZ,power){
+    for(const [x,y,z,strength,start,on,off,end] of rows){
+      if(eyeZ<=start||eyeZ>=end)continue;
+      light.position.set(x,y,z);
+      light.intensity=power*strength*smoothstep(eyeZ,start,on)*(1-smoothstep(eyeZ,off,end));
+      return;
+    }
+    light.intensity=0;
+  }
   const lamps={
-    gate:[0,3.5,66.6,54, 0,3,57,32],court:[0,3.7,47.7,68, 0,3.4,55,32],
-    hall:[-4.3,3.5,37.6,62, 4.3,3.5,37.6,62],pond:[-6.3,2.9,17,22, 6.3,2.9,17,24],
     hearth:[22,2.66,.16,22, 25.62,2.69,2.48,12],loft:[-6.06,3.35,-36.5,26, -3.2,1.83,-38.6,9],
     library:[-21.75,2.85,-2.96,25, -21.75,2.85,2.96,25],cafe:[-30.29,2.78,31.6,24, -23.5,2.82,30,30]
   };
   function lightRoom(x,z,level,night){
+    const brightness=.18+.82*night;
+    if(z>=13&&Math.abs(x)<=13){
+      const power=brightness*(1-smoothstep(Math.abs(x),10,13));
+      lightWalk(key,west,z,power);lightWalk(fill,east,z,power);
+      return;
+    }
     let room,closest=1;
     for(const b of estate.buildings){
-      // Extend the gate's reach towards the road only. The camera looking
-      // through the hall doorway can be up to five metres out in the court.
-      const dx=Math.abs(x-b.x)/(b.w/2+5),dz=Math.abs(z-b.z)/(b.id==='gate'&&z>b.z?23:b.d/2+6);
+      if(b.id==='gate'||b.id==='hall')continue;
+      const dx=Math.abs(x-b.x)/(b.w/2+5),dz=Math.abs(z-b.z)/(b.d/2+6);
       const distance=Math.max(dx,dz);
       if(distance<closest){room=b;closest=distance}
     }
-    const court=Math.abs(x)<11&&z>=48&&z<57,pond=Math.abs(x)<12&&z>13&&z<26;
-    const bay=court?'court':pond?'pond':room?.id;
+    const bay=room?.id;
     if(!bay){key.intensity=fill.intensity=0;return}
-    if(court||pond)closest=0;
     const y=bay==='library'?4.2*Math.round(level/4.2):0;
-    const power=(.18+.82*night)*Math.min(1,(1-closest)*7);
+    const power=brightness*Math.min(1,(1-closest)*7);
     const p=lamps[bay];
     if(!p){
       key.position.set(room.x,3.4,room.z);key.intensity=power*37;fill.intensity=0;return;

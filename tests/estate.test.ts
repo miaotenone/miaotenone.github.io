@@ -152,6 +152,36 @@ test('the night lights reach both sides of the skywell from the threshold and th
   assert.ok(!lit(-3.2,-38.6));
 });
 
+test('courtyard light changes gradually along the gate walk and across the side paths', () => {
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const manor = makeManor(T, survey());
+  const lights = manor.root.children.filter((o:any) => o.isPointLight);
+  const samples = [[0,65], [0,56], [0,45], [-6,38], [6,37], [0,31], [-8,18], [7,18]];
+  // Measure the light reaching fixed spots on the paving. A source can be
+  // reassigned freely while dark, but never jump between two lit rooms.
+  function illumination([x,z]:number[]) {
+    return lights.reduce((sum:number, light:any) => {
+      const d = light.position.distanceTo(new T.Vector3(x,.05,z));
+      const falloff = Math.max(0, 1-(d/light.distance)**4)**2;
+      return sum + light.intensity * falloff / d**light.decay;
+    }, 0);
+  }
+  function walk(x:number, z:number, dx:number, dz:number, steps:number) {
+    let previous:number[] | undefined;
+    for (let i=0;i<=steps;i++,x+=dx,z+=dz) {
+      manor.update(0,1,x,z,0); // Photography moves the eye with the clock stopped.
+      const levels = samples.map(illumination);
+      if (x===0 && z>=16 && z<=65) assert.ok(Math.max(...levels)>.25, `dark passage at ${z}`);
+      if (previous) for (const [j,value] of levels.entries()) {
+        assert.ok(Math.abs(value-previous[j])<.45, `light jumped at ${samples[j]} from eye ${x},${z}`);
+      }
+      previous = levels;
+    }
+  }
+  walk(0,74,0,-.04,1550);
+  for (const z of [50,20]) walk(-15,z,.04,0,750);
+});
+
 test('Xiaoju looks at the walker, leans into a stroke, bats at the lure and settles back on the cushion', () => {
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
   const estate = survey();
