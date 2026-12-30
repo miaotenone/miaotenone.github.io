@@ -30,13 +30,20 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,sign
   }
 
   function work(){
-    show(`<h2>潮汐画坊 · 项目</h2>${projects.map(({cover,title:name,summary:line,tag:tech})=>`<button class="mail"><img src="${escape(coverUrl(cover))}" alt=""><span>${escape(name)}　<em>${escape(tech)}</em><small>${escape(line)}</small></span>${icon('chevron-right',16)}</button>`).join('')}`);
+    show(`<h2>个人项目</h2>${projects.map(({cover,title:name,summary:line,tag:tech})=>`<button class="mail"><img src="${escape(coverUrl(cover))}" alt=""><span>${escape(name)}　<em>${escape(tech)}</em><small>${escape(line)}</small></span>${icon('chevron-right',16)}</button>`).join('')}`);
     paper.querySelectorAll('.mail').forEach((b,i)=>b.onclick=()=>read(projects[i].postId));
   }
   function search(entries,stops){
     const covers={archive:'cove-1',shelf:'cove-1',bike:'cove-4',hall:'home-4',dock:'visit-pier',sunset:'visit-pier',home:'cove-4',hearth:'home-4',loft:'loft-3',beach:'visit-pier',library:'cove-1',light:'visit-rice'};
-    const features={terraces:'农民、稻田、插秧、收割',village:'宏村、徽派、马头墙、长廊',former:'韶山、上屋场、毛泽东、故居',orange:'长沙、湘江、日出、橘树、纸鸢',hearth:'书架、手记、推窗、摸猫、听雨',loft:'唱片、音乐、观星、小憩',beach:'下水、游泳、虎鲸',cafe:'新茶、海盐咖啡',work:'潮汐工坊、书画、项目、毛笔作画',rice:'金色稻田、白鹭',wheel:'水车、竹筏、开闸',bridge:'石拱桥、江上风光、河灯',light:'灯塔、点灯',library:'毛泽东选集、毛选、读书、翻页',pier:'码头、喂鱼',camp:'观星台、北斗、星空'};
-    Object.assign(features,{sunrise:'东方红、日出、升旗、晨钟、北线',opera:'开幕、锣鼓、戏曲、北线',granary:'稻田、梯田、农民、收获、谷物、碾米、北线',silk:'织布、丝绸、织机、北线'});
+    const features={
+      home:'庄园、徽派大门、南门、回家',hall:'青石前庭、月沼、游园指南',bike:'自行车、骑车、骑行、车架',dock:'码头、划船、乘舟、西岸',
+      hearth:'书桌、手记、画册、推窗、摸猫、听雨',loft:'唱片、电台、床头灯、小憩',cafe:'龙井绿茶、沏茶、手冲咖啡',work:'毛笔作画、宣纸、钤印、画册',
+      library:'毛泽东选集、毛选、阅读、书架、二楼',shelf:'读书、书架、楼梯、一楼',archive:'读书、书架、三楼',
+      pier:'模拟潮位、涨潮、退潮、日落',sunset:'观潮、日落、晚霞',camp:'望远镜、北斗七星、星空',
+      terraces:'农民、稻田、插秧、收割',village:'宏村、徽派、马头墙、长廊',former:'韶山、上屋场、毛泽东、故居',orange:'长沙、湘江、日出、橘树、雕塑',
+      beach:'下水、游泳、虎鲸',rice:'金色稻田、白鹭',wheel:'水车、竹筏',bridge:'石拱桥、江上风光',light:'灯塔',
+      sunrise:'东方红、日出、北线',opera:'戏曲、北线',granary:'稻田、梯田、农民、谷物、北线',silk:'织布、丝绸、北线'
+    };
     const items=[
       {title:'毛泽东选集 · 四卷全文',cover:'visit-former',kind:'读书',fields:['毛选、159 篇、书签、续读'],go(){reader.close();openBooks()}},
       ...entries.map(({cover,title,body,summary,category,date,tags=[],id})=>({title,cover,kind:category==='文档'?'文档':'文章',fields:[category,...tags,date,summary,body],go:()=>read(id)})),

@@ -65,6 +65,28 @@ test('borrow a bicycle, land at the dock on foot and board the garden boat', asy
   expect(errors).toEqual([]);
 });
 
+test('search finds the working coffee table and the next pour needs the measured amount', async ({ page }) => {
+  await page.goto('./island/?walk');
+  await expect(page.locator('body')).not.toHaveClass(/loading/, { timeout: 90000 });
+  await page.keyboard.press('/');
+  await page.getByRole('searchbox').fill('地点 手冲咖啡');
+  await page.getByRole('button', { name: /临水茶室/ }).click({ timeout: 10000 });
+  await expect(page.locator('#letter')).toContainText('咖啡');
+  await page.keyboard.press('e');
+  await page.getByRole('button', { name: '手冲咖啡' }).click();
+  const next = page.locator('.life-actions .main');
+  await next.click();
+  await next.click();
+  const water = page.locator('.life-tea input');
+  for (const amount of [30, 150, 240]) {
+    await expect(next).toBeDisabled();
+    await water.press('End');
+    await expect(water).toHaveValue(String(amount));
+    await next.click();
+  }
+  await expect(page.locator('.life-tea')).toContainText('品咖啡');
+});
+
 test('the study can edit a saved note and display the sealed boat painting', async ({ page }) => {
   await page.goto('./island/?walk&stop=work');
   await expect(page.locator('#letter')).toContainText('展开画纸', { timeout: 90000 });
