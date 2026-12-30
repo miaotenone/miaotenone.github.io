@@ -13,6 +13,11 @@ const islandCoast=(()=>{
     const a=PI*i/192,z=820*cos(a);
     outline.push([-699-151*sin(a)**.34+14*sin(z*.031)+7*cos(z*.068)+3*sin(z*.157),z]);
   }
+  // The island outline and the long-distance ring are surveyed on a shared
+  // grid. Keep the western junction fixed and the local lanes in real metres.
+  const project=([x,z])=>[-764+(x+764)*6.6,z*6.6];
+  outline.forEach((p,i)=>outline[i]=project(p));
+  const bounds={west:-1800,east:7200,north:-5900,south:5900};
 
   // Pre-bin coastline edges and lane capsules so movement only visits local segments.
   const shore=new Map(),lanes=new Map();
@@ -55,8 +60,12 @@ const islandCoast=(()=>{
     curve([[-576,-75],[-537,-184],[-395,-244],[-202,-220],[-76,-253],[117,-363]]),
     curve([[-620,126],[-529,275],[-349,319],[-202,257],[-53,236],[88,385]])
   ];
-  const widths=[3.6,2.6,3.25,1.9,1.9];
-  const cell=(i,j)=>i*128+j;
+  roads.unshift(roads[0].map(project));
+  // Both loops meet the western lane, with two links over the eastern plains.
+  roads.push(curve([[259,10],[806,-131],[1740,105],[2600,215],[4300,-170],project([259,10])]),
+    curve([[-292,-621],[-65,-1960],[834,-3000],project([-292,-621])]));
+  const widths=[4.3,3.6,2.6,3.25,1.9,1.9,3.5,3.5];
+  const cell=(i,j)=>i*1024+j;
   roads.forEach((path,k)=>path.slice(1).forEach(([u,v],i)=>{
     const [x,z]=path[i],dx=u-x,dz=v-z,len=dx*dx+dz*dz;
     const segment={x,z,dx,dz,len,w:widths[k]};
@@ -87,7 +96,7 @@ const islandCoast=(()=>{
       group.add(obj);
       return obj;
     }
-    const sea=mesh(new T.PlaneGeometry(12000,12000),new T.MeshBasicMaterial({color:0x599ca6}),'Sea');
+    const sea=mesh(new T.PlaneGeometry(18000,18000),new T.MeshBasicMaterial({color:0x599ca6}),'Sea');
     sea.rotation.x=-PI/2;
     sea.position.y=-.83;
 
@@ -119,7 +128,8 @@ const islandCoast=(()=>{
 
     // Static, spatial batches: a grove or an entire headland costs one draw.
     function tile(x,z){
-      const key=cell(floor(x/192),floor(z/192));
+      const size=abs(z)>870||x>430||x< -900?1000:192;
+      const key=cell(floor(x/size),floor(z/size))+size*100;
       if(!tiles.has(key))tiles.set(key,{xyz:[],rgb:[]});
       return tiles.get(key);
     }
@@ -196,7 +206,7 @@ const islandCoast=(()=>{
     const edge=outline.map(([x,z])=>[x,.018,z]);
     const inset=outline.map(([x,z])=>{
       const s=.982+.009*rand();
-      return [-350+(x+350)*s,.018,z*s];
+      return [2000+(x-2000)*s,.018,z*s];
     });
     edge.forEach((p,i)=>{
       const j=(i+1)%edge.length,q=edge[j],batch=tile(p[0],p[2]);
@@ -209,6 +219,10 @@ const islandCoast=(()=>{
       [-240,-414,107,68,92],[-114,-365,77,62,61],[-681,405,55,86,62],
       [-546,483,104,113,115],[-425,524,99,75,89],[-309,550,75,53,54],
       [24,-339,48,52,57],[104,292,57,48,49]];
+    for(const [x,z,rx,rz,h] of ridges.slice()){
+      const [u,v]=project([x,z]);
+      if(!road(u,v,10))ridges.push([u,v,rx*4,rz*4,h*3]);
+    }
     for(const [x,z,rx,rz,h] of ridges){
       const batch=tile(x,z),phase=rand()*PI;
       let base=section(x,z,-.3,rx,rz,17,phase,.22);
@@ -270,5 +284,5 @@ const islandCoast=(()=>{
     }
     return group;
   }
-  return {outline,roads,land,road,build};
+  return {outline,roads,bounds,land,road,build};
 })();

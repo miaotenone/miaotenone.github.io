@@ -9,19 +9,23 @@ const coast = () => runInNewContext(`${source('coast')}\nislandCoast`);
 test('D coastline encloses the manor and tapers towards both ends', () => {
   const {outline, land} = coast();
   const xs = outline.map(([x]:number[]) => x), zs = outline.map(([,z]:number[]) => z);
-  assert.ok(Math.min(...xs) >= -920 && Math.min(...xs) < -810);
-  assert.ok(Math.max(...xs) <= 420 && Math.max(...xs) > 310);
-  assert.ok(Math.min(...zs) >= -880 && Math.min(...zs) < -780);
-  assert.ok(Math.max(...zs) <= 880 && Math.max(...zs) > 780);
-  for (const z of [-600, 600]) {
-    assert.ok(land(-730,z) && !land(230,z));
+  const width = Math.max(...xs) - Math.min(...xs), length = Math.max(...zs) - Math.min(...zs);
+  assert.ok(width >= 6000 && width <= 9000);
+  assert.ok(length >= 8000 && length <= 12000);
+  for (const z of [-4000, 4000]) {
+    assert.ok(land(-480,z) && !land(6000,z));
   }
-  assert.ok(land(300,0));
+  assert.ok(land(6200,0));
   for (let x=-790;x<=-550;x+=5) for (let z=-90;z<=90;z+=5) assert.ok(land(x,z));
 });
 
 test('roads stay on the island, crossing the lake only on the granary bridge', () => {
   const {roads, road, land} = coast();
+  const ring = roads[0];
+  const perimeter = ring.slice(1).reduce((n:number, [x,z]:number[], i:number) =>
+    n + Math.hypot(x - ring[i][0], z - ring[i][1]), 0);
+  assert.ok(perimeter >= 25000 && perimeter <= 35000);
+  assert.deepEqual(ring.at(-1), ring[0]);
   for (const [x,z] of [[-670,64],[-670,95],[-764,0],[-576,0],[-670,-75],[-670,75]]) assert.ok(road(x,z));
   assert.ok(!road(-670,0));
   for (let x=-180;x<=-124;x++) assert.ok(road(x,-81) && land(x,-81));
@@ -49,5 +53,5 @@ test('rendered ground stops exactly at water edges while bridge and lawn remain 
     }
   }
   assert.ok(Math.abs(height(-150,-81)) < .1);
-  assert.ok(Math.abs(height(600,0)+.83)<.001);
+  assert.ok(Math.abs(height(7200,0)+.83)<.001);
 });
