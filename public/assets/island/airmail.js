@@ -14,7 +14,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   const door=$('#door'),pins=$('#pins'),place=$('#location'),toast=$('#toast'),shortTrip=$('#tour'),floor=$('#floor');
   const locationText=place.firstChild;
   const labels=islandLabels;
-  const homeRooms={hearth:'海景书房',loft:'星空阁楼'};
+  const homeRooms={hearth:'主书房',loft:'卧室'};
   const rooms={...homeRooms,former:'故居',...northernStops,cafe:labels.cafe,work:labels.work,camp:'松林观星台',light:labels.light,library:labels.library,pier:labels.pier};
   const direct=params.searchParams.get('room'),stopAt=params.searchParams.get('stop');
   if(walkingPreview&&Object.hasOwn(rooms,direct))destination='inside:'+direct;
@@ -89,7 +89,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     body.classList.toggle('inside',on);$('#sea').style.cursor='';
     if(on)body.dataset.room=id;else delete body.dataset.room;
     floor.hidden=!Object.hasOwn(homeRooms,id);
-    floor.innerHTML=icon(upstairs?'arrow-down':'arrow-up',16)+(upstairs?'下楼 · 书房':'上楼 · 阁楼');
+    floor.innerHTML=icon('layers',16)+'去'+(upstairs?homeRooms.hearth:homeRooms.loft);
     mountPins();
     if(id==='hearth'){
       refreshNote();
@@ -470,7 +470,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       near=item;canGoHome=entry;
       const address=driver.estate.address(state);
       area=address||scenicStop(state.x,state.z)||state.area;
-      const label=islandEstate.stops[address]?.label||labels[area]||'环岛山路';
+      const label=islandEstate.stops[address]?.label||labels[area]||(area==='posthouse'?'湖心驿站':'环岛山路');
       if(locationText.data!==label)locationText.data=label;
       const stand=state.form==='fish'&&driver.estate.station(state);
       const ride=stand?(stand.kind==='boat'?'乘舟':'骑车'):rideText[state.form];

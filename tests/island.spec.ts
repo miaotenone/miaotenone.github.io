@@ -105,6 +105,11 @@ test('invalid walker falls back with time, rooms, companion and album available'
   await expect(page.locator('#plate')).toBeVisible();
   expect(requested).toBe(true);
   await expect(page.locator('body')).toHaveAttribute('data-room', 'hearth');
+  await expect(page.locator('#location')).toHaveText('主书房', { timeout: 5000 });
+  await page.locator('#floor').click();
+  await expect(page.locator('#location')).toHaveText('卧室');
+  await expect(page.locator('[data-spot=vinyl]')).toBeVisible();
+  await page.locator('#floor').click();
   await page.locator('#clock').click();
   await page.locator('[data-time="4"]').click();
   await expect(page.locator('#plate')).toHaveAttribute('src', /covers\/home-4.webp$/);

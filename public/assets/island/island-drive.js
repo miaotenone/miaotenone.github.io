@@ -912,7 +912,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     if(!manor)aim.y+=s.level;
     if(map)aim.y=s.level;
     const deck=outer.deck(s.x,s.z),crossing=s.form==='car'?blend(deck,2.6,4.2):0;
-    s.area=s.form==='orca'?'ocean':stop?.id||outer.region(s.x,s.z)||(deck<3?'sea':s.x>14&&s.x<32&&abs(s.z)<16?'pier':abs(s.x)>25||abs(s.z)>21?'sea':'home');
+    s.area=s.form==='orca'?'ocean':stop?.id||outer.region(s.x,s.z)||(deck<3?'sea':s.x>14&&s.x<32&&abs(s.z)<16?'pier':abs(s.x)>25||abs(s.z)>21?'sea':'posthouse');
     if(manor)s.area=estate.address(s);
     else if(!nearLake(s.x,s.z)&&s.form!=='orca')s.area='coast';
     center.lerp(aim,manor?1:a);

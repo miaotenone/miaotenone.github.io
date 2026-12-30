@@ -79,9 +79,9 @@ body:not(.inside):not(.still) #hud #door[hidden]+#letter[hidden]{display:inline-
   #hud .nearby button{font-size:13px;min-height:40px;padding:8px 12px;letter-spacing:.03em}
   #hud #hints,body:not(.inside) #hud #toast{bottom:calc(var(--bottom) + 104px)}
   #hud #hints{font-size:11px;height:25px;padding:0 7px}
-  #hud #rides button{padding:0 9px}#hud #rides{left:calc(var(--pad) + 60px)}
+  #hud #rides button{padding:0 9px}#hud #rides,#hud #tour{left:calc(var(--pad) + 60px)}
   body:not(.inside) #hud #toast{max-width:44vw}
-  #hud #tour{left:auto;right:calc(var(--pad) + 62px);translate:0}
+  #hud #tour{translate:0}
 }
 @media(max-width:740px) and (orientation:portrait){
   #hud #radar{top:calc(var(--edge) + 104px);bottom:auto;--size:clamp(112px,15vh,135px)}

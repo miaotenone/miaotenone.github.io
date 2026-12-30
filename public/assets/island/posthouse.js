@@ -1,8 +1,8 @@
-// 大鱼之家 · 江南水居. Local metres; the lane is in the +Z direction.
+// 湖心驿站 · 江南水居. Local metres; the lane is in the +Z direction.
 window.posthouse = function (T) {
   'use strict';
   const root = new T.Group();
-  root.name = '大鱼之家';
+  root.name = '湖心驿站';
   const { PI, sin, cos, abs, pow, max } = Math, tau = 2 * PI, sides = [-1, 1];
   const doorX = 1.65, doorZ = 1.48; // studio (-5.3,-3.2) → entry (-3.65,-1.72)
   const ink = 0x182830, slate = 0x344e55, ash = 0x778488, white = 0xfffdf4;
@@ -143,7 +143,7 @@ window.posthouse = function (T) {
   const paper = finish('窗纸', { map:ricePaper,emissiveMap:ricePaper,emissive:0xffbf75 }, false);
   const lantern = finish('灯笼', { emissive:0xff4614, roughness:.64 }, false);
   const trim = finish('细木与花草', {}, false);
-  const sign = finish('大鱼之家 · 匾额', { emissive:0xffeed5 }, false);
+  const sign = finish(root.name + ' · 匾额', { emissive:0xffeed5 }, false);
 
   // Bake the hall, cross wing, and joinery in local frames; one draw per finish.
   let frame = new T.Matrix4();
@@ -593,7 +593,7 @@ window.posthouse = function (T) {
       const leaf=g.createLinearGradient(0,50,0,229);
       leaf.addColorStop(0,'#ffe7a1'); leaf.addColorStop(1,'#e5ad5b');
       g.shadowColor='#081914';g.shadowOffsetY=8;g.shadowBlur=6;
-      g.fillStyle=leaf; g.fillText('大鱼之家',w/2,h/2+11,813);
+      g.fillStyle=leaf; g.fillText(root.name,w/2,h/2+11,813);
       g.shadowBlur=g.shadowOffsetY=0;g.fillStyle='#ce4930';g.fillRect(915,170,37,46);
       g.fillStyle='#ffdd95';g.font='bold 31px KaiTi, SimSun, serif';g.fillText('鱼',934,195);
     });

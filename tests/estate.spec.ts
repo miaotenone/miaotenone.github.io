@@ -44,6 +44,19 @@ test('a failed lake download leaves the manor playable and a retry can travel', 
   await expect(page.locator('#location')).toHaveText('橘子洲头', { timeout: 60000 });
 });
 
+test('the lake tour starts at the posthouse and R returns on foot to the manor', async ({ page }) => {
+  await page.goto('./island/?walk&stop=north');
+  await expect(page.locator('#tour')).toBeVisible({ timeout: 90000 });
+  await expect(page.locator('#location')).toHaveText('湖心驿站', { timeout: 5000 });
+  await page.locator('#tour').click({ timeout: 15000 });
+  await expect(page.locator('#tour')).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-form', 'car');
+  await expect(page.locator('#door')).toBeHidden();
+  await page.keyboard.press('r');
+  await expect(page.locator('#location')).toHaveText('大鱼之家');
+  await expect(page.locator('body')).toHaveAttribute('data-form', 'fish');
+});
+
 test('borrow a bicycle, land at the dock on foot and board the garden boat', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
