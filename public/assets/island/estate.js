@@ -15,8 +15,30 @@ const islandEstate=(()=>{
     ['desk',23,0,2.4,1.1,0],['window',18.6,-2,.4,2,0],['cat',31,2,1,.8,0],
     ['books',-21,0,1,4,2*upper],['books',-21,0,1,4,upper],['books',-21,0,1,4,0],['tea',-29,32,1.8,1,0],
     ['paint',-69,0,2.3,1.1,0],['scope',-29,-38,1,1,0],['bed',-5,-38,2.4,2,0],
-    ['vinyl',5,-38,1.5,.9,0],['lamp',-5,-40,.6,.6,0]
+    ['vinyl',5,-38,1.5,.9,0],['lamp',-3.2,-38.6,.8,.72,0]
   ].map(([id,x,z,w,d,y])=>({id,x,z,w,d,y}));
+  // Fixed pieces share the collision survey, but never compete for the E key.
+  const fixtures=[
+    ['table',-6,38,2.35,1.2],['bench',-6,36.98,1.96,.57],['bench',-6,39.02,1.96,.57],
+    ['settle',6,36,3.2,1],['low',6,37.53,1.95,.92],['stool',4.64,37.8,.6,.6],['stool',7.36,37.8,.6,.6],
+    ['bench',7.3,18.3,3.4,.67],['low',7.3,17.12,1.94,.76],['bench',-7.9,18.4,3.3,.69],
+    ['windowSeat',19,3,1,2.9],['cabinet',22,-6,3.65,.84],['stool',21.43,1.06,.69,.69],
+    ['settle',31.55,-5.82,3.55,1.1],['low',31.55,-4.27,2,.88],['bookcase',34,-5.9,1.18,.7],
+    ['chest',-7,-38.55,1,1.15],['windowSeat',-8,-41.9,1,3.3],['cabinet',5,-44,3.35,.8],
+    ['settle',5,-40,3,1.05],['stool',-30.5,32,.7,.7],['stool',-27.55,32,.7,.7],['teaShelf',-29.75,28,3.4,.82],
+    ['settle',-21.9,28.05,3.4,1.1],['low',-21.9,29.65,1.87,.88],['bench',48,21.25,3.8,.6],
+    ['bench',-69,2,1.9,.55],['bench',-66,28.3,2.8,.65],['bench',-32.9,-39,2.6,.6],
+    ['settle',49,-40,3,1],['low',49,-38.5,1.8,.9],['bookcase',55.8,-41.1,1.3,.65],
+    ['settle',55,48,3.1,1],['low',55,49.6,1.9,.9],['table',65.4,12,2.5,1.2],['bench',65.4,13.1,2,.54]
+  ];
+  for(const k of [-1,1]){
+    fixtures.push(['flowers',k*4.62,65.24,1.07,1.07],['bench',k*4.53,57,3,.72],
+      ['flowers',k*3.42,46.08,1.02,1.02],['planter',k*3.17,36.9,.91,1.87],['flowers',k*3.45,32.15,.87,.87],
+      ['flowers',k*3.32,29.65,1.08,1.08],['planter',k*3.52,54.45,1.12,1.97],['planter',k*3.55,70.23,1.24,1.64]);
+    for(const y of [0,upper,2*upper])fixtures.push(['reading',-21.05,k*4.42,2.4,1.08,y],['stool',-21.36,k*3.34,.7,.7,y]);
+  }
+  const fittings=fixtures.map(([id,x,z,w,d,y=0])=>({id,x,z,w,d,y}));
+  const solids=furniture.concat(fittings);
   const stop=(label,x,z,yaw=0,y=0)=>({label,x,z,yaw,y});
   const stops={
     home:stop('大鱼之家',0,74),hall:stop('天井正厅',0,42),hearth:stop('主书房',23,2.2),
@@ -63,10 +85,10 @@ const islandEstate=(()=>{
       }
     }
     if(Math.abs(y-from)>.18)return null;
-    for(const f of furniture){
+    for(const f of solids){
       if(f.y===y&&Math.abs(x-f.x)<f.w/2+.33&&Math.abs(z-f.z)<f.d/2+.33)return null;
     }
     return y;
   }
-  return {origin,trees,flights,buildings,furniture,stops,contains,room,gangway,terrace,floor};
+  return {origin,trees,flights,buildings,furniture,fittings,stops,contains,room,gangway,terrace,floor};
 })();

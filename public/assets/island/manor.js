@@ -347,11 +347,38 @@ function makeManor(T,estate){
   }
 
   const shutter=new T.Group(),cat=new T.Group(),tail=new T.Group(),shade=glow.clone();
-  // One warm pool of light per occupied room; keep the shader light count stable.
-  const lanternLight=new T.PointLight(0xffd59d,0,12,1.65);
-  root.add(lanternLight);
-  const bulb=new T.PointLight(0xffb267,0,5.5,1.65);
-  root.add(shutter,cat,bulb);cat.add(tail);
+  // Reuse the same two lights in every room. Coordinates mark the occupied
+  // bays, often several metres from the geometric centre of the building.
+  const key=new T.PointLight(0xffd8a4,0,14,1.65),fill=new T.PointLight(0xffbb7d,0,12,1.65);
+  root.add(shutter,cat,key,fill);cat.add(tail);
+  const lamps={
+    gate:[0,3.5,66.6,54, 0,3,57,32],court:[0,3.7,47.7,68, 0,3.4,55,32],
+    hall:[-4.3,3.5,37.6,62, 4.3,3.5,37.6,62],pond:[-6.3,2.9,17,22, 6.3,2.9,17,24],
+    hearth:[22,2.66,.16,22, 24.8,2.98,-4.24,34],loft:[-6.06,3.35,-36.5,26, -3.2,1.83,-38.6,9],
+    library:[-21.75,2.85,-2.96,25, -21.75,2.85,2.96,25],cafe:[-30.29,2.78,31.6,24, -23.5,2.82,30,30]
+  };
+  function lightRoom(x,z,level,night){
+    let room,closest=1;
+    for(const b of estate.buildings){
+      // Extend the gate's reach towards the road only. The camera looking
+      // through the hall doorway can be up to five metres out in the court.
+      const dx=Math.abs(x-b.x)/(b.w/2+5),dz=Math.abs(z-b.z)/(b.id==='gate'&&z>b.z?23:b.d/2+6);
+      const distance=Math.max(dx,dz);
+      if(distance<closest){room=b;closest=distance}
+    }
+    const court=Math.abs(x)<11&&z>=48&&z<57,pond=Math.abs(x)<12&&z>13&&z<26;
+    const bay=court?'court':pond?'pond':room?.id;
+    if(!bay){key.intensity=fill.intensity=0;return}
+    if(court||pond)closest=0;
+    const y=bay==='library'?4.2*Math.round(level/4.2):0;
+    const power=(.18+.82*night)*Math.min(1,(1-closest)*7);
+    const p=lamps[bay];
+    if(!p){
+      key.position.set(room.x,3.4,room.z);key.intensity=power*37;fill.intensity=0;return;
+    }
+    key.position.set(p[0],p[1]+y,p[2]);key.intensity=power*p[3];
+    fill.position.set(p[4],p[5]+y,p[6]);fill.intensity=bay==='loft'&&!lit?0:power*p[7];
+  }
   function table(x,y,z,w,d){
     box(beam,x,y+.738,z,w,.1,d);box(cedar,x,y+.79,z,w+.012,.035,d+.012);
     for(const j of both){
@@ -397,6 +424,169 @@ function makeManor(T,estate){
       span(cedar,[x,y+.09,z],a,.022);put(cone,ink,a[0],a[1]+.044,a[2],.043,.108,.043,0,0,-i*.12);
     }
   }
+  const flax=0xe8cea0,rust=0xad5137,moss=0x42695e,clay=0xc58954;
+  // Flat-woven mats with a double selvedge, lozenges and knotted ends.
+  function mat(x,y,z,w,d,c){
+    box(c,x,y+.009,z,w,.018,d);
+    for(const k of both){
+      for(const e of [.09,.19]){
+        box(flax,x,y+.02,z+k*(d/2-e),w-2*e,.008,.028);
+        box(flax,x+k*(w/2-e),y+.02,z,.028,.008,d-2*e);
+      }
+      for(let i=-3;i<=3;i++){
+        box(clay,x+i*w*.104,y+.021,z+k*(d/2-.36),.17,.01,.17,0,PI/4);
+        box(flax,x+i*w*.104,y+.028,z+k*(d/2-.36),.087,.007,.087,0,PI/4);
+      }
+      for(let i=0;i<28;i++)box(flax,x+w*((i+.5)/28-.5),y+.006,z+k*(d/2+.05),.035,.01,.11);
+    }
+  }
+  function paperLamp(x,y,z,s=1){
+    rod(wood,x,y+.042*s,z,.39*s,.084*s,.39*s);
+    rod(brass,x,y+.21*s,z,.052*s,.36*s,.052*s);
+    rod(paper,x,y+.53*s,z,.45*s,.56*s,.45*s,0,0,0,glow);
+    for(const k of both){
+      rod(beam,x,y+(.53+k*.28)*s,z,.48*s,.036*s,.48*s);
+      rod(rust,x,y+(.53+k*.22)*s,z,.457*s,.018*s,.457*s);
+    }
+  }
+  function sprig(x,y,z,s){
+    // A pinched celadon vase and two sprays of flowering quince.
+    orb(jade,x,y+.21*s,z,.39*s,.45*s,.39*s);
+    rod(moss,x,y+.41*s,z,.15*s,.21*s,.15*s);
+    rod(brass,x,y+.51*s,z,.18*s,.03*s,.18*s);
+    for(const k of [-1,0,1]){
+      const h=1.05+rand()*.49,lean=k*(.42+.26*rand())-.08;
+      const p=u=>[x+s*(lean*u+.063*sin(u*6)),y+s*(.48+u*(h-.48)),z+s*(.09*cos(u*4+k)-k*.11)];
+      let last=p(0);
+      for(let i=1;i<=5;i++){
+        const tip=p(i/5),[a,b,c]=tip;
+        span(wood,last,tip,s*(.04-i*.004));last=tip;
+        if(i===1)continue;
+        const dir=i%2?-1:1;
+        put(leaf,i%2?moss:0x70824b,a-dir*.055*s,b,c,.098*s,.21*s,.061*s,.42,i*.49,dir*.88);
+        if(i<4&&rand()<.44)continue;
+        const u=a+dir*.062*s,v=b+.024*s;
+        for(let j=0;j<4;j++)orb(i%2?0xef9977:0xffd2ae,u+.039*s*sin(j*1.57),v+.039*s*cos(j*1.57),c,.081*s,.087*s,.085*s);
+        orb(brass,u,v,c+.04*s,.052*s,.057*s,.049*s);
+      }
+    }
+  }
+  function books(x,y,z){
+    for(let i=0;i<4;i++){
+      const a=i*.085;
+      box(paper,x,y+.042+i*.084,z,.462,.072,.31,0,a);
+      box(pick(bindings),x,y+.082+i*.084,z,.48,.016,.33,0,a);
+      box(ink,x-.22,y+.045+i*.084,z+.22*sin(a),.052,.083,.33,0,a);
+    }
+  }
+  function seat(x,y,z,w,d){
+    box(wood,x,y+.37,z,w,.11,d);
+    for(const k of both){
+      box(cedar,x,y+.285,z+k*(d/2-.09),w-.13,.086,.06);
+      for(const j of both)box(beam,x+j*(w/2-.105),y+.19,z+k*(d/2-.1),.098,.38,.098);
+    }
+  }
+  function settle(x,y,z,w,d,side){
+    const p=(u,v,h)=>side?[x+v,y+h,z+u]:[x+u,y+h,z+v];
+    const pad=(c,u,v,h,a,b,t,tilt=0)=>box(c,...p(u,v,h),a,b,t,tilt,side?half:0);
+    const length=side?d:w,depth=side?w:d;
+    seat(x,y,z,w,d);
+    pad(beam,0,-depth*.42,.75,length,.79,.11);
+    pad(cedar,0,-depth*.42,1.14,length+.06,.068,.14);
+    pad(moss,0,.04,.495,length-.15,.17,depth-.2);
+    pad(flax,0,.04,.477,length-.135,.014,depth-.18);
+    for(const k of both){
+      pad(wood,k*(length/2-.06),0,.64,.12,.54,depth);
+      pad(clay,k*(length/2-.06),0,.918,.13,.04,depth+.02);
+      pad(k<0?rust:flax,k*length*.28,-.187,.819,.65,.57,.21,-.25);
+      pad(k<0?flax:rust,k*length*.28,-.071,.805,.47,.034,.025,-.25);
+    }
+  }
+  function cupboard({id,x,z,y,w,d}){
+    const top=id==='bookcase'?2.34:.89;
+    box(beam,x,y+top/2,z,w-.07,top-.14,d-.06);box(cedar,x,y+top-.04,z,w,.08,d);
+    const n=Math.round(w/.65);
+    for(let i=0;i<n;i++){
+      const u=x+w*((i+.5)/n-.5);
+      box(wood,u,y+.46,z+d/2,w/n-.022,.7,.068);
+      box(cedar,u,y+.46,z+d/2+.04,w/n-.14,.56,.019);
+      rod(brass,u,y+.61,z+d/2+.076,.072,.062,.072,half);
+    }
+    if(id==='bookcase'){
+      for(let j=0;j<3;j++)for(let i=-3;i<=3;i++){
+        const h=.24+rand()*.18,u=x+i*.14;
+        box(pick(bindings),u,y+.86+j*.46+h/2,z+d/2,.13,h,.22);
+        box(paper,u,y+.8+j*.46+h,z+d/2+.114,.08,.115,.011);
+      }
+    }else if(id==='chest'){
+      sprig(x,y+top,z,.85);
+    }else{
+      sprig(x+w*.33,y+top,z,1.06);paperLamp(x-w*.34,y+top,z,1.18);
+      if(id==='teaShelf')tea(x,y+top,z);else books(x,y+top,z);
+    }
+  }
+  function garden({id,x,z,w,d}){
+    const tall=id==='flowers',h=tall?.62:.28;
+    if(tall){
+      rod(0x435f5a,x,.29,z,w*.81,.55,d*.81);rod(jade,x,.55,z,w,.14,d);
+      rod(beam,x,.62,z,w*.86,.022,d*.86);
+      sprig(x,.55,z,1.32);
+    }else{
+      box(stone,x,.13,z,w,.26,d);box(beam,x,.262,z,w-.09,.02,d-.09);
+    }
+    for(let i=0;i<26;i++){
+      const a=i*2.4,r=.12+.36*rand(),u=x+sin(a)*r*w,v=z+cos(a)*r*d,b=h+.025+rand()*.18;
+      put(rock,pick([0x48654a,0x57744a,0x779151]),u,b,v,.38,.31,.43,0,a);
+      put(leaf,0x8c9f54,u,b+.17,v,.19,.57,.12,.94,a);
+      if(i%3===0)orb(i%2?0xef9f76:flax,u,b+.21,v,.17,.14,.17);
+    }
+  }
+  for(const item of estate.fittings){
+    const {id,x,z,y,w,d}=item;
+    if(id==='planter'||id==='flowers')garden(item);
+    if(id==='stool'||id==='bench'){
+      seat(x,y,z,w,d);box(id==='bench'?moss:rust,x,y+.48,z,w-.064,.118,d-.06);
+      for(const k of both)box(flax,x+k*(w/2-.13),y+.49,z,.045,.113,d-.048);
+    }
+    if(id==='table'||id==='reading'){
+      table(x,y,z,w,d);
+      if(id==='table'){
+        tea(x,y+.81,z);sprig(x-.84,y+.81,z,.69);
+        rod(paper,x+.79,y+.85,z,.43,.082,.43);
+        for(let i=0;i<4;i++)orb(0xd87934,x+.79+.09*cos(i*2),y+.95+(i===3?.12:0),z+.09*sin(i*2),.17,.17,.17);
+      }else{
+        books(x+.67,y+.81,z);paperLamp(x-.8,y+.81,z);box(paper,x,y+.82,z,.67,.02,.49);
+      }
+    }
+    if(id==='settle'||id==='windowSeat')settle(x,y,z,w,d,id==='windowSeat');
+    if(id==='low'){
+      seat(x,y,z,w,d);box(cedar,x,y+.44,z,w,.04,d);
+      tea(x,y+.46,z);paperLamp(x+.69,y+.46,z,.78);
+    }
+    if(['bookcase','cabinet','teaShelf','chest'].includes(id))cupboard(item);
+  }
+  for(const [x,z,w,d,c] of [[-6,38,4.55,4.12,rust],[6,37,4.77,4.12,moss],[23,1,5.35,4.29,0x964837],
+    [31.55,-4.7,4.51,3.86,rust],[-5,-37,5.69,4.9,0x9a493b],[5,-38.9,4.3,4.15,moss],[-29,32,4.36,3.56,moss],[-21.9,29,4.3,3.4,rust]])mat(x,.026,z,w,d,c);
+  // Roll up the split-bamboo blinds. The lower window and pond stay open.
+  function blind(x,y,z,w){
+    for(let i=0;i<12;i++)box(i%2?0xc89355:0xdbab6b,x,y-i*.036,z,w,.034,.056);
+    rod(wood,x,y-.46,z,.122,w+.17,.122,0,0,half);
+    for(const k of both){
+      box(rust,x+k*w*.34,y-.22,z+.036,.064,.56,.043);
+      rod(brass,x+k*w*.34,y-.56,z+.046,.054,.19,.054);
+    }
+  }
+  for(const k of both){
+    blind(27+k*5.5,3.62,-6.71,4.74);blind(k*5.5,4.12,-44.71,4.74);
+    blind(-26+k*4.5,3.12,27.28,3.39);blind(k*6.5,5.1,31.3,6.06);
+    // A pair of pendant lights brings the scale of the six-metre hall down to the table.
+    rod(beam,k*5.57,4.89,37.75,.036,2.63,.036);lantern(k*5.57,3.55,37.75,1.14);
+    lantern(k*2.68,2.39,31.58,.85);rod(wood,k*2.68,3.96,31.58,.045,2.46,.045);
+    for(const y of [0,4.2,8.4])lantern(-20.85,y+2.74,k*2.46,.75);
+  }
+  for(const [x,z,h] of [[20.8,-2,4.5],[25,-1.2,4.5],[-7.3,-37.5,5],[4,-38,5],[-30.5,31.8,4],[-23,29,4]]){
+    rod(beam,x,(h+3)/2,z,.033,h-3,.033);lantern(x,2.89,z,.84);
+  }
   for(const {id,x,z,w,d,y} of estate.furniture){
     if(['desk','paint','tea','vinyl'].includes(id))table(x,y,z,w,d);
     if(id==='books')shelf(x,y,z,w,d);
@@ -404,7 +594,7 @@ function makeManor(T,estate){
     if(id==='desk'){
       box(paper,x,.82,z,.82,.025,.56);box(beam,x,.835,z,.015,.014,.56);
       for(let i=0;i<10;i++)for(const k of both)box(0x74624c,x+k*.21,.837,z-.19+i*.042,.21+rand()*.115,.004,.009);
-      for(let i=0;i<4;i++)box(pick(bindings),x-.79,.856+i*.095,z-.19,.48,.089,.34,0,.15*i);
+      books(x-.79,.81,z+.19);paperLamp(x-.89,.81,z-.28,.88);
       brushes(x+.82,.81,z-.22);rod(ink,x+.55,.842,z+.18,.23,.07,.19);
     }
     if(id==='window'){
@@ -442,14 +632,27 @@ function makeManor(T,estate){
         orb(0xf8ecd3,x+k*.54,.73,z-.67,.94,.23,.48);
         for(const j of both)rod(wood,x+k*1.13,1.46,z+j*.92,.098,2.92,.098);
         box(wood,x,2.87,z+k*.92,w,.23,.12);box(wood,x+k*1.13,2.87,z,.12,.23,d);
-        for(let j=0;j<4;j++)rod(0xc39167,x+k*1.09,1.69,z-.84+j*.097,.125,2.22,.12);
+        // Lined canopy, folded quilt and tied-back linen panels.
+        box(rust,x,2.73,z+k*.978,w,.28,.042);box(brass,x,2.63,z+k*1.003,w,.035,.023);
+        for(let j=0;j<6;j++){
+          const c=j%2?0xf1cfa0:0xd9a474;
+          rod(c,x+k*1.09,1.65,z-.84+j*.1,.129,2.22,.15);
+          const u=x+k*(1.14-j*.031);
+          const front=z+1.006-j*.013;
+          span(c,[u,1.42,front],[u-k*j*.077,2.69,front],.15,cube);
+          span(c,[u,1.42,front],[u-k*j*.034,.26,front],.14,cube);
+        }
+        box(rust,x+k*1.045,1.42,z+.99,.35,.107,.21);
+        box(flax,x+k*.48,1.06,z-.81,.92,.63,.22,-.26);
+        box(clay,x+k*.46,.78,z+.69,.033,.022,.5);
       }
+      box(wood,x,1,z-.951,w,1.6,.11);box(clay,x,.79,z+.71,w-.13,.073,.46);
+      for(const a of [-.12,.12])box(flax,x,.83,z+.71+a,w-.15,.015,.024);
     }
     if(id==='lamp'){
       box(wood,x,.31,z,w,.62,d);rod(brass,x,.82,z,.06,.48,.06);
       rod(paper,x,1.17,z,.48,.49,.48,0,0,0,shade);
       for(const k of both)rod(beam,x,1.17+k*.24,z,.49,.032,.49);
-      bulb.position.set(x,1.49,z);
     }
     if(id==='vinyl'){
       box(ink,x,.875,z,w-.12,.13,d-.09);rod(0x201d20,x-.19,.96,z,.7,.041,.7);
@@ -511,9 +714,35 @@ function makeManor(T,estate){
     }
   }
   for(const [x,z] of [[15,56],[-15,56],[32,43],[20,33],[18,24],[-18,20],[-39,10],[-41,-12],[42,-6],[9,-18],[-22,-26],[8,-51],[-51,33],[-82,-8],[51,10]])bamboo(x,z);
+  // Short stepping stones lead off the path to the seats facing the lotus.
+  for(const k of both){
+    const x=k<0?-7.9:7.3;
+    walk(x,17.76,4.4,2.87);
+    for(let j=0;j<5;j++){
+      const u=k*(2.79+j*(Math.abs(x)-4.82)/5);
+      rod(pick(slabs),u,.005,17.76+.16*sin(j*1.8),.71,.03,.95,0,.23*sin(j));
+    }
+  }
+  for(const [x,z] of [[-7,67],[7.3,67],[-6.6,54],[9,47],[-7.4,21],[10.45,17.8],[5.27,23.2],[-6,27]]){
+    for(let i=0;i<13;i++){
+      const a=i*2.4,r=.34+rand()*1.3,u=x+cos(a)*r,v=z+sin(a)*r*.72;
+      put(rock,i%3?pick([0x405935,0x617942,0x6c814a]):stone,u,.2,v,1.1,.47+rand()*.56,1.04,0,a,.19);
+      for(let j=0;j<4;j++)put(leaf,pick([0x6d9147,0x8b9142,0x4c7445]),u+.31*sin(j),.57,v+.31*cos(j),.32,.8,.22,.73,a+j);
+    }
+  }
+  // Soft falloff on the paths, even outside the two active room lights.
+  const halo=new Uint8Array(64*64*4);
+  for(let i=0;i<4096;i++){
+    const r=hypot(i%64-31.5,(i>>6)-31.5)/32;
+    halo.set([255,255,255,255*Math.max(0,1-r)**2],4*i);
+  }
+  const wash=new T.DataTexture(halo,64,64);wash.magFilter=T.LinearFilter;wash.needsUpdate=true;
+  const spill=new T.MeshBasicMaterial({map:wash,transparent:true,depthWrite:false,blending:T.AdditiveBlending});
+  const patch=new T.PlaneGeometry();
   for(const k of both){
     for(const z of [69,48,27,16,-17,-27]){
       const x=k*3.7;
+      put(patch,0xffac5a,x,.035,z,6.5,6.5,1,-half,0,0,spill);
       box(stone,x,.36,z,.32,.72,.32);box(ink,x,.78,z,.74,.13,.74);
       box(paper,x,1.07,z,.49,.49,.49,0,0,0,glow);
       put(cone,tile,x,1.54,z,1.38,.49,1.38,0,PI/8);
@@ -556,13 +785,9 @@ function makeManor(T,estate){
     waterMap.offset.set(.006*t,.016*t);
     gauge.position.y+=((highTide?-.12:-.73)-gauge.position.y)*(1-Math.exp(-dt*1.1));
     glow.emissiveIntensity=.28+night*1.24;
-    shade.emissiveIntensity=lit?1.36:0;bulb.intensity=lit?3.5+night*4:0;
-    const room=estate.buildings.find(b=>near(b.x,b.z,b.id==='gate'?21:Math.max(b.w,b.d)/2+3));
-    if(room){
-      const y=room.id==='library'?4.2*Math.round(level/4.2):0;
-      lanternLight.position.set(room.x,y+3.1,room.z+(room.id==='gate'?7:0));
-    }
-    lanternLight.intensity=room?7+night*54:0;
+    spill.opacity=night*.37;
+    shade.emissiveIntensity=lit?1.36:0;
+    lightRoom(x,z,level,night);
     shutter.position.z+=((open?-4.12:-2)-shutter.position.z)*(1-Math.exp(-dt*5));
     pet=Math.max(0,pet-dt);
     if(near(31,2,35)){

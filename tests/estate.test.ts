@@ -98,6 +98,44 @@ test('all mapped landings are clear on the requested floor', () => {
   for (const { x, z, y, label } of Object.values(stops) as any[]) assert.equal(floor(x, z, y), y, label);
 });
 
+test('furniture stops the walker where the room is furnished, without stealing interactions', () => {
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const estate = survey();
+  const { root } = Function(`${script('manor')}\nreturn makeManor`)()(T, estate);
+  root.updateMatrixWorld();
+  for (const [x, z] of [[-6,38], [6,36], [19,3], [22,-6], [-7,-38], [-3.2,-38.6], [-30.5,32]]) {
+    assert.equal(estate.floor(x,z,0), null, `walked through a furnishing at ${x},${z}`);
+    const above = new T.Raycaster(new T.Vector3(x,3,z), new T.Vector3(0,-1,0), 0, 2.7);
+    assert.ok(above.intersectObject(root,true).length, `invisible obstacle at ${x},${z}`);
+  }
+  const world = Function(['coast','estate','estate-world'].map(script).join('\n')+'\nreturn estateWorld')()(T, new T.Scene());
+  for (const [x,z,action] of [[-6,36,'guide'], [23,2.2,'desk'], [19.5,-1,'window'], [-3.2,-37.6,'lamp'], [-5,-35.8,'bed'], [-29,34,'tea']] as const) {
+    assert.equal(estate.floor(x,z,0), 0, `blocked ${action}`);
+    assert.equal(world.action({form:'fish',x:estate.origin+x,z,level:0}), action);
+  }
+  for (const x of [-1.5,1.5]) for (let z=71;z>14;z-=.2) assert.equal(estate.floor(x,z,0), 0);
+});
+
+test('the night lights reach both sides of the skywell from the threshold and the desk from behind the walker', () => {
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const manor = Function(`${script('manor')}\nreturn makeManor`)()(T,survey());
+  const lights = manor.root.children.filter((o:any) => o.isPointLight);
+  const lit = (x:number,z:number) => lights.some((l:any) => l.intensity > 0 &&
+    Math.hypot(l.position.x-x,l.position.z-z) < 3.5 && l.color.r > l.color.b);
+  manor.update(0,1,0,52,0);
+  assert.ok(lit(0,45), 'the front of the hall goes dark in the approach court');
+  // The follow camera can still be outside, looking in through the door.
+  manor.update(1,1,0,47.3,0);
+  assert.ok(lit(-5,38) && lit(5,38));
+  manor.update(2,1,23,6.5,0);
+  assert.ok(lit(23,0));
+  manor.update(3,1,-5,-32,0);
+  assert.ok(lit(-3.2,-38.6));
+  manor.act('lamp');
+  manor.update(4,1,-5,-32,0);
+  assert.ok(!lit(-3.2,-38.6));
+});
+
 test('the opening frustum excludes library furniture behind the fog but still sees the gate', () => {
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
   const estate = survey();
