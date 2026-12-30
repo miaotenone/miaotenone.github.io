@@ -266,6 +266,27 @@ test('the west bridge supports first-person eye height and stops walkers at its 
   expect(errors).toEqual([]);
 });
 
+test('cancelling boarding near a bridge rail preserves the walker and summoned van after reading', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=terraces');
+  const walker = {x: -159, z: -81.37, form: 'fish', mode: 'first'};
+  expect(await page.evaluate(walker => {
+    const d = (window as any).exploration;
+    return d.restore({...d.snapshot(), ...walker, view: 1, yaw: 0, trackYaw: 0, dx: 0});
+  }, walker)).toBe(true);
+  await frames(page);
+  const pose = () => page.evaluate(() => (window as any).exploration.snapshot());
+  await page.keyboard.press('c');
+  const boarding = await pose();
+  await page.keyboard.press('c');
+  expect(boarding.form).toBe('car');
+  expect(await pose()).toMatchObject({...walker, van: boarding.van});
+  await page.keyboard.press('b');
+  await page.locator('a.island').click();
+  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
+  expect(await pose()).toMatchObject({...walker, van: boarding.van});
+  expect(errors).toEqual([]);
+});
+
 test('a lake stop without a dry landing cannot displace the walker or the parked car', async ({ page }) => {
   const errors = await open(page, 'walk&room=library');
   const result = await page.evaluate(async () => {

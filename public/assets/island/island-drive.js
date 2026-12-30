@@ -356,12 +356,13 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       hud.changed?.(next);
     }
   }
+  const railRadius=kind=>kind==='car'?1.21:.83;
   // Check the preferred side first, then fan out along the road. A van
   // parked diagonally on a bridge may have no room at any of its four sides.
-  function clearSpot(center,bearing,distance,sideOnly=false){
+  function clearSpot(kind,center,bearing,distance,sideOnly=false){
     for(const k of sideOnly?[0,1,-1,2,-2]:[0,8,4,-4,2,-2,6,-6,1,-1,3,-3,5,-5,7,-7]){
       const angle=bearing+k*PI/8,x=center.x+sin(angle)*distance,z=center.z+cos(angle)*distance;
-      if(allowed(x,z)&&!outer.railing(x,z,1.18)&&!isle?.solid.some(([u,v,r])=>hypot(x-u,z-v)<r+1.05)&&
+      if(allowed(x,z)&&!outer.railing(x,z,railRadius(kind))&&!isle?.solid.some(([u,v,r])=>hypot(x-u,z-v)<r+1.05)&&
         (nearLake(x,z)||islandCoast.road(x,z))&&
         !outer.islands.some(o=>abs(x-o.x)<6.05&&abs(z-o.house)<4.58))return {x,z};
     }
@@ -389,7 +390,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       if(hypot(state.x-car.position.x,state.z-car.position.z)>3.2){
         // Put the driver's side toward the current lens, so the roof doesn't hide the step in.
         const away=Math.atan2(state.x-camera.position.x,state.z-camera.position.z);
-        const spot=clearSpot(state,away,2.18,true)||clearSpot(state,away,1.65,true)||clearSpot(state,away,2.18);
+        const spot=clearSpot('car',state,away,2.18,true)||clearSpot('car',state,away,1.65,true)||clearSpot('car',state,away,2.18);
         if(!spot)return hud.blocked?.();
         const yaw=Math.atan2(spot.x-state.x,spot.z-state.z)-PI/2;
         car.position.set(spot.x,.047,spot.z);car.rotation.set(0,yaw,0);
@@ -400,9 +401,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     }
     const landing=state.form==='orca'&&hypot(lastBank.x-car.position.x,lastBank.z-car.position.z)>2.5;
     const left=car.rotation.y-PI/2;
-    const exit=landing?lastBank:state.form==='orca'?clearSpot(car.position,left,2.8):
-      clearSpot(car.position,left,1.86,true)||clearSpot(car.position,left,2.35,true)||
-      clearSpot(car.position,left+PI,1.86,true)||clearSpot(car.position,left+PI,2.35,true);
+    const exit=landing?lastBank:state.form==='orca'?clearSpot('fish',car.position,left,2.8):
+      clearSpot('fish',car.position,left,1.86,true)||clearSpot('fish',car.position,left,2.35,true)||
+      clearSpot('fish',car.position,left+PI,1.86,true)||clearSpot('fish',car.position,left+PI,2.35,true);
     if(!exit)return hud.blocked?.();
     Object.assign(state,exit);form('fish');
   }
@@ -502,7 +503,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       if(kind==='orca'||level>8.4||islandEstate.floor(x-estate.origin,z,level,gate)!==level)return false;
       return kind==='fish'||level===0&&islandCoast.road(x,z);
     }
-    if(outer.railing(x,z,kind==='car'?1.2:.82))return false;
+    // Allow a centimetre of tolerance for saved poses resting against a rail.
+    if(outer.railing(x,z,railRadius(kind)-.01))return false;
     if(lakeFloor(x,z)){
       if(!isle||level!==0)return false;
       const surface=terrain(x,z);
@@ -753,7 +755,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     }
     const bodyRadius=s.form==='car'?1.025:.74;
     resolveSolids(s,bodyRadius,repel);
-    outer.railing(s.x,s.z,s.form==='car'?1.21:.83,repel);
+    outer.railing(s.x,s.z,railRadius(s.form),repel);
     for(const o of buildings)if(abs(s.x-o.x)<6&&abs(s.z-o.house)<4.6)repel(clamp(s.x,o.x-4.84,o.x+4.84),clamp(s.z,o.house-3.38,o.house+3.38),1.13);
     if(isle&&nearLake(s.x,s.z)){
       const {studio}=isle;
@@ -795,13 +797,13 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       if(s.form==='car'){
         // Keep the return path clear, including when reversing into the sea.
         const inland=Math.atan2(lastBank.x-s.x,lastBank.z-s.z);
-        const park=clearSpot(lastBank,inland,3.4)||clearSpot(lastBank,inland,2.8)||lastBank;
+        const park=clearSpot('car',lastBank,inland,3.4)||clearSpot('car',lastBank,inland,2.8)||lastBank;
         car.position.set(park.x,.047,park.z);shadow.position.set(park.x,.058,park.z);
       }
       form('orca');jumping=2.8;
     }else if(!wet&&s.form==='orca'){
       const p=car.position;
-      const bank=hypot(s.x-p.x,s.z-p.z)>2.5?s:clearSpot(p,Math.atan2(s.x-p.x,s.z-p.z),2.8);
+      const bank=hypot(s.x-p.x,s.z-p.z)>2.5?s:clearSpot('fish',p,Math.atan2(s.x-p.x,s.z-p.z),2.8);
       if(bank){s.x=bank.x;s.z=bank.z;form('fish');jumping=3.1}
     }
     // A head-on hit is absorbed instead of bounced. Reversing the speed here
