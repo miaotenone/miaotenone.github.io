@@ -20,7 +20,7 @@ const islandCoast=(()=>{
   const bounds={west:-1800,east:7200,north:-5900,south:5900};
 
   // Pre-bin coastline edges and lane capsules so movement only visits local segments.
-  const shore=new Map(),lanes=new Map();
+  const shore=new Map(),lanes=new Map(),slopes=new Map();
   function index(map,key,item){
     if(!map.has(key))map.set(key,[]);
     map.get(key).push(item);
@@ -55,7 +55,7 @@ const islandCoast=(()=>{
       [117,-363],[231,-194],[259,10],[219,204],[88,385],[-139,537],[-338,639],
       [-566,663],[-711,537],[-756,303],[-764,75]],true),
     [[-764,-75],[-576,-75],[-576,75],[-764,75]],
-    [[-670,64],[-670,75],...curve([[-670,102],[-620,126],[-533,106],[-454,37],
+    [[-670,71],[-670,75],...curve([[-670,102],[-620,126],[-533,106],[-454,37],
       [-385,15],[-284,-64],[-219,-81]]),[-180,-81],[-139,-81],[-124,-81]],
     curve([[-576,-75],[-537,-184],[-395,-244],[-202,-220],[-76,-253],[117,-363]]),
     curve([[-620,126],[-529,275],[-349,319],[-202,257],[-53,236],[88,385]])
@@ -82,6 +82,41 @@ const islandCoast=(()=>{
   }
   const land=(x,z)=>lake(x,z)?road(x,z):inside(x,z);
 
+  // Shrink each footprint to the nearest road edge, including the spans
+  // between waypoints. Use ellipse space so even long narrow ridges fit.
+  function setback(x,z,rx,rz){
+    let scale=1;
+    roads.forEach((path,k)=>{
+      const margin=(widths[k]+6)/min(rx,rz);
+      for(let i=1;i<path.length;i++){
+        const [u,v]=path[i-1],a=(x-u)/rx,b=(z-v)/rz;
+        const dx=(path[i][0]-u)/rx,dz=(path[i][1]-v)/rz;
+        const t=clamp((a*dx+b*dz)/(dx*dx+dz*dz));
+        scale=min(scale,hypot(a-t*dx,b-t*dz)-margin);
+      }
+    });
+    return scale;
+  }
+  // Index the actual rock faces. A vertical ray only needs to check the
+  // triangles in one cell; overlapping mountain skirts use the higher face.
+  function slope(a,b,c){
+    const u=b[0]-a[0],v=b[2]-a[2],p=c[0]-a[0],q=c[2]-a[2],det=u*q-v*p;
+    if(abs(det)<1e-6)return;
+    const face={a,u,v,p,q,det,dy:b[1]-a[1],dh:c[1]-a[1]};
+    for(let i=floor(min(a[0],b[0],c[0])/32);i<=floor(max(a[0],b[0],c[0])/32);i++)
+      for(let j=floor(min(a[2],b[2],c[2])/32);j<=floor(max(a[2],b[2],c[2])/32);j++)index(slopes,cell(i,j),face);
+  }
+  function elevation(x,z){
+    const faces=slopes.get(cell(floor(x/32),floor(z/32)));
+    if(!faces)return 0;
+    let h=0;
+    for(const {a,u,v,p,q,det,dy,dh} of faces){
+      const X=x-a[0],Z=z-a[2],s=(X*q-Z*p)/det,t=(Z*u-X*v)/det;
+      if(s>=0&&t>=0&&s+t<=1)h=max(h,a[1]+s*dy+t*dh);
+    }
+    return h;
+  }
+
   function build(T){
     const group=new T.Group(),tiles=new Map(),palette=new Map();
     let seed=74351;
@@ -98,7 +133,8 @@ const islandCoast=(()=>{
     }
     const sea=mesh(new T.PlaneGeometry(18000,18000),new T.MeshBasicMaterial({color:0x599ca6}),'Sea');
     sea.rotation.x=-PI/2;
-    sea.position.y=-.83;
+    // The inner lake supplies its own reflections, foam and wakes at -0.85 m.
+    sea.position.y=-.96;
 
     // Cut the water footprints before triangulation. World-space UVs keep grass
     // grain continuous even across the long triangles beside the canal.
@@ -185,10 +221,11 @@ const islandCoast=(()=>{
         return [x+rx*k*cos(a),y,z+rz*k*sin(a)];
       });
     }
-    function join(batch,lower,upper,tint){
+    function join(batch,lower,upper,tint,walkable=false){
       lower.forEach((p,i)=>{
         const j=(i+1)%lower.length;
         quad(batch,p,upper[i],upper[j],lower[j],tint);
+        if(walkable){slope(p,upper[i],upper[j]);slope(upper[j],lower[j],p)}
       });
     }
     function stem(x,z,y,r,h,tint,n=5){
@@ -223,14 +260,19 @@ const islandCoast=(()=>{
       const [u,v]=project([x,z]);
       if(!road(u,v,10))ridges.push([u,v,rx*4,rz*4,h*3]);
     }
-    for(const [x,z,rx,rz,h] of ridges){
+    slopes.clear();
+    for(const ridge of ridges){
+      const scale=setback(...ridge);
+      if(scale<.12)continue;
+      for(let i=2;i<5;i++)ridge[i]*=scale;
+      const [x,z,rx,rz,h]=ridge;
       const batch=tile(x,z),phase=rand()*PI;
       let base=section(x,z,-.3,rx,rz,17,phase,.22);
       for(const [t,r,tint] of [[.19,.78,0x678960],[.43,.59,0x577964],[.65,.41,0x58716b],
         [.83,.24,0x76847b],[.94,.12,0x93998b],[1,0,0xb6b7a1]]){
         const top=section(x+rx*t*.22,z-rz*t*.16,h*t,rx*r,rz*r,17,phase+t*.24,.37);
         for(const v of top)v[1]+=h*r*.16*rand();
-        join(batch,base,top,tint);
+        join(batch,base,top,tint,true);
         base=top;
       }
     }
@@ -284,5 +326,5 @@ const islandCoast=(()=>{
     }
     return group;
   }
-  return {outline,roads,bounds,land,road,build};
+  return {outline,roads,bounds,land,road,elevation,build};
 })();

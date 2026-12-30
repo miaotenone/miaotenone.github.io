@@ -26,7 +26,7 @@ test('roads stay on the island, crossing the lake only on the granary bridge', (
     n + Math.hypot(x - ring[i][0], z - ring[i][1]), 0);
   assert.ok(perimeter >= 25000 && perimeter <= 35000);
   assert.deepEqual(ring.at(-1), ring[0]);
-  for (const [x,z] of [[-670,64],[-670,95],[-764,0],[-576,0],[-670,-75],[-670,75]]) assert.ok(road(x,z));
+  for (const [x,z] of [[-670,74],[-670,95],[-764,0],[-576,0],[-670,-75],[-670,75]]) assert.ok(road(x,z));
   assert.ok(!road(-670,0));
   for (let x=-180;x<=-124;x++) assert.ok(road(x,-81) && land(x,-81));
   assert.ok(!land(-123.9,-81) && !road(-123.9,-81));
@@ -36,9 +36,14 @@ test('roads stay on the island, crossing the lake only on the granary bridge', (
   for (const line of roads) for (const [x,z] of line) assert.ok(land(x,z) && road(x,z));
 });
 
+test('the access road leaves the gate and its pedestrian approach clear of vehicles', () => {
+  const {road} = coast();
+  for (let z=60;z<=67;z++) for (let x=-674;x<=-666;x++) assert.ok(!road(x,z));
+});
+
 test('rendered ground stops exactly at water edges while bridge and lawn remain level', () => {
   const T = runInNewContext(`${source('three.min')}\nTHREE`);
-  const model = coast().build(T);
+  const terrain = coast(), model = terrain.build(T);
   assert.ok(model.isGroup && model.children.length < 200);
   model.updateMatrixWorld();
   function height(x:number,z:number) {
@@ -53,5 +58,12 @@ test('rendered ground stops exactly at water edges while bridge and lawn remain 
     }
   }
   assert.ok(Math.abs(height(-150,-81)) < .1);
-  assert.ok(Math.abs(height(7200,0)+.83)<.001);
+  assert.ok(height(7200,0)<0);
+  assert.ok(height(65,60)<-.85, 'the lake shader and its wakes must be above the ocean');
+  assert.ok(height(1291.51,-3359.88)<.1, 'the north road runs through a ridge');
+  const hill = height(-469,-518);
+  assert.ok(hill>50 && Math.abs(terrain.elevation(-469,-518)-hill)<.01, 'walkers stand on the rendered hillside');
+  for (const path of terrain.roads) {
+    for (const [x,z] of path) assert.equal(terrain.elevation(x,z), 0, `ridge on road at ${x},${z}`);
+  }
 });
