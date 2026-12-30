@@ -1,98 +1,12 @@
 import { siteUrl } from './routes';
-// Filtered stereo noise only. The layers drift past one another on different loops.
-function bambooStream() {
-  const ctx = new AudioContext(),
-    master = ctx.createGain(),
-    rate = 24000;
-  master.gain.value = 0;
-  master.connect(ctx.destination);
-  function layer(seconds, fill) {
-    const buffer = ctx.createBuffer(2, Math.round(rate * seconds), rate);
-    for (let i = 0; i < 2; i++) fill(buffer.getChannelData(i));
-    const source = ctx.createBufferSource(),
-      gain = ctx.createGain();
-    source.buffer = buffer;
-    source.loop = true;
-    source.connect(gain).connect(master);
-    source.start();
-    return gain.gain;
-  }
-  const noise = () => Math.random() * 2 - 1;
-  // Broad, slow gusts behind the trees; smooth the noise twice to remove hiss.
-  const wind = layer(16.7, (data) => {
-    let air = 0,
-      low = 0,
-      swell = 0,
-      target = 0;
-    for (let i = 0; i < data.length; i++) {
-      if (i % 36000 === 0) target = Math.random();
-      swell += (target - swell) / 12000;
-      air += 0.055 * (noise() - air);
-      low += 0.074 * (air - low);
-      const edge = Math.min(1, i / 14000, (data.length - i) / 14000);
-      data[i] = low * (0.26 + 0.42 * swell) * edge;
-    }
-  });
-  // Overlapping eddies in the stream and little clusters of leaves moving together.
-  function scatter(data, count, leaves) {
-    for (let n = 0; n < count; n++) {
-      const start = Math.floor(Math.random() * data.length);
-      const length = rate * (leaves ? 0.08 + Math.random() * 0.62 : 0.025 + Math.random() * 0.16);
-      const strength = (leaves ? 0.048 : 0.105) * Math.random();
-      const cutoff = leaves ? 0.75 : 0.06 + Math.random() * 0.23;
-      let a = 0,
-        b = 0;
-      for (let i = 0; i < length; i++) {
-        const x = i / length;
-        a += cutoff * (noise() - a);
-        b += (leaves ? 0.32 : 0.027) * (a - b);
-        data[(start + i) % data.length] += (a - b) * strength * 4 * x * (1 - x);
-      }
-    }
-  }
-  const water = layer(7.3, (data) => {
-    let flow = 0,
-      rush = 0.22,
-      target = 0.22;
-    for (let i = 0; i < data.length; i++) {
-      if (i % 6800 === 0) target = 0.16 + 0.17 * Math.random();
-      rush += (target - rush) / 2700;
-      flow += 0.11 * (noise() - flow);
-      data[i] = flow * rush * Math.min(1, i / 240, (data.length - i) / 240);
-    }
-    scatter(data, 480, false);
-  });
-  const leaves = layer(11.9, (data) => scatter(data, 87, true));
-  let timer;
-  function mix(volume, balance) {
-    const now = ctx.currentTime;
-    water.setTargetAtTime(1 - balance, now, 0.08);
-    wind.setTargetAtTime(balance, now, 0.08);
-    leaves.setTargetAtTime(0.18 + balance, now, 0.08);
-    master.gain.setTargetAtTime(volume, now, 0.022);
-  }
-  function pause() {
-    master.gain.setTargetAtTime(0, ctx.currentTime, 0.018);
-    timer = setTimeout(() => ctx.suspend(), 160);
-  }
-  function play(volume, balance) {
-    clearTimeout(timer);
-    mix(volume, balance);
-    return ctx.resume();
-  }
-  return { play, pause, mix, dispose: () => ctx.close() };
-}
+
 // The same deck travels between the reading sidebar and the island HUD.
 export function recordDeck({ icon, onSpin = () => {} }) {
   const root = document.querySelector('#radio'),
     $ = (q) => root.querySelector(q);
   const format = (n) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
-  const pianoName = '东方红',
-    ambientName = '竹溪听风';
-  let stream,
-    running = false,
-    balance = 0.45,
-    volume = 0.54;
+  const pianoName = '东方红';
+  let volume = 0.54;
   // Moving #radio during navigation must never detach the playing element.
   const audio = new Audio();
   audio.loop = true;
@@ -110,12 +24,11 @@ export function recordDeck({ icon, onSpin = () => {} }) {
       <i class="record"><i></i></i><span><small>海岛电台 ${icon('chevron-down', 12)}</small><strong></strong></span>
     </button><button id="play" title="播放" aria-label="播放">${icon('play', 17)}</button>
   </div><div id="queue" hidden>
-    <div class="timeline"><time></time><input type="range" id="seek" min="0"><time></time></div>
+    <div class="timeline"><time></time><input type="range" id="seek" min="0" step="0.1" aria-label="播放进度"><time></time></div>
     <div class="transport"><button id="previousTrack" aria-label="上一个音源" title="上一个音源">${icon('skip', 16)}</button><button id="nextTrack" aria-label="下一个音源" title="下一个音源">${icon('skip', 16)}</button>
       <button id="mute" title="静音" aria-label="静音">${icon('sound', 15)}</button><input id="volume" type="range" aria-label="电台音量" min="0" max="1" value="${volume}" step=".01"></div>
     <button data-song="piano">${icon('music-2', 16)}${pianoName}<small>赵海洋 · 钢琴曲</small></button>
-    <button data-song="0">${icon('waves', 16)}${ambientName}<small>溪水 · 竹叶 · 远风</small></button>
-    <button data-song="1" hidden>${icon('audio-lines', 16)}<bdi></bdi></button>
+    <button data-song="local" hidden>${icon('audio-lines', 16)}<bdi></bdi></button>
     <button id="chooseAudio" aria-label="选择本地音频" aria-describedby="fileHint">${icon('folder', 16)}选择本地音频<small id="fileHint">不上传</small></button>
     <input id="localAudio" type="file" accept="audio/*" aria-label="选择本地音频" hidden>
     <div role="status"></div>
@@ -126,13 +39,13 @@ export function recordDeck({ icon, onSpin = () => {} }) {
     queue = $('#queue'),
     fold = $('#unfold');
   const songs = [...queue.querySelectorAll('[data-song]')],
-    [piano, nature, fileRow] = songs;
+    [piano, fileRow] = songs;
   const input = $('#localAudio'),
     status = $('[role=status]');
   let song = piano,
     loading = false,
     revision = 0;
-  const playing = () => (song === nature ? running : !audio.paused);
+  const playing = () => !audio.paused;
   function expand(open) {
     queue.hidden = !open;
     fold.setAttribute('aria-expanded', open);
@@ -153,28 +66,22 @@ export function recordDeck({ icon, onSpin = () => {} }) {
     slider.style.setProperty('--at', (100 * slider.value) / slider.max + '%');
   }
   function progress() {
-    const ambient = song === nature;
     const ready = audio.src === (song === piano ? pianoURL : localURL) && Number.isFinite(audio.duration);
     const duration = ready ? audio.duration : 0,
       current = ready ? audio.currentTime : 0;
-    seek.disabled = !ambient && !ready;
-    seek.max = ambient ? 1 : duration || 1;
-    seek.step = ambient ? 0.01 : 0.1;
-    seek.value = ambient ? balance : current;
+    seek.disabled = !ready;
+    seek.max = duration || 1;
+    seek.value = current;
     mark(seek);
-    $('.timeline time').textContent = ambient ? '溪水' : format(current);
-    $('.timeline time:last-child').textContent = ambient ? '竹风' : format(duration);
-    seek.setAttribute(
-      'aria-valuetext',
-      ambient ? `竹风 ${Math.round(balance * 100)}%` : `${format(current)} / ${format(duration)}`,
-    );
+    $('.timeline time').textContent = format(current);
+    $('.timeline time:last-child').textContent = format(duration);
+    seek.setAttribute('aria-valuetext', `${format(current)} / ${format(duration)}`);
   }
   function label() {
-    $('.sleeve strong').textContent =
-      song === piano ? pianoName : song === nature ? ambientName : $('bdi').textContent;
+    $('.sleeve strong').textContent = song === piano ? pianoName : $('bdi').textContent;
     for (const row of songs) row.setAttribute('aria-pressed', row === song);
     fileRow.hidden = !localURL;
-    seek.setAttribute('aria-label', song === nature ? '溪水与竹风的平衡' : '播放进度');
+    $('#previousTrack').disabled = $('#nextTrack').disabled = !localURL;
     progress();
     expand(!queue.hidden);
   }
@@ -185,10 +92,6 @@ export function recordDeck({ icon, onSpin = () => {} }) {
   function pause() {
     revision++;
     loading = false;
-    if (running) {
-      running = false;
-      stream.pause();
-    }
     audio.pause();
     sync();
   }
@@ -212,22 +115,16 @@ export function recordDeck({ icon, onSpin = () => {} }) {
     status.textContent = '';
     const request = revision;
     try {
-      if (song === nature) {
-        stream ??= bambooStream();
-        running = true;
-        await stream.play(+level.value, balance);
-      } else {
-        if (song === piano && !pianoURL) {
-          loading = true;
-          sync();
-          await (pianoRequest ??= loadPiano());
-          if (request !== revision) return; // paused or switched during the download
-          loading = false;
-        }
-        const src = song === piano ? pianoURL : localURL;
-        if (audio.src !== src) audio.src = src;
-        await audio.play();
+      if (song === piano && !pianoURL) {
+        loading = true;
+        sync();
+        await (pianoRequest ??= loadPiano());
+        if (request !== revision) return; // paused or switched during the download
+        loading = false;
       }
+      const src = song === piano ? pianoURL : localURL;
+      if (audio.src !== src) audio.src = src;
+      await audio.play();
     } catch (e) {
       if (request !== revision) return;
       pause();
@@ -245,7 +142,6 @@ export function recordDeck({ icon, onSpin = () => {} }) {
     mark(level);
     audio.volume = value;
     audio.muted = value === 0;
-    if (running) stream.mix(value, balance);
     $('#mute').innerHTML = icon(value ? 'sound' : 'silent', 15);
     $('#mute').setAttribute('aria-pressed', !value);
     try {
@@ -342,11 +238,7 @@ export function recordDeck({ icon, onSpin = () => {} }) {
   };
   level.oninput = setLevel;
   seek.oninput = () => {
-    if (song !== nature) audio.currentTime = +seek.value;
-    else {
-      balance = +seek.value;
-      if (running) stream.mix(+level.value, balance);
-    }
+    audio.currentTime = +seek.value;
     progress();
   };
   for (const row of songs) row.onclick = () => (row === song ? toggle() : start(row));
@@ -359,7 +251,6 @@ export function recordDeck({ icon, onSpin = () => {} }) {
     document.removeEventListener('pointerdown', outside);
     pause();
     clearPending();
-    stream?.dispose();
     audio.removeAttribute('src');
     audio.load();
     audio.remove();

@@ -10,7 +10,7 @@
 #radio #chooseAudio small{margin-left:auto;font-size:11px}
 #radio #queue [role=status]:not(:empty){font-size:12px;line-height:1.55;padding:5px 6px}
 #radio #queue [data-song] small{white-space:nowrap}
-#radio #seek:disabled{cursor:default;opacity:.55}
+#radio #seek:disabled,#radio .transport button:disabled{cursor:default;opacity:.45;color:inherit}
 #radio .timeline time{white-space:nowrap}
 #radio input[type=range]{box-sizing:content-box;border-block:9px solid transparent;background-clip:padding-box!important}
 @media(max-width:900px){

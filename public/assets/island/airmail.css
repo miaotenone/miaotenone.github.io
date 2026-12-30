@@ -19,13 +19,13 @@ body:not(.loading) #splash{pointer-events:none;opacity:0}body:not(.loading) #spl
 #times button{padding:0 10px;justify-content:flex-start;gap:10px;width:100%;min-height:41px;font-size:13px;font-weight:700;border-radius:10px}#times small{margin-left:auto;font-size:12px;font-weight:500;opacity:.72}#times [aria-pressed=true]{background:var(--sea);color:var(--paper)}
 #corner:has(#times:not([hidden])){z-index:5}
 .tools,#head{position:absolute;display:flex;align-items:center;top:calc(var(--edge) + 3px);z-index:2;filter:drop-shadow(0 1px 2px #0e15132e)}
-#head{left:50%;translate:-50%}#foot{right:var(--pad)}#tools{right:calc(var(--pad) + 2*var(--unit));z-index:4}.still #tools{right:var(--pad)}
+#head{left:50%;translate:-50%}#foot{right:var(--pad)}#tools{right:calc(var(--pad) + var(--unit));z-index:4}.still #tools{right:var(--pad)}
 #shelf{display:flex;align-items:center;gap:clamp(2px,1.1vw,18px);background:var(--glass);border:var(--rim);border-radius:17px;padding:0 5px}
 #shelf button,.tools>button{height:var(--unit);border-radius:15px;white-space:nowrap;font-weight:650;background:transparent;padding:0 9px;font-size:15px;letter-spacing:.04em;color:var(--ink)}
 .tools>button{width:var(--unit);padding:0;background:var(--glass);border:var(--rim)}.tools #search{width:auto;padding:0 13px;font-size:14px}.tools>button svg{width:20px;height:20px}
 #shelf button:hover,.tools>button:hover,.tools>button[aria-expanded=true]{color:var(--paper);background:var(--post)}
 #shelf #resume{color:var(--post)}@media(min-width:741px) and (max-width:1120px){#shelf #resume svg{display:none}}
-#sound[aria-pressed=true]{color:var(--post)}#return{position:fixed;bottom:var(--bottom);right:var(--pad);opacity:.5}
+#return{position:fixed;bottom:var(--bottom);right:var(--pad);opacity:.5}
 #jump,#return,.dial,#floor{background:var(--glass,#251d39a6);border:1px solid #3d40362b;backdrop-filter:blur(12px);border-radius:26px;height:38px;min-width:38px;font-size:13px;font-weight:650;color:var(--ink);box-shadow:0 3px 10px #0e151324}
 .dial,#floor{display:flex;align-items:center;justify-content:center;position:absolute;top:calc(var(--edge) + 70px);left:var(--pad);white-space:nowrap;gap:0}
 #floor{padding:0 15px;gap:6px}#floor:hover{background:var(--sea);color:var(--paper)}.dial button{border-radius:50%;width:35px;height:35px}.dial span{display:flex;gap:7px;align-items:center;padding:0 3px;font-size:13px;min-width:64px;justify-content:center}.dial span svg,#floor svg{color:var(--post)}

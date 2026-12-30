@@ -16,11 +16,9 @@
 #clock strong span{font:700 18px/1.25 var(--song);letter-spacing:.09em;vertical-align:1px}
 #clock .line{margin-top:5px;color:#fff6de}
 #clock #location{border-color:#fff1c74d}#hour{color:#f4d59d}
-#sound svg{will-change:transform}
-#sound[aria-pressed=true] svg path:first-child,#sound:not([aria-pressed=true]) svg path:last-child{opacity:0}
 /* Keep the clock frame and its blurred backdrop stable across place changes. */
 #clock #location{min-width:calc(4em + 10px);text-align:center;will-change:transform}
-#hud :is(#clock #hour svg,.dial svg,#shelf svg,#swim svg,#floor svg,#sound[aria-pressed=true]){color:var(--brocade)}
+#hud :is(#clock #hour svg,.dial svg,#shelf svg,#swim svg,#floor svg){color:var(--brocade)}
 #times{border-radius:var(--cut);padding:5px;background:var(--rice);border:1px solid #ac845a6e}
 #times button{border-radius:5px}#times [aria-pressed=true]{background:var(--lacquer)}
 #hud #times{max-height:calc(100dvh - var(--edge) - 89px);overflow:auto}

@@ -1,5 +1,5 @@
 // The shelf and site search share a single reading position per essay.
-window.readSelectedWorks=function(volume,title,effect){
+window.readSelectedWorks=function(volume,title){
   const dialog=document.createElement('dialog');dialog.id='riverside-reader';
   dialog.setAttribute('aria-label','毛泽东选集');
   dialog.onclose=()=>dialog.remove();
@@ -112,7 +112,6 @@ window.readSelectedWorks=function(volume,title,effect){
     const old=page.scrollTop;
     page.scrollTop+=dir*Math.max(60,page.clientHeight-parseFloat(getComputedStyle(page).lineHeight)*1.5);
     if(old!==page.scrollTop){
-      effect?.('paper');
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)page.animate([{opacity:.57,transform:`translateX(${dir*12}px)`},{opacity:1,transform:'none'}],{duration:210,easing:'ease-out'});
     }progress();
   }

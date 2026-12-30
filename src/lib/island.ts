@@ -34,7 +34,7 @@ export async function mountIsland(base: string): Promise<() => void> {
     return (scene ? asset : base + 'covers/') + name + '.webp';
   };
   try {
-    const scripts = ['fish-friend', 'island-days', 'seabreeze', 'record-deck', 'airmail'];
+    const scripts = ['fish-friend', 'island-days', 'seabreeze', 'airmail'];
     await Promise.all(scripts.map(name =>
       new Promise<void>((resolve, reject) => {
         const script = document.createElement('script');

@@ -96,6 +96,10 @@ test('without WebGL2 the island offers static scenes, reading and a way home', a
 });
 
 test('invalid walker falls back with time, rooms, companion and album available', async ({ page }) => {
+  const devtools = await page.context().newCDPSession(page);
+  const contexts: string[] = [];
+  devtools.on('WebAudio.contextCreated', ({ context }) => contexts.push(context.contextId));
+  await devtools.send('WebAudio.enable');
   let requested = false;
   await page.route('**/dafeiyu-walker.glb', (route) => {
     requested = true;
@@ -109,6 +113,11 @@ test('invalid walker falls back with time, rooms, companion and album available'
   await page.locator('#floor').click();
   await expect(page.locator('#location')).toHaveText('卧室');
   await expect(page.locator('[data-spot=vinyl]')).toBeVisible();
+  await page.locator('[data-spot=vinyl]').click();
+  await page.waitForFunction(() => document.querySelector('audio')!.currentTime > 0);
+  await page.locator('[data-spot=vinyl]').click();
+  await expect(page.locator('audio')).toHaveJSProperty('paused', true);
+  expect(contexts).toEqual([]);
   await page.locator('#floor').click();
   await page.locator('#clock').click();
   await page.locator('[data-time="4"]').click();
@@ -184,9 +193,10 @@ test('Orange Isle stays interactive without workers and when the monument downlo
   await expect(page.locator('.ink-chart')).toBeVisible();
 });
 
-test('walking route, map teleport, weather worker and island search', async ({ page }) => {
+test('walking route, map teleport, radio and island search', async ({ page }) => {
   test.setTimeout(180_000);
-  const worker = page.waitForEvent('worker', (w) => w.url().endsWith('/assets/island/weather-worker.js'));
+  const workers: string[] = [];
+  page.on('worker', (worker) => workers.push(worker.url()));
   // Inspect the installed scene, not just the HTTP response for the asset.
   await page.route('**/cove.js', async route => {
     const response = await route.fetch();
@@ -229,8 +239,13 @@ test('walking route, map teleport, weather worker and island search', async ({ p
   await page.locator('[data-travel]').click();
   await expect(page.locator('#location')).toHaveText('徽州水巷', { timeout: 30_000 });
   await expect(page.locator('body')).not.toHaveClass(/crossing/, { timeout: 30_000 });
-  await page.locator('#sound').dispatchEvent('click');
-  await worker;
+  expect(await page.locator('#sound').count()).toBe(0);
+  await expect(page.locator('#play')).toHaveAccessibleName('播放');
+  await page.locator('#play').click();
+  await page.waitForFunction(() => document.querySelector('audio')!.currentTime > 0);
+  await page.locator('#play').click();
+  await expect(page.locator('audio')).toHaveJSProperty('paused', true);
+  expect(workers.some(url => url.endsWith('/weather-worker.js'))).toBe(false);
   await page.locator('#search').dispatchEvent('click');
   const guide = publishedPost('island-guide');
   await page.locator('#paper input').fill(guide.title);

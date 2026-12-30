@@ -152,7 +152,10 @@ for (const width of [390, 1366]) {
     await expect(page.locator('#bond')).toHaveText('亲密度 3');
     await page.locator('#closePond').click();
     await page.locator('#unfold').click();
-    await page.getByText('竹溪听风', { exact: false }).first().click();
+    await expect(page.locator('#queue [data-song]:visible')).toHaveText([/东方红/], { timeout: 3000 });
+    await expect(page.locator('#nextTrack')).toBeDisabled();
+    await page.locator('[data-song=piano]').click();
+    await page.waitForFunction(() => document.querySelector('audio')!.currentTime > 0);
     await expect(page.locator('#play')).toHaveAccessibleName('暂停');
     const [project] = projects;
     const target = publishedPost(project.postId);

@@ -37,7 +37,7 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,sign
     const covers={archive:'cove-1',shelf:'cove-1',bike:'cove-4',hall:'home-4',dock:'visit-pier',sunset:'visit-pier',home:'cove-4',hearth:'home-4',loft:'loft-3',beach:'visit-pier',library:'cove-1',light:'visit-rice'};
     const features={
       home:'庄园、徽派大门、南门、回家',hall:'青石前庭、月沼、游园指南',bike:'自行车、骑车、骑行、车架',dock:'码头、划船、乘舟、西岸',
-      hearth:'书桌、手记、画册、推窗、摸猫、听雨',loft:'唱片、电台、床头灯、小憩',cafe:'龙井绿茶、沏茶、手冲咖啡',work:'毛笔作画、宣纸、钤印、画册',
+      hearth:'书桌、手记、画册、推窗、摸猫',loft:'唱片、电台、床头灯、小憩',cafe:'龙井绿茶、沏茶、手冲咖啡',work:'毛笔作画、宣纸、钤印、画册',
       library:'毛泽东选集、毛选、阅读、书架、二楼',shelf:'读书、书架、楼梯、一楼',archive:'读书、书架、三楼',
       pier:'模拟潮位、涨潮、退潮、日落',sunset:'观潮、日落、晚霞',camp:'望远镜、北斗七星、星空',
       terraces:'农民、稻田、插秧、收割',village:'宏村、徽派、马头墙、长廊',former:'韶山、上屋场、毛泽东、故居',orange:'长沙、湘江、日出、橘树、雕塑',
