@@ -463,8 +463,7 @@ function printLight(T,scene,camera,canvas,signal){
     targets.forEach((r,i)=>{const s=i<2?4:12;r.setSize(Math.ceil(w/s),Math.ceil(h/s))});
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   }
-  let reflect,cold=true;
-  canvas.addEventListener('webglcontextrestored',()=>{cold=true},{signal});
+  let reflect;
   function render(world=scene,eye=camera){
     indoor.value=world===scene?0:1;
     wind.value=performance.now()*.000009;
@@ -477,9 +476,6 @@ function printLight(T,scene,camera,canvas,signal){
     try{
       if(!indoor.value)reflect?.(renderer,eye,sheet.width,sheet.height,low?.2:ultra.value?.5:1/3);
       renderer.setRenderTarget(sheet);
-      // Queue the exterior shaders together, including the hidden facades and
-      // van. Their lighting and output colour space must match the main pass.
-      if(cold&&world===scene){renderer.compile(scene,eye);cold=false}
       renderer.render(world,eye);
     }finally{
       if(trim){eye.far=far;eye.updateProjectionMatrix()}

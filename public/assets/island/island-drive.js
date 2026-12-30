@@ -1,14 +1,13 @@
 // A courtyard / B chase camera / C navigating from a map.
-function driveIsland(T,canvas,hud,walker,monument){
+function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
   const controller=new AbortController(),signal=controller.signal;
   const {sin,cos,min,max,abs,PI,exp,hypot}=Math,V=T.Vector3;
   const clamp=(v,lo,hi)=>min(hi,max(lo,v)),lerp=(a,b,u)=>a+(b-a)*u,follow=(a,b,k,dt)=>lerp(a,b,1-exp(-dt*k));
   const bearing=(a,b)=>((a-b+PI)%(2*PI)+2*PI)%(2*PI)-PI;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.22,420);
-  const light=printLight(T,scene,camera,canvas,signal),isle=makeCove(T,scene,light.sun,light.mountains,monument),van=mailvan(T),house=posthouse(T);
+  const light=printLight(T,scene,camera,canvas,signal),isle=makeCove(T,scene,light.sun,light.mountains,{load:loadMonument,onReady:cutaway},terrain),van=mailvan(T),house=posthouse(T);
   const {studio,boxPos,parcels,outer}=isle;
   light.setRiver(isle.reflect);
-  isle.warmPaving(light.renderer);
   scene.add(house.root,van.root);house.root.position.set(studio.x,0,studio.z);
   // The facade animates emissive materials only. Bake after placement so
   // picking and both shadow and colour passes use the same world matrices.
@@ -1059,16 +1058,7 @@ function driveIsland(T,canvas,hud,walker,monument){
     clearDepth.value=swim?.22:boarding?.4:vehicle?.45+crossing*min(7.25,range*.49):.92+crossing*min(7.25,range*.49);
     isle.horizon.value=range;scene.fog.near=range+1;scene.fog.far=range+(map?42:50);
     isle.cull(camera,s.x,s.z);
-    if(warmSwimmer&&!restoreSectors){
-      const restoreYard=innerWidth>850?isle.primeSectors():null;
-      // The parked car is outside the walking camera. Compile alone doesn't
-      // exercise its colour pass or vertex bindings before the first ride.
-      const parked=[];
-      car.traverseVisible(o=>{if(o.isMesh&&o.frustumCulled){parked.push(o);o.frustumCulled=false}});
-      restoreSectors=()=>{for(const o of parked)o.frustumCulled=true;restoreYard?.()};
-    }
   }
-  let warmSwimmer=true,restoreSectors;
   function frame(ms){
     if(signal.aborted)return;
     raf=requestAnimationFrame(frame);
@@ -1090,25 +1080,9 @@ function driveIsland(T,canvas,hud,walker,monument){
     else if(person.visible)(avatar||walker).update(dt,state.t,dt?hypot(state.x-x,state.z-z)/dt:0,state.y,state.night);
     transitionPose();drawSpray();light.follow(state.x,state.z);
     van.update(state.t,state.night,state.form==='car'?total:0,state.form==='car'?steer*.5:0);
-    if(orca.visible||warmSwimmer)shoal.update(state.t,state.speed,state.night);
+    if(orca.visible)shoal.update(state.t,state.speed,state.night);
     house.update(state.t,state.night);isle.step(state.t,state.night,state.x,state.z);isle.swim(state);
-    // Exercise the morph texture and depth programs under the courtyard on the
-    // loading frame. compile() alone misses the shadow pass and texture upload.
-    const prime=warmSwimmer&&!orca.visible;
-    // Exercise the point shader and all three buffers with a transparent point.
-    const primeSpray=warmSwimmer&&!spray.visible;
-    if(primeSpray){cloud.setDrawRange(0,1);spray.visible=true}
-    if(prime){orca.position.set(state.x,-.35,state.z);orca.scale.setScalar(.001);orca.visible=true}
-    if(warmSwimmer){
-      // Upload the study before the loading cover lifts. Draw the island last.
-      const study=rooms.hearth??=builders.hearth();
-      study.resize(camera.aspect);study.update(state.t,state.night,state.hour);drawRoom(study);
-    }
     compose(dt);light.render();refresh=false;
-    if(restoreSectors){restoreSectors();restoreSectors=null}
-    if(prime){orca.visible=false;orca.scale.setScalar(1)}
-    if(primeSpray)spray.visible=false;
-    warmSwimmer=false;
     hud.frame(state,nearby(),angle,homeReach());
   }
   day(0);reset();view(0);

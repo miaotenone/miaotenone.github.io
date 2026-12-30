@@ -1,9 +1,9 @@
 // Coordinates in metres. Looking from the south-east, tide beyond the headland.
-function makeCove(T,scene,sun,mountains={value:null},monument){
+function makeCove(T,scene,sun,mountains={value:null},monument,terrain=islandGround.bake()){
   const {sin,cos,PI,abs,max,min,hypot,exp,pow,sqrt,floor}=Math,TAU=2*PI,V=T.Vector3,C=T.Color;
-  let seed=708953;
+  let {seed}=terrain;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),span=(a,b)=>a+rand()*(b-a),pick=a=>a[floor(rand()*a.length)],clamp=a=>min(1,max(0,a));
-  const smooth=a=>clamp(a)**2*(3-2*clamp(a)), sq=a=>a*a;
+  const smooth=a=>clamp(a)**2*(3-2*clamp(a));
   const xyz=(x,y,z)=>new V(x,y,z),up=xyz(0,1,0);
   const colors=new Map();
   function col(c){if(c.isColor)return c;if(!colors.has(c))colors.set(c,new C(c));return colors.get(c)}
@@ -195,18 +195,15 @@ function makeCove(T,scene,sun,mountains={value:null},monument){
     instances.forEach(([mx,c],i)=>{mesh.setMatrixAt(i,mx);mesh.setColorAt(i,c)});
     mesh.receiveShadow=m===paint||m===stoneMat||m===bankMat||m===gallery;mesh.castShadow=m===paint||m===gallery;yard.add(mesh);return mesh;
   }
-  const signs=[];
   function sign(x,y,z,w,h,angle,text,bg,ink,emission=.1){
     const g=canvas(640,Math.round(640*h/w)),H=g.canvas.height;
     g.fillStyle=bg;g.fillRect(0,0,640,H);g.strokeStyle=ink;g.lineWidth=4;g.strokeRect(12,12,616,H-24);
     g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle';g.font=`bold ${H*.64}px KaiTi, STKaiti, serif`;g.fillText(text,306,H*.53,520);
     g.fillStyle='#b4412b';g.fillRect(583,H*.51,26,32);g.fillStyle='#f9e8c2';g.font='23px KaiTi, serif';g.fillText('鱼',596,H*.51+17);
     const map=image(g),s=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshLambertMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:emission}));
-    s.position.set(x,y,z);s.rotation.y=angle;yard.add(s);signs.push(s);
+    s.position.set(x,y,z);s.rotation.y=angle;yard.add(s);
   }
-  // The inked ground is baked once. The same distance fields grow the verges,
-  // make the paths, and tell the car whether it is on grass, timber, or sand.
-  const front=x=>4.05-2.95*smooth((x+1)/9)+1.85*sin(.32*x+.55)*smooth((-x+1)/6);
+  const {path,size,L,ppm}=islandGround;
   const main=x=>12.2+1.2*cos(.39*x)-1.4*sin(.55*x);
   const bank=z=>8.05+.85*sin(z*.6)+.93*sin(z*.32-.5);
   const far=z=>17.05+.8*sin(z*.51+1.7)-.55*cos(z*.78);
@@ -219,12 +216,6 @@ function makeCove(T,scene,sun,mountains={value:null},monument){
     // strip where a walker is about to switch to the swimming rig.
     return max(-.81,shoreHeight(channel(x,z)),outer.groundHeight(x,z));
   }
-  const lane=z=>1.4+.26*z+1.25*sin(z*.43-1.1);
-  function path(x,z){
-    const apron=(hypot((x+.65)*.72,z-3)-3.32),yard=hypot((x+4.3)*.7,z+.6)-2.33;
-    return min(apron,yard,abs(z-front(x))-1.74-.22*cos(x*.68),abs(x-lane(z))-1.87,abs(z-1.1-3*sin(.32*(x-18))*smooth((x-18)/3))-1.8+max(0,16-x),
-      max(abs(x-24)-2.32,3-z),max(abs(x-2.8)-2.3,10-z),max(abs(z-3.4)-2.37,x+16),max(abs(z-5.1)-1.66,abs(x+4)-3));
-  }
   function allowed(x,z){return channel(x,z)<-1.12||onBridge(x,z)&&abs(z-1.1)<1.33||outer.deck(x,z)<1.79||outer.land(x,z)}
   // Keep the neutral strip between walkable land and swimming water.
   function surface(x,z){
@@ -234,26 +225,11 @@ function makeCove(T,scene,sun,mountains={value:null},monument){
     if(gap<1.79||outer.land(x,z))return 1;
     return d>.1&&!bridge&&gap>2.78?-1:0;
   }
-  const size=2048,L=64,ppm=size/L,ground=canvas(size),raster=ground.createImageData(size,size),data=raster.data;
-  // A canvas premultiplies RGB by alpha. Zero-alpha grass used to lose all
-  // its colour, and painting a shadow on it would turn the shadow into paving.
-  const paving=new Uint8Array(size*size);
+  const ground=canvas(size),{paving}=terrain;
   // A separate hash keeps the grain and masonry out of the planting RNG.
   const grid=(i,j)=>{let n=(i|0)*374761393+(j|0)*668265263;n=(n^(n>>>13))*1274126177;return ((n^(n>>>16))>>>0)/4294967296};
-  let k=0;
-  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
-    const x=i/ppm-28,z=j/ppm-32;
-    const patches=sin(x*3.25+cos(2.8*z))*sin(z*2.5+x*1.6)+.5*sin(z*8.3+x*6)+.56*cos(z*4.1-x*8.05);
-    const b=path(x,z)+.14*patches+.085*sin(13.1*x+19.1*z)+.1*rand();
-    const w=smooth((b+.3)/.88),n=sin(x*.46+cos(z*.29))*cos(z*.61+x*.28)*.45+.55,grain=patches*3.2+span(-5,5);
-    const edge=exp(-sq((b-.06)*1.4));
-    const pave=1-w;
-    data[k++]=164+grain-13*edge+w*(-102+43*n);
-    data[k++]=172+grain-11*edge+w*(-74+38*n);
-    data[k++]=170+grain-9*edge+w*(-92+12*n);
-    data[k++]=255;paving[j*size+i]=255*pave;
-  }
-  ground.putImageData(raster,0,0);ground.setTransform(ppm,0,0,ppm,28*ppm,32*ppm);
+  ground.putImageData(new ImageData(terrain.data,size,size),0,0);
+  ground.setTransform(ppm,0,0,ppm,28*ppm,32*ppm);
   function shade(x,z,w,h,a=.54){
     ground.save();ground.translate(x,z);ground.scale(w,h);
     const g=ground.createRadialGradient(0,0,.02,0,0,1);g.addColorStop(0,`rgba(20,28,30,${a})`);g.addColorStop(.52,`rgba(40,52,46,${a*.54})`);g.addColorStop(1,'rgba(36,44,40,0)');
@@ -297,7 +273,7 @@ function makeCove(T,scene,sun,mountains={value:null},monument){
     const t=new T.DataTexture(data,n,n);t.generateMipmaps=true;t.wrapS=t.wrapT=T.RepeatWrapping;
     t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.anisotropy=4;t.needsUpdate=true;return t;
   })();
-  const gallery=galleryFinish(T,mineral),pavingTextures=[];
+  const gallery=galleryFinish(T,mineral);
   function flagstones(ctx,mask,site){
     const texture=image(ctx),n=texture.image.width;
     texture.anisotropy=8;
@@ -305,7 +281,6 @@ function makeCove(T,scene,sun,mountains={value:null},monument){
     courses.flipY=true;courses.minFilter=courses.magFilter=T.LinearFilter;courses.needsUpdate=true;
     const material=new T.MeshStandardMaterial({map:texture,roughness:.83});
     const seal=site?.north?courtSeal(T,canvas,site.id):null;
-    if(site){pavingTextures.push(texture,courses);if(seal)pavingTextures.push(seal)}
     const hub=seal?new T.Vector2(site.x,site.house+8):new T.Vector2(500,500);
     material.onBeforeCompile=s=>{
       Object.assign(s.uniforms,{courses:{value:courses},mineral:{value:mineral},hub:{value:hub},seal:{value:seal},wetMirror:river.texture});
@@ -1411,28 +1386,22 @@ function makeCove(T,scene,sun,mountains={value:null},monument){
     }
     for(const group of poolGroups)group.dirty=false;
   }
-  // Queue each static batch once during the desktop loading frame. Off-screen
-  // vertices are still clipped by the camera; restore normal culling immediately.
-  function primeSectors(){
-    const restore=[];
-    // The pier sign sits outside the streamed cells, behind the starting view.
-    for(const node of signs)if(node.frustumCulled){
-      restore.push([node,node.visible,node.castShadow,true]);node.frustumCulled=false;
-    }
-    for(const {part} of sectors){
-      if(!part.parent)continue;
-      const shown=part.visible;
-      part.visible=true;
-      part.traverseVisible(node=>{
-        if(!node.isMesh&&node!==part)return;
-        restore.push([node,node===part?shown:node.visible,node.castShadow,node.frustumCulled]);
-        node.frustumCulled=false;
-        if(!shown&&!node.customDepthMaterial)node.castShadow=false;
-      });
-    }
-    return ()=>{for(const [node,visible,casts,culled] of restore.reverse()){node.visible=visible;node.castShadow=casts;node.frustumCulled=culled}};
+  // Keep the registered sector and collision grid stable across the upgrade.
+  async function detailMonument(cell){
+    const model=await monument.load();
+    if(!model)return;
+    const {part}=cell;
+    part.geometry.dispose();part.material.dispose();
+    part.geometry=cell.detail=model.near.geometry;
+    cell.far=model.far.geometry;
+    part.material=model.near.material;part.material.userData.cutaway=true;
+    cell.box.setFromObject(part).expandByScalar(.64);
+    monument.onReady(part);
   }
   function cull(eye,x,z){
+    if(monumentCell&&Math.hypot(x-monumentCell.part.position.x,z-monumentCell.part.position.z)<90){
+      detailMonument(monumentCell);monumentCell=null;
+    }
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
     const m=eye.matrixWorldInverse.elements;
     for(const cell of sectors){
@@ -1489,8 +1458,8 @@ function makeCove(T,scene,sun,mountains={value:null},monument){
   const standard=riverStandards(T,{yard,canvas,box,pole,ball,beam,xyz,shine,time});
   standard(-10.1,.58,4.8,-1,.14);standard(-.2,-1,4.78,1,.14);
   solid.push([-10.1,.58,.32],[-.2,-1,.32]);
-  if(monument)farGeometry.set(monument.near.geometry,monument.far.geometry);
   const updateOuter=outer.build({yard,monument,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,stoneMat,sector,standard,willow,ginkgo,bamboo,blackPine,river,gallery,mineral,time});
+  let monumentCell=monument&&sectors.find(cell=>cell.part===monument.mesh);
   // 三潭印月 and 迎客松. The bay keeps the famous West Lake mark: three stone
   // lantern pagodas standing in the water, each a plinth, a drum with five lit
   // openings and a small 宝顶. They are placed after the survey, with the
@@ -1629,7 +1598,7 @@ function makeCove(T,scene,sun,mountains={value:null},monument){
   land.material.map.needsUpdate=true;
   return {yard,studio,boxPos,solid,parcels,allowed,surface,outer,horizon,act,cull,reflect:river.finish(),set beaconOn(on){beaconOn=on},water:(x,z)=>channel(x,z)>.1&&!onBridge(x,z)&&outer.deck(x,z)>2.78&&!outer.land(x,z),
     thinCrowns(low){for(const {g,thin} of crowns)g.setDrawRange(0,low?thin:Infinity)},
-    groundHeight,primeSectors,warmPaving(renderer){for(const texture of pavingTextures)renderer.initTexture(texture)},
+    groundHeight,
     swim(s){wake.value.set(s.x,s.z,s.yaw+(s.speed<0?PI:0),s.form==='orca'?clamp(abs(s.speed)/9)*clamp(1-s.y*1.7):0)},
     path:(x,z)=>x<-22||z>17||z<-16||x>32||x>15&&z>10?outer.road(x,z)-2.5:path(x,z),time,dark,lightAt,step(t,n,x,z){
     time.value=t;dark.value=n;shine.color.setScalar(1.5+n*4.3);

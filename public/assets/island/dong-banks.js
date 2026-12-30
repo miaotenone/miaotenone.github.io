@@ -99,20 +99,7 @@ function paintBanks(T,k,{bank,coast,islands,road,deck,strokes}){
 // A static riverside monument. Local +Z is the face; the locks sweep back
 // into the granite hillside. Bake the carved surfaces into one indexed mesh.
 function youthMonument(T,k){
-  if(k.monument){
-    const statue=k.monument.near;
-    statue.name='青年毛泽东艺术雕塑';
-    statue.position.set(135.8,0,-91.6);statue.rotation.y=-.64;
-    statue.castShadow=statue.receiveShadow=true;
-    statue.material.userData.cutaway=true;
-    k.yard.add(statue);
-    for(let x=-7.5;x<=7.5;x+=1.5){
-      const p=new T.Vector3(x,0,-.25).applyQuaternion(statue.quaternion).add(statue.position);
-      k.solid.push([p.x,p.z,Math.abs(x)>6?1.75:2.65]);
-    }
-    return;
-  }
-  // Offline fallback for an unavailable model.
+  // Use the same footprint while the detailed model loads or is offline.
   const {sin,cos,PI,abs,exp,pow}=Math,points=[],colors=[],indices=[];
   const stone=new T.Color(0xb8b4ac),V=T.Vector3;
   function surface(n,m,point){
@@ -132,7 +119,7 @@ function youthMonument(T,k){
       return carve&&c>0?carve(x,y,z,c):[x,y,z,tone];
     });
   }
-  loft([[.04,4.25,2.35,-4.1],[.56,4.1,2.32,-4],[1.13,3.8,2.18,-3.8],[1.75,3.32,1.78,-3.48],[2.3,2.58,1.18,-3.2],[2.95,1.54,.87,-2.6],[4,1.25,.7,-1.6]],32,.68);
+  loft([[.04,8.8,2.35,-2.8],[.56,8.6,2.32,-2.7],[1.13,8.3,2.18,-2.6],[1.75,7.2,1.78,-2.5],[2.3,4.1,1.18,-2.2],[2.95,1.54,.87,-2],[4,1.25,.7,-1.6]],32,.68);
   const profile=[[2.38,.12,1.68,1.35],[2.48,.66,1.96,.35],[2.72,1.04,2.03,-.5],[3.08,1.38,1.97,-1.12],[3.55,1.61,1.96,-1.54],[4.18,1.79,1.91,-1.87],[4.65,1.82,1.8,-1.95],[5.14,1.77,1.94,-1.99],[5.85,1.74,1.86,-1.88],[6.34,1.57,1.59,-1.69],[6.87,1.04,.91,-1.1],[7.12,.02,0,-.02]];
   const rows=[];
   for(let j=1;j<profile.length;j++){
@@ -172,6 +159,8 @@ function youthMonument(T,k){
     }
   }
   loft([[.1,3.12,.1,-4.25],[2.4,2.35,-.1,-4.25],[4.6,1.94,-.36,-3.17],[6.4,1.75,.25,-2.3],[7.12,1.09,.59,-1.49],[7.36,.07,.05,-.64]],28,.71);
+  // Keep the trailing locks inside the detailed model's rear collision line.
+  for(let i=2;i<points.length;i+=3)if(points[i]<-1.9)points[i]=-1.9+(points[i]+1.9)*.24;
   const geometry=new T.BufferGeometry();geometry.setIndex(indices);
   geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();
   const granite=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
@@ -185,9 +174,11 @@ function youthMonument(T,k){
       diffuseColor.rgb*=.92+.16*fleck-.18*(1.-smoothstep(.0,.72,min(edge.x,edge.y)));`);
   };
   const statue=new T.Mesh(geometry,granite);
-  statue.name='青年毛泽东艺术雕塑';statue.rotation.y=-.46;statue.position.set(135.8,.37,-91.6);statue.castShadow=statue.receiveShadow=true;k.yard.add(statue);
-  for(const x of [-2.75,0,2.75])for(const z of [-2.45,.52]){
-    const p=new V(x,0,z).applyQuaternion(statue.quaternion).add(statue.position);k.solid.push([p.x,p.z,1.72]);
+  statue.name='青年毛泽东艺术雕塑';statue.rotation.y=-.64;statue.position.set(135.8,0,-91.6);statue.castShadow=statue.receiveShadow=true;k.yard.add(statue);
+  if(k.monument)k.monument.mesh=statue;
+  for(let x=-7.5;x<=7.5;x+=1.5){
+    const p=new V(x,0,-.25).applyQuaternion(statue.quaternion).add(statue.position);
+    k.solid.push([p.x,p.z,Math.abs(x)>6?1.75:2.65]);
   }
 }
 

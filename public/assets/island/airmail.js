@@ -50,7 +50,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     }));
     return modules.get(name);
   }
-  const source={cafe:'tea-room',work:'ink-room',pier:'riverside-rooms',library:'riverside-rooms',light:'astral-rooms',camp:'astral-rooms',
+  const source={hearth:'hearth',loft:'loft',cafe:'tea-room',work:'ink-room',pier:'riverside-rooms',library:'riverside-rooms',light:'astral-rooms',camp:'astral-rooms',
     granary:'craft-rooms',silk:'craft-rooms',sunrise:'dawn-rooms',opera:'dawn-rooms'};
   function transition(fn,id){
     if(body.classList.contains('crossing'))return;
@@ -156,7 +156,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       if(inside||id==='home')$('#hints').classList.remove('used');
       if(id==='beach'&&driver)notify('向前走进海里，变身虎鲸！');
       if(fallback&&!home&&id!=='home')notify('当前是静态预览，可以回家或阅读文章。');
-    },id.startsWith('inside:')?id.slice(7):null);
+    },id.startsWith('inside:')?id.slice(7):Object.hasOwn(homeRooms,id)?id:null);
   }
   let resumeRoom;
   function arrive(){
@@ -513,9 +513,9 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     if(raining)rain(false);
     body.classList.remove('loading');
   }
-  async function prepareWalker(path){
+  async function prepareWalker(path,three){
       const [{loadAvatar},response]=await Promise.all([
-        import(asset+'island-avatar.js'),fetch(path,{mode:'same-origin',signal})
+        three.then(()=>import(asset+'island-avatar.js')),fetch(path,{mode:'same-origin',signal})
       ]);
       if(!response.ok)throw new Error(`Island walker: HTTP ${response.status}`);
       const walker=await loadAvatar(new File([await response.blob()],'walker.glb'));
@@ -558,23 +558,44 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     signal.addEventListener('abort',dispose,{once:true});
     return {near,far};
   }
+  function prepareGround(jobSignal){
+    // The main-thread copy of ground.js provides the synchronous fallback.
+    return new Promise(resolve=>{
+      let job;
+      try{job=new Worker(asset+'ground.js')}catch{return resolve()}
+      const cancel=()=>finish();
+      const timeout=setTimeout(cancel,12000);
+      function finish(terrain){
+        clearTimeout(timeout);jobSignal.removeEventListener('abort',cancel);
+        job.terminate();resolve(terrain);
+      }
+      job.onmessage=event=>finish(event.data);
+      job.onerror=event=>{event.preventDefault();cancel()};
+      jobSignal.addEventListener('abort',cancel,{once:true});
+    });
+  }
   async function world(){
     const canvas=$('#sea');
     try{
       if(!params.searchParams.has('still'))context=canvas.getContext('webgl2',{powerPreference:'high-performance'});
       if(!context){still();return}
-      await load('three.min');
-      if(signal.aborted)return;
-      const files=['posthouse','mailvan','shoal','print-light','villages','dawn-halls','north-court','hearth','loft','former','dong-banks','outer-isles','cove','island-drive','tide-map'];
-      const model=prepareMonument().catch(error=>{if(!signal.aborted)console.warn(error)});
-      const walker=await prepareWalker(canvas.dataset.walker);
-      if(signal.aborted){walker.dispose();return}
-      try{await Promise.all(files.map(load))}catch(error){walker.dispose();throw error}
-      const monument=await model;
+      const three=load('three.min');
+      const files=['ground','posthouse','mailvan','shoal','print-light','villages','dawn-halls','north-court','former','dong-banks','outer-isles','cove','island-drive','tide-map'];
+      const avatar=prepareWalker(canvas.dataset.walker,three);
+      let model;
+      const loadMonument=()=>model??=three.then(prepareMonument).catch(error=>{if(!signal.aborted)console.warn(error)});
+      if(destination==='orange')loadMonument();
+      const startup=new AbortController();
+      const cancel=()=>startup.abort();
+      signal.addEventListener('abort',cancel,{once:true});
+      let walker,terrain;
+      try{[walker,terrain]=await Promise.all([avatar,prepareGround(startup.signal),...files.map(load)])}
+      catch(error){avatar.then(value=>value.dispose(),()=>{});throw error}
+      finally{signal.removeEventListener('abort',cancel);startup.abort()}
       if(signal.aborted){walker.dispose();return}
       radar=tideMap({asset,host:$('#radar'),icon,signal,open:()=>activities.map(driver)});
       warmAudio();
-      driver=driveIsland(THREE,canvas,hud,walker,monument);
+      driver=driveIsland(THREE,canvas,hud,walker,loadMonument,terrain);
       mountQuality();
       // Choose the subject before the first draw so the van never flashes on a walking link.
       if(walkingPreview&&!destination)driver.startOnFoot();

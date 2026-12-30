@@ -123,8 +123,41 @@ test('invalid walker falls back with time, rooms, companion and album available'
   await expect(page.locator('#riverside-reader')).toBeVisible();
 });
 
-test('Orange Isle stays interactive when the monument download stalls', async ({ page }) => {
+test('courtyard overlaps world scripts with the walker and defers distant assets until travel', async ({ page }) => {
   test.setTimeout(120_000);
+  const requests: string[] = [];
+  page.on('request', request => requests.push(new URL(request.url()).pathname.split('/').pop()!));
+  let release!: () => void;
+  await page.addInitScript(() => {
+    window.Worker = class extends Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (String(url).endsWith('/ground.js')) this.addEventListener('message', ({ data }) => {
+          if (data.paving.length === 2048 ** 2 && data.data.length === 4 * 2048 ** 2)
+            performance.mark('terrain-ready');
+        });
+      }
+    };
+  });
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/dafeiyu-walker.glb', async route => { await hold; await route.continue(); });
+  await page.goto('./island/?walk', { waitUntil: 'domcontentloaded' });
+  try {
+    await page.waitForFunction(() => performance.getEntriesByName('terrain-ready').length > 0);
+    await expect.poll(() => requests).toEqual(expect.arrayContaining(['dafeiyu-walker.glb', 'cove.js']));
+  } finally { release(); }
+  await expect(page.locator('body')).not.toHaveClass(/loading/, { timeout: 90_000 });
+  await expect(page.locator('body')).not.toHaveClass(/still/);
+  expect(requests.filter(name => ['orange-isle.glb', 'hearth.js', 'loft.js'].includes(name))).toEqual([]);
+  await page.keyboard.press('m');
+  await page.locator('[data-stop="orange"]').dispatchEvent('click');
+  await expect(page.locator('#location')).toHaveText('橘子洲头', { timeout: 30_000 });
+  await expect.poll(() => requests.filter(name => name === 'orange-isle.glb')).toHaveLength(1);
+});
+
+test('Orange Isle stays interactive without workers and when the monument download stalls', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => { Object.defineProperty(window, 'Worker', { value: undefined }); });
   let requested = false;
   await page.route('**/orange-isle.glb', () => { requested = true; });
   await page.goto('./island/?walk&stop=orange', { waitUntil: 'domcontentloaded' });
@@ -152,6 +185,9 @@ test('walking route, map teleport, weather worker and island search', async ({ p
   await page.goto('./island/?walk&time=dawn&stop=orange');
   await expect(page.locator('#location')).toHaveText('橘子洲头', { timeout: 90_000 });
   await expect(page.locator('body')).not.toHaveClass(/crossing/, { timeout: 30_000 });
+  await page.waitForFunction(() => (window as typeof window & {
+    monument: { material: { map?: unknown } };
+  }).monument.material.map != null);
   const landmark = await page.evaluate(() => {
     const mesh = (window as typeof window & { monument: {
       visible: boolean; material: { map?: { image: { width: number } } };

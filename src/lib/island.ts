@@ -34,16 +34,17 @@ export async function mountIsland(base: string): Promise<() => void> {
     return (scene ? asset : base + 'covers/') + name + '.webp';
   };
   try {
-    for (const name of ['fish-friend', 'island-days', 'seabreeze', 'record-deck', 'airmail']) {
-      if (signal.aborted) return dispose;
-      await new Promise<void>((resolve, reject) => {
+    const scripts = ['fish-friend', 'island-days', 'seabreeze', 'record-deck', 'airmail'];
+    await Promise.all(scripts.map(name =>
+      new Promise<void>((resolve, reject) => {
         const script = document.createElement('script');
+        script.async = false; // Fetch together, execute in document order.
         script.src = asset + name + '.js';
         script.onload = () => resolve();
         script.onerror = () => reject(new Error(script.src));
         document.head.append(script);
-      });
-    }
+      })
+    ));
     if (!signal.aborted) await startIsland({ base, asset, signal, icon, icons, recordDeck, islandData, mountCamera });
   } catch (error) {
     if (signal.aborted) return dispose;
