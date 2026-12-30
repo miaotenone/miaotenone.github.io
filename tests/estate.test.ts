@@ -307,7 +307,7 @@ function visitXiaoju() {
     assert.ok(Math.abs(x)<1 && Math.abs(y)<1);
     return estate.pointCat(camera,x,y,false);
   };
-  return { T, scene, estate, update, centre, pick };
+  return { T, scene, estate, camera, update, centre, pick };
 }
 
 test('tapping a visible paw lifts that paw alone, then it comes back down on the cushion', () => {
@@ -330,6 +330,31 @@ test('tapping a visible paw lifts that paw alone, then it comes back down on the
     frames(80);
     assert.ok(Math.abs(paw.position.y-rest)<.01, 'paw did not settle');
   }
+});
+
+test('Xiaoju settles between visits even when the wide walking view leaves the study', () => {
+  const { scene, estate, camera, update } = visitXiaoju();
+  const paw = scene.getObjectByName('小橘 · 前爪'), head = scene.getObjectByName('小橘 · 头');
+  const rest = paw.position.y;
+  let t = 0;
+  function revisit() {
+    estate.watch(camera,null);
+    camera.position.z = 25.31;
+    for (let i=0;i<180;i++) update(t+=1/30);
+    estate.watch(camera,'cat');
+    estate.act('wake');
+    update(t+=1/60);
+  }
+  estate.act('paw',{paw:-1});
+  for (let i=0;i<10;i++) update(t+=1/30);
+  assert.ok(paw.position.y > rest+.095);
+  revisit();
+  assert.ok(Math.abs(paw.position.y-rest)<.01, 'paw still raised on the first frame back');
+  estate.act('pet',{x:-.12});
+  for (let i=0;i<10;i++) update(t+=1/30);
+  assert.ok(head.position.x < -.025);
+  revisit();
+  assert.ok(Math.abs(head.position.x)<.005, 'still leaning into the previous stroke');
 });
 
 test('only the sleeping cat can be stroked, not the empty cushion or the put-away feather', () => {

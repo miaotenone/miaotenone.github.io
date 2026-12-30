@@ -387,7 +387,7 @@ function makeManor(T,estate){
 
   const shutter=new T.Group(),shade=glow.clone();
   const perch=estate.furniture.find(f=>f.id==='cat');
-  let cat;
+  let cat,lastCat;
   // Reuse the same two lights in every room. Coordinates mark the occupied
   // bays, often several metres from the geometric centre of the building.
   const key=new T.PointLight(0xffd8a4,0,14,1.65),fill=new T.PointLight(0xffbb7d,0,12,1.65);
@@ -847,7 +847,9 @@ function makeManor(T,estate){
         cat=makeXiaoju(T);
         cat.root.position.set(perch.x,.557,perch.z);root.add(cat.root);
       }
-      cat.update(t,dt,walkerX-perch.x,walkerZ-perch.z);
+      // A wide walking view can skip the study for several seconds between visits.
+      cat.update(t,lastCat===undefined?dt:Math.max(0,t-lastCat),walkerX-perch.x,walkerZ-perch.z);
+      lastCat=t;
     }
   }
   return {root,update,act,get kitten(){return cat?.kitten}};
