@@ -399,6 +399,26 @@ test('walk through the opened gate and climb, resume and descend the library sta
   expect(errors).toEqual([]);
 });
 
+test('leaving an unfinished note to visit Xiaoju saves it and lets the close-up animate', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=hearth');
+  await page.keyboard.press('e');
+  await page.locator('[data-study=note]').click();
+  await page.locator('#lineNote').fill('窗边的小橘睡着了。');
+  // The desk is still reachable with the note open and focus on 收笔.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('e');
+  await page.getByRole('button', { name: '陪小橘' }).click();
+  const clock = () => page.evaluate(() => (window as any).exploration.state.t);
+  const start = await clock();
+  await page.getByRole('button', { name: '摸摸头' }).click();
+  await frames(page);
+  expect(await clock()).toBeGreaterThan(start);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#writing')).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem('dirj-posthouse:window-note'))).toBe('窗边的小橘睡着了。');
+  expect(errors).toEqual([]);
+});
+
 test('play with Xiaoju from the desk and the cushion without losing the walking lens or time', async ({ page }) => {
   const errors = await open(page, 'walk&stop=hearth&time=dawn');
   await page.keyboard.press('i');

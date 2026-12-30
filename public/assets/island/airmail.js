@@ -302,7 +302,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   function observe(kind){
     const stars=kind==='scope',cat=kind==='cat';
     let guide=false,zoom=false;
-    radio.expand(false);showTimes(false);breeze.clear();
+    putAway();radio.expand(false);showTimes(false);breeze.clear();
     body.classList.add('observing');lookout.hidden=false;
     trace.hidden=magnify.hidden=cat;catTools.hidden=!cat;
     lookout.setAttribute('aria-label',cat?'陪小橘':'观景');
