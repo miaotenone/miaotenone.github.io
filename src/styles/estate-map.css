@@ -1,0 +1,83 @@
+/* The reader and pocket chart share the existing atlas gesture and HUD layout. */
+dialog:has(#paper .estate-book .ink-chart) {
+  --pine:#294d43; --seal:#993e2c; --silk:#fff9e7;
+  width:min(1000px,calc(100vw - 12px),calc(94dvh + 234px));
+  max-height:97dvh; padding:0; color:var(--pine); border:1px solid #776844;
+  background:repeating-linear-gradient(94deg,#99733805 0 1px,transparent 1px 5px),linear-gradient(115deg,#f9f4e2,#eae2cb);
+  box-shadow:inset 0 0 0 4px #ede6d0,inset 0 0 0 5px #a49168,0 20px 80px #13211e66;
+}
+dialog:has(#paper .estate-book)::backdrop {background:#182c286e;backdrop-filter:blur(5px)}
+dialog:has(#paper .estate-book) #dismiss {background:var(--pine);color:#fff9e7;border-color:#afa47d;z-index:2}
+#paper:has(.estate-book .ink-chart) {display:block;padding:14px;line-height:1.4}
+.estate-book header,.estate-book header div,.estate-choice,.estate-book .map-head {display:flex;align-items:center}
+.estate-book header {padding-right:44px;margin-bottom:10px;gap:clamp(10px,3vw,32px)}
+#paper .estate-book h2 {margin:0;font:700 clamp(21px,4vw,30px)/1 var(--brush);letter-spacing:.1em;color:var(--pine)}
+.estate-book header div {border:1px solid #9e956f;border-radius:3px;overflow:hidden}
+#paper .estate-book button {font:700 15px/1.2 var(--brush);color:var(--pine);padding:6px 12px;min-height:36px;touch-action:manipulation}
+#paper .estate-book button:is(:hover,:focus-visible):enabled {background:#d6dac4;color:#213d36}
+#paper .estate-book button[aria-pressed=true],#paper .estate-book button[data-travel] {color:var(--silk);background:var(--seal)}
+#paper .estate-book button[data-travel]:disabled {background:#696f61;cursor:default}
+#paper .estate-book button:focus-visible,dialog:has(#paper .estate-book) #dismiss:focus-visible {outline:3px solid #11669a;outline-offset:-3px}
+.estate-leaf {display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,33%,340px);align-items:center;gap:14px}
+.estate-plate {min-width:0}
+#paper .estate-book .estate-chart {border:1px solid #84785d;box-shadow:0 0 0 2px #b3ae9380;overflow:clip;touch-action:none}
+.estate-art {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.estate-chart::before {content:'北';position:absolute;top:9px;left:9px;z-index:1;pointer-events:none;color:#fff9ea;background:#914431;border:3px double #f6efd8;padding:3px 5px;font-weight:bold}
+#paper .estate-book .estate-chart .atlas-sheet button[data-stop] {
+  width:clamp(24px,5cqw,32px);height:auto;aspect-ratio:1;min-height:0;padding:0;justify-content:center;
+  border:1px solid #fffbe7;border-radius:50%;background:#365c50;color:#fffbe7;box-shadow:0 1px 3px #173d33aa;
+  font:700 clamp(12px,2.6cqw,16px)/1 Georgia,serif;letter-spacing:0;touch-action:none;
+}
+#paper .estate-book .estate-chart .atlas-sheet button[data-stop][aria-pressed=true] {background:var(--seal);box-shadow:0 0 0 3px #fff3ca,0 0 0 5px var(--seal)}
+#paper .estate-book .estate-chart .atlas-sheet button[data-stop]:focus-visible {outline:3px solid #11669a;outline-offset:1px}
+#paper .estate-book .estate-chart .you {z-index:1;width:clamp(21px,5cqw,32px);background:none;box-shadow:none;filter:drop-shadow(0 1px 2px #392b19aa)}
+.estate-key {min-width:0;align-self:stretch;display:flex;flex-direction:column;gap:9px}
+#paper .estate-book .estate-key .map-head {margin:0;padding:0;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:14px}
+#paper .estate-book .atlas-tools {background:#f7f1df;border-color:#afa583;margin:0}
+#paper .estate-book .atlas-tools button {padding:0;font-size:18px;color:var(--pine)}
+#paper .estate-book .atlas-tools button:last-child {border-color:#afa583;font-size:14px}
+#paper .estate-book .atlas-tools output {color:var(--pine)}
+.estate-choice {justify-content:space-between;border-block:1px solid #998c655e;padding:8px 0;gap:6px;font-weight:bold}
+#paper .estate-choice button {flex:none;border-radius:3px;letter-spacing:.15em}
+.estate-key nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:3px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;touch-action:pan-y}
+#paper .estate-key nav button {display:flex;align-items:center;gap:6px;text-align:left;padding:5px 3px;border-radius:3px;min-height:38px;font-size:14px}
+.estate-key small {flex:none;width:22px;font:700 13px/22px Georgia,serif;text-align:center;border-radius:50%;background:#365c50;color:#fffbe7}
+.estate-key [aria-pressed=true] small {background:#fffbe7;color:var(--seal)}
+@media(min-width:721px),(orientation:landscape) and (max-height:520px) {
+  .estate-key nav {height:0;flex:1 1 auto;min-height:80px}
+}
+@media(max-width:720px) and (min-height:521px),(orientation:portrait) and (max-width:720px) {
+  .estate-leaf {display:block}
+  .estate-plate {max-width:min(100%,52dvh);margin:auto}
+  .estate-key {margin-top:9px;gap:5px}
+  .estate-key nav {max-height:clamp(90px,calc(45dvh - 178px),26dvh)}
+  .estate-choice {padding:4px 0}
+}
+@media(max-width:360px),(max-height:520px) {
+  #paper:has(.estate-book .ink-chart) {padding:10px}
+  #paper .estate-book .atlas-tools output {display:none}
+  #paper .estate-key nav button {font-size:13px;gap:3px}
+  .estate-book header {margin-bottom:6px}
+}
+@media(orientation:landscape) and (max-height:520px) {
+  dialog:has(#paper .estate-book .ink-chart) {width:min(calc(100vw - 12px),calc(95dvh + 220px))}
+  .estate-leaf {grid-template-columns:minmax(0,1fr) min(48vw,270px);gap:9px}
+  .estate-key {gap:3px}.estate-choice {padding:2px 0;font-size:13px}
+}
+#radar.estate-radar .tide-open::before {
+  background:repeating-conic-gradient(#dfcc9c 0deg 1deg,transparent 1deg 10deg),#345449;
+  box-shadow:0 0 0 1px #2a4138,inset 0 0 0 2px #e3d2a7;
+}
+#radar.estate-radar .tide-glass {box-shadow:0 0 0 1px #dcd4b6}
+#radar.estate-radar canvas {width:100%;height:100%;display:block}
+#radar.estate-radar .tide-north b {background:#94412f;box-shadow:0 0 0 1px #f6edce}
+#radar.estate-radar button:not(.tide-open) {
+  background:#2c5046;color:#fff8de;border:1px solid #d9c69b;box-shadow:0 2px 5px #17372d66;
+  font:700 19px/1 var(--brush);min-width:32px;min-height:32px;
+}
+#radar.estate-radar button:disabled {opacity:.6}
+#radar.estate-radar button:focus-visible {outline:3px solid #fff9ea;outline-offset:2px}
+@media(pointer:coarse) {#radar.estate-radar button:not(.tide-open) {min-width:36px;min-height:36px}}
+@media (orientation:portrait) and (max-width:600px) {
+  body #hud #radar.estate-radar {top:auto;bottom:calc(var(--bottom) + 70px)}
+}
