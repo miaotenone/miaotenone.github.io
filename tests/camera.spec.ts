@@ -179,6 +179,31 @@ test('an upstairs return can retry loading terrain for the parked car after a do
   expect(errors.filter(error => !error.includes('net::ERR_FAILED'))).toEqual([]);
 });
 
+test('a van waits on the west bridge for missing ground and drives on after retry', async ({ page }) => {
+  await page.route('**/cove.js', route => route.abort(), {times: 1});
+  const errors = await open(page);
+  const failed = page.waitForEvent('requestfailed', req => req.url().endsWith('/cove.js'));
+  await page.evaluate(() => {
+    const d = (window as any).exploration;
+    const approach = {x: -181, z: -81, yaw: -Math.PI / 2};
+    if (!d.restore({...d.snapshot(), ...approach, form: 'car', van: approach})) throw Error('invalid approach');
+    // Advance to the last plank and drive east towards the granary.
+    Object.assign(d.state, {x: -124.05, speed: 7});
+    d.key('w', true);
+  });
+  await failed;
+  await frames(page);
+  const waiting = await snapshot(page);
+  expect(waiting.form).toBe('car');
+  expect(waiting.position[0]).toBeGreaterThanOrEqual(-124.05);
+  expect(waiting.position[0]).toBeLessThanOrEqual(-124);
+  await page.evaluate(() => (window as any).exploration.lake());
+  await page.waitForFunction(() => (window as any).exploration.state.x > -123.5);
+  await page.keyboard.up('w');
+  expect((await snapshot(page)).form).toBe('car');
+  expect(errors.filter(error => !error.includes('net::ERR_FAILED'))).toEqual([]);
+});
+
 test('a lake stop without a dry landing cannot displace the walker or the parked car', async ({ page }) => {
   const errors = await open(page, 'walk&room=library');
   const result = await page.evaluate(async () => {

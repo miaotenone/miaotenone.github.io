@@ -9,9 +9,10 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   const estate=estateWorld(T,scene),outer=outerIsles(T),parcels=[],dark={value:0};
   const {bounds}=islandCoast;
   const nearLake=(x,z,pad=0)=>abs(x)<=180+pad&&abs(z)<=170+pad;
-  const terrain=(x,z)=>islandCoast.land(x,z)?1:nearLake(x,z)&&isle?isle.surface(x,z):-1;
+  // Missing lake geometry is unknown, distinct from open water (-1).
+  const terrain=(x,z)=>islandCoast.land(x,z)?1:nearLake(x,z)?isle?.surface(x,z):-1;
   const allowed=(x,z)=>terrain(x,z)===1;
-  let isle,house,loadingLake,retryAt=0;
+  let isle,house,loadingLake,retryAt=0,lakeHintAt=0;
   scene.add(van.root);
   function lake(){
     if(isle)return Promise.resolve();
@@ -770,7 +771,15 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       }
       s.level=level;
     }
-    const surface=terrain(s.x,s.z);
+    let surface=terrain(s.x,s.z);
+    if(surface===undefined){
+      // Keep the last supported pose while surroundings() loads or retries.
+      s.x=oldX;s.z=oldZ;s.speed=0;surface=terrain(oldX,oldZ);
+      if(s.t>=lakeHintAt){
+        hud.notify(s.t<retryAt?'内湖载入失败，稍后重试。':'正在载入内湖，请稍候。');
+        lakeHintAt=s.t+4;
+      }
+    }
     const land=surface===1,wet=surface===-1;
     if(!estate.inside(s.x,s.z))s.level=land?islandCoast.elevation(s.x,s.z):0;
     if(land&&!gardenRide()&&(!estate.inside(s.x,s.z)||s.level===0)){
