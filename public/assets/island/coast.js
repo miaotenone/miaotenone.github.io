@@ -1,0 +1,274 @@
+// One survey for the map, vehicle grip, planting setbacks and shoreline mesh.
+const islandCoast=(()=>{
+  const {sin,cos,PI,abs,min,max,hypot,floor}=Math;
+  const clamp=t=>max(0,min(1,t));
+  const lake=(x,z)=>abs(x)<=180 && abs(z)<=170;
+  const outline=[];
+  for(let i=0;i<=256;i++){
+    const a=PI*(i/256-.5),z=820*sin(a),c=cos(a);
+    const surf=17*sin(13*a)+10*cos(27*a)+5*sin(63*a)+3*cos(119*a);
+    outline.push([-716+1060*c+surf,z+surf*sin(a)*.38]);
+  }
+  for(let i=1;i<192;i++){
+    const a=PI*i/192,z=820*cos(a);
+    outline.push([-699-151*sin(a)**.34+14*sin(z*.031)+7*cos(z*.068)+3*sin(z*.157),z]);
+  }
+
+  // Pre-bin coastline edges and lane capsules so movement only visits local segments.
+  const shore=new Map(),lanes=new Map();
+  function index(map,key,item){
+    if(!map.has(key))map.set(key,[]);
+    map.get(key).push(item);
+  }
+  outline.forEach(([x,z],i)=>{
+    const [u,v]=outline[(i+1)%outline.length];
+    for(let j=floor(min(z,v)/32);j<=floor(max(z,v)/32);j++)index(shore,j,[x,z,u,v]);
+  });
+  function inside(x,z){
+    let hit=false;
+    for(const [a,b,u,v] of shore.get(floor(z/32))||[]){
+      if((b>z)!==(v>z) && x<a+(u-a)*(z-b)/(v-b))hit=!hit;
+    }
+    return hit;
+  }
+  // Round bends while retaining the surveyed junctions.
+  function curve(points,loop=false){
+    const out=[],n=points.length;
+    const at=i=>points[loop?(i+n)%n:max(0,min(n-1,i))];
+    for(let i=0;i<n-1+Number(loop);i++){
+      const a=at(i-1),b=at(i),c=at(i+1),d=at(i+2);
+      for(let j=0;j<10;j++){
+        const t=j/10,s=1-t;
+        out.push(b.map((v,k)=>v*s*s*(1+2*t)+c[k]*t*t*(1+2*s)+
+          .5*t*s*(s*(c[k]-a[k])-t*(d[k]-v))));
+      }
+    }
+    return [...out,loop?points[0]:points[n-1]];
+  }
+  const roads=[
+    curve([[-764,-75],[-756,-284],[-701,-549],[-541,-680],[-292,-621],[-76,-511],
+      [117,-363],[231,-194],[259,10],[219,204],[88,385],[-139,537],[-338,639],
+      [-566,663],[-711,537],[-756,303],[-764,75]],true),
+    [[-764,-75],[-576,-75],[-576,75],[-764,75]],
+    [[-670,64],[-670,75],...curve([[-670,102],[-620,126],[-533,106],[-454,37],
+      [-385,15],[-284,-64],[-219,-81]]),[-180,-81],[-139,-81],[-124,-81]],
+    curve([[-576,-75],[-537,-184],[-395,-244],[-202,-220],[-76,-253],[117,-363]]),
+    curve([[-620,126],[-529,275],[-349,319],[-202,257],[-53,236],[88,385]])
+  ];
+  const widths=[3.6,2.6,3.25,1.9,1.9];
+  const cell=(i,j)=>i*128+j;
+  roads.forEach((path,k)=>path.slice(1).forEach(([u,v],i)=>{
+    const [x,z]=path[i],dx=u-x,dz=v-z,len=dx*dx+dz*dz;
+    const segment={x,z,dx,dz,len,w:widths[k]};
+    for(let a=floor((min(x,u)-16)/32);a<=floor((max(x,u)+16)/32);a++)
+      for(let b=floor((min(z,v)-16)/32);b<=floor((max(z,v)+16)/32);b++)index(lanes,cell(a,b),segment);
+  }));
+  function road(x,z,pad=0){
+    if(lake(x,z) && x>-124+pad)return false;
+    for(const s of lanes.get(cell(floor(x/32),floor(z/32)))||[]){
+      const a=x-s.x,b=z-s.z,t=clamp((a*s.dx+b*s.dz)/s.len);
+      if((a-t*s.dx)**2+(b-t*s.dz)**2<=(s.w+pad)**2)return true;
+    }
+    return false;
+  }
+  const land=(x,z)=>lake(x,z)?road(x,z):inside(x,z);
+
+  function build(T){
+    const group=new T.Group(),tiles=new Map(),palette=new Map();
+    let seed=74351;
+    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    const color=hex=>{
+      if(!palette.has(hex))palette.set(hex,new T.Color(hex));
+      return palette.get(hex);
+    };
+    function mesh(geo,mat,name){
+      const obj=new T.Mesh(geo,mat);
+      obj.name=name;
+      group.add(obj);
+      return obj;
+    }
+    const sea=mesh(new T.PlaneGeometry(12000,12000),new T.MeshBasicMaterial({color:0x599ca6}),'Sea');
+    sea.rotation.x=-PI/2;
+    sea.position.y=-.83;
+
+    // Cut the water footprints before triangulation. World-space UVs keep grass
+    // grain continuous even across the long triangles beside the canal.
+    const rect=(x,z,w,h)=>[[x-w,z-h],[x+w,z-h],[x+w,z+h],[x-w,z+h]];
+    const rings=[outline,rect(0,0,180,170),rect(-670,0,15,13),rect(-736,0,13,25)];
+    const vectors=rings.map(r=>r.map(([x,z])=>new T.Vector2(x,z)));
+    const faces=T.ShapeUtils.triangulateShape(vectors[0],vectors.slice(1));
+    const lawn=new T.BufferGeometry(),points=rings.flat();
+    lawn.setAttribute('position',new T.Float32BufferAttribute(points.flatMap(([x,z])=>[x,0,z]),3));
+    lawn.setAttribute('uv',new T.Float32BufferAttribute(points.flatMap(([x,z])=>[x/64,z/64]),2));
+    lawn.setIndex(faces.flatMap(([a,b,c])=>[a,c,b]));
+    lawn.computeVertexNormals();
+    const pixels=new Uint8Array(256*256*4);
+    for(let i=0;i<65536;i++){
+      const x=(i%256)*PI/128,z=floor(i/256)*PI/128;
+      const n=9*cos(x+sin(z*2))*sin(3*z+x)+5*sin(9*x+2*z)*cos(7*z)+17*(rand()-.5);
+      pixels.set([139+n,169+n,102+n*.7,255],i*4);
+    }
+    const grass=new T.DataTexture(pixels,256,256);
+    grass.wrapS=grass.wrapT=T.RepeatWrapping;
+    grass.colorSpace=T.SRGBColorSpace;
+    grass.generateMipmaps=true;
+    grass.magFilter=T.LinearFilter;
+    grass.minFilter=T.LinearMipmapLinearFilter;
+    grass.needsUpdate=true;
+    mesh(lawn,new T.MeshLambertMaterial({map:grass}),'Meadow').receiveShadow=true;
+
+    // Static, spatial batches: a grove or an entire headland costs one draw.
+    function tile(x,z){
+      const key=cell(floor(x/192),floor(z/192));
+      if(!tiles.has(key))tiles.set(key,{xyz:[],rgb:[]});
+      return tiles.get(key);
+    }
+    function tri(batch,a,b,c,tint){
+      batch.xyz.push(...a,...b,...c);
+      const {r,g,b:blue}=color(tint);
+      batch.rgb.push(r,g,blue,r,g,blue,r,g,blue);
+    }
+    function quad(batch,a,b,c,d,tint){
+      tri(batch,a,b,c,tint);
+      tri(batch,c,d,a,tint);
+    }
+    function ribbon(path,w,y,tint){
+      let left,right;
+      const normals=path.slice(1).map(([x,z],i)=>{
+        const [a,b]=path[i],length=hypot(x-a,z-b);
+        return [(z-b)/length,(a-x)/length];
+      });
+      const closed=path[0]===path[path.length-1];
+      path.forEach(([x,z],i)=>{
+        const [a,b]=normals[i-1]||(closed?normals.at(-1):normals[0]);
+        const [u,v]=normals[i]||(closed?normals[0]:normals.at(-1));
+        const scale=w/max(.5,1+a*u+b*v),dx=(a+u)*scale,dz=(b+v)*scale;
+        const l=[x+dx,y,z+dz],r=[x-dx,y,z-dz];
+        if(i)quad(tile(x,z),left,right,r,l,tint);
+        left=l;right=r;
+      });
+    }
+    const streams=[
+      curve([[-507,-477],[-543,-413],[-510,-361],[-536,-289],[-461,-243],[-412,-186],[-326,-154],[-287,-110],[-180,-123]]),
+      curve([[-357,508],[-279,464],[-247,393],[-166,367],[-129,305],[-53,283],[11,215],[76,170]])
+    ];
+    streams.forEach(path=>{
+      ribbon(path,5.2,.007,0xaeb77b);
+      ribbon(path,3.6,.012,0x63aba6);
+      ribbon(path,2.2,.016,0x529b9e);
+    });
+    roads.forEach((path,i)=>{
+      const y=.028+.006*i;
+      ribbon(path,widths[i],y,0xb29972);
+      ribbon(path,widths[i]-.46,y+.003,i<3?0xdac49d:0xc9b287);
+    });
+    const bridge=tile(-150,-81);
+    for(let x=-180;x<-124;x++){
+      quad(bridge,[x,.052,-84.25],[x,.052,-77.75],[x+.96,.052,-77.75],[x+.96,.052,-84.25],
+        rand()<.5?0xb68b62:0xc09870);
+    }
+
+    // Stacked irregular sections give each ridge, crown and stem a continuous silhouette.
+    function section(x,z,y,rx,rz,n,phase,rough=0){
+      return Array.from({length:n},(_,i)=>{
+        const a=phase+i*2*PI/n,k=1-rough*rand();
+        return [x+rx*k*cos(a),y,z+rz*k*sin(a)];
+      });
+    }
+    function join(batch,lower,upper,tint){
+      lower.forEach((p,i)=>{
+        const j=(i+1)%lower.length;
+        quad(batch,p,upper[i],upper[j],lower[j],tint);
+      });
+    }
+    function stem(x,z,y,r,h,tint,n=5){
+      join(tile(x,z),section(x,z,y,r,r,n,0),section(x,z,y+h,r*.78,r*.78,n,0),tint);
+    }
+    for(let x=-179;x<-138;x+=5)for(const z of [-84,-78]){
+      stem(x,z,-1,.19,1.96,0x79553e);
+      stem(x,z,.96,.24,.1,0xd8ae77);
+    }
+    for(const z of [-84,-78]){
+      const rail=mesh(new T.BoxGeometry(40,.14,.15),new T.MeshLambertMaterial({color:0x906345}),'Bridge rail');
+      rail.position.set(-159,.79,z);
+    }
+    // A narrow sand shelf, a dark undercut and a pale tide line.
+    const edge=outline.map(([x,z])=>[x,.018,z]);
+    const inset=outline.map(([x,z])=>{
+      const s=.982+.009*rand();
+      return [-350+(x+350)*s,.018,z*s];
+    });
+    edge.forEach((p,i)=>{
+      const j=(i+1)%edge.length,q=edge[j],batch=tile(p[0],p[2]);
+      quad(batch,p,q,inset[j],inset[i],rand()<.5?0xdac898:0xd4c393);
+      quad(batch,p,q,[q[0],-1,q[2]],[p[0],-1,p[2]],0x988366);
+    });
+    ribbon([...outline,outline[0]],2.6,-.78,0xa4d4c3);
+
+    const ridges=[[-595,-442,96,79,83],[-469,-518,125,81,136],[-345,-473,112,91,110],
+      [-240,-414,107,68,92],[-114,-365,77,62,61],[-681,405,55,86,62],
+      [-546,483,104,113,115],[-425,524,99,75,89],[-309,550,75,53,54],
+      [24,-339,48,52,57],[104,292,57,48,49]];
+    for(const [x,z,rx,rz,h] of ridges){
+      const batch=tile(x,z),phase=rand()*PI;
+      let base=section(x,z,-.3,rx,rz,17,phase,.22);
+      for(const [t,r,tint] of [[.19,.78,0x678960],[.43,.59,0x577964],[.65,.41,0x58716b],
+        [.83,.24,0x76847b],[.94,.12,0x93998b],[1,0,0xb6b7a1]]){
+        const top=section(x+rx*t*.22,z-rz*t*.16,h*t,rx*r,rz*r,17,phase+t*.24,.37);
+        for(const v of top)v[1]+=h*r*.16*rand();
+        join(batch,base,top,tint);
+        base=top;
+      }
+    }
+    const broad=[0x59874f,0x719849,0x42795a,0x82a454,0x638e59,0xb3a44f];
+    function crown(x,z,y,r,h,tint){
+      const phase=rand()*PI,batch=tile(x,z);
+      const rim=section(x,z,y,r,r*.87,6,phase,.24);
+      const peak=[x+.12*r,y+h,z];
+      rim.forEach((p,i)=>{
+        const q=rim[(i+1)%6];
+        tri(batch,p,peak,q,tint);
+        tri(batch,p,q,[x,y-.32*r,z],tint);
+      });
+    }
+    function nearStream(x,z){
+      return streams.some(path=>path.some(([a,b])=>(a-x)**2+(b-z)**2<144));
+    }
+    for(let i=0;i<7400;i++){
+      const x=-860+rand()*1220,z=-816+rand()*1632;
+      const density=sin(x*.026+sin(z*.043))+cos(z*.032+x*.013)+.54*sin(x*.081-z*.058);
+      if(density<rand()*1.5-.64 || !inside(x,z) || road(x,z,6) ||
+        (abs(x+670)<132 && abs(z)<102) || (abs(x)<191 && abs(z)<181) ||
+        ridges.some(([a,b,w,d])=>((x-a)/w)**2+((z-b)/d)**2<.91) || nearStream(x,z))continue;
+      const h=5+rand()*9;
+      if(x<-320 && abs(z)<265 && density>1){
+        for(let j=0;j<4;j++){
+          const a=x+rand()*4-2,b=z+rand()*4-2,k=h*(.65+.5*rand());
+          stem(a,b,0,.13,k,0x829349,4);
+          crown(a,b,k*.7,1.32,1.6,0x659240);
+          crown(a,b,k*.94,1,1.45,0x8baa46);
+        }
+      }else if(abs(z)>350 || x>164){
+        stem(x,z,0,.26,h*.55,0x73563d);
+        crown(x,z,h*.37,h*.26,h*.51,0x346958);
+        crown(x,z,h*.61,h*.2,h*.46,0x487d60);
+      }else{
+        stem(x,z,0,.36,h*.72,0x78553b);
+        const tint=broad[floor(rand()*broad.length)];
+        crown(x,z,h*.65,h*.38,h*.31,tint);
+        crown(x+.13*h,z,h*.83,h*.29,h*.26,tint);
+      }
+    }
+    const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true});
+    for(const {xyz,rgb} of tiles.values()){
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+      geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      mesh(geo,material,'Coast tile');
+    }
+    return group;
+  }
+  return {outline,roads,land,road,build};
+})();
