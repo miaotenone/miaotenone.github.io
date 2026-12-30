@@ -133,7 +133,9 @@ const islandCoast=(()=>{
       group.add(obj);
       return obj;
     }
-    const sea=mesh(new T.PlaneGeometry(18000,18000),new T.MeshBasicMaterial({color:0x599ca6}),'Sea');
+    // Clipping two island-wide triangles can put the sea in front of the
+    // moon pond at eye level. Keep depth interpolation local to 1 km cells.
+    const sea=mesh(new T.PlaneGeometry(18000,18000,18,18),new T.MeshBasicMaterial({color:0x599ca6}),'Sea');
     sea.rotation.x=-PI/2;
     // The inner lake supplies its own reflections, foam and wakes at -0.85 m.
     sea.position.y=-.96;

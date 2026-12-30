@@ -444,6 +444,20 @@ test('the front court and pond paths stay warmly lit on the walk out and back', 
   expect(errors).toEqual([]);
 });
 
+test('the moon pond darkens at night instead of showing the ocean below it', async ({ page }) => {
+  await page.setViewportSize({ width: 680, height: 400 });
+  const errors = await open(page, 'walk&stop=home');
+  await nightView(page, -670, 14.18, 0);
+  // Look down the path at the water between the south bank and the bridge.
+  const water = () => meanColor(page, 290, 257, 100, 63);
+  const night = await water();
+  await page.evaluate(() => (window as any).exploration.day(2));
+  await frames(page);
+  const noon = await water();
+  expect(noon[1] - night[1], 'pond light from midnight to noon').toBeGreaterThan(25);
+  expect(errors).toEqual([]);
+});
+
 test('the bridge windows look warm in both directions while the stone stays moonlit', async ({ page }) => {
   const errors = await open(page, 'walk&stop=home');
   for (const yaw of [-Math.PI/2, Math.PI/2]) {
