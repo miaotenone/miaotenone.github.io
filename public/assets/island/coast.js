@@ -228,12 +228,12 @@ const islandCoast=(()=>{
         if(walkable){slope(p,upper[i],upper[j]);slope(upper[j],lower[j],p)}
       });
     }
-    function stem(x,z,y,r,h,tint,n=5){
-      join(tile(x,z),section(x,z,y,r,r,n,0),section(x,z,y+h,r*.78,r*.78,n,0),tint);
+    function stem(batch,x,z,y,r,h,tint,n=5){
+      join(batch,section(x,z,y,r,r,n,0),section(x,z,y+h,r*.78,r*.78,n,0),tint);
     }
     for(let x=-179;x<-138;x+=5)for(const z of [-84,-78]){
-      stem(x,z,-1,.19,1.96,0x79553e);
-      stem(x,z,.96,.24,.1,0xd8ae77);
+      stem(bridge,x,z,-1,.19,1.96,0x79553e);
+      stem(bridge,x,z,.96,.24,.1,0xd8ae77);
     }
     for(const z of [-84,-78]){
       const rail=mesh(new T.BoxGeometry(40,.14,.15),new T.MeshLambertMaterial({color:0x906345}),'Bridge rail');
@@ -276,54 +276,79 @@ const islandCoast=(()=>{
         base=top;
       }
     }
-    const broad=[0x59874f,0x719849,0x42795a,0x82a454,0x638e59,0xb3a44f];
-    function crown(x,z,y,r,h,tint){
-      const phase=rand()*PI,batch=tile(x,z);
-      const rim=section(x,z,y,r,r*.87,6,phase,.24);
-      const peak=[x+.12*r,y+h,z];
-      rim.forEach((p,i)=>{
-        const q=rim[(i+1)%6];
-        tri(batch,p,peak,q,tint);
-        tri(batch,p,q,[x,y-.32*r,z],tint);
-      });
-    }
-    function nearStream(x,z){
-      return streams.some(path=>path.some(([a,b])=>(a-x)**2+(b-z)**2<144));
-    }
-    for(let i=0;i<7400;i++){
-      const x=-860+rand()*1220,z=-816+rand()*1632;
-      const density=sin(x*.026+sin(z*.043))+cos(z*.032+x*.013)+.54*sin(x*.081-z*.058);
-      if(density<rand()*1.5-.64 || !inside(x,z) || road(x,z,6) ||
-        (abs(x+670)<132 && abs(z)<102) || (abs(x)<191 && abs(z)<181) ||
-        ridges.some(([a,b,w,d])=>((x-a)/w)**2+((z-b)/d)**2<.91) || nearStream(x,z))continue;
-      const h=5+rand()*9;
-      if(x<-320 && abs(z)<265 && density>1){
-        for(let j=0;j<4;j++){
-          const a=x+rand()*4-2,b=z+rand()*4-2,k=h*(.65+.5*rand());
-          stem(a,b,0,.13,k,0x829349,4);
-          crown(a,b,k*.7,1.32,1.6,0x659240);
-          crown(a,b,k*.94,1,1.45,0x8baa46);
-        }
-      }else if(abs(z)>350 || x>164){
-        stem(x,z,0,.26,h*.55,0x73563d);
-        crown(x,z,h*.37,h*.26,h*.51,0x346958);
-        crown(x,z,h*.61,h*.2,h*.46,0x487d60);
-      }else{
-        stem(x,z,0,.36,h*.72,0x78553b);
-        const tint=broad[floor(rand()*broad.length)];
-        crown(x,z,h*.65,h*.38,h*.31,tint);
-        crown(x+.13*h,z,h*.83,h*.29,h*.26,tint);
-      }
-    }
     const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true});
-    for(const {xyz,rgb} of tiles.values()){
+    function bake({xyz,rgb},name){
       const geo=new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
       geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
       geo.computeVertexNormals();
       geo.computeBoundingSphere();
-      mesh(geo,material,'Coast tile');
+      return mesh(geo,material,name);
     }
+    for(const batch of tiles.values())bake(batch,'Coast tile');
+    tiles.clear();
+
+    // Each square has its own seed. Trading a row of squares at the fog edge
+    // keeps the memory budget independent of the length of the drive.
+    const size=96,groves=new Map();
+    const broad=[0x506c47,0x70834b,0x375e49,0x819057,0x597b51,0xab8146];
+    function crown(batch,x,z,y,r,h,tint){
+      const rim=section(x,z,y,r,r*.87,7,rand()*PI,.28);
+      const peak=[x+.12*r,y+h,z];
+      rim.forEach((p,i)=>{
+        const q=rim[(i+1)%rim.length];
+        tri(batch,p,peak,q,tint);
+        tri(batch,p,q,[x,y-.32*r,z],tint);
+      });
+    }
+    function plant(a,b){
+      seed=Math.imul(a,73856093)^Math.imul(b,19349663)^74351;
+      const grove={xyz:[],rgb:[]};
+      for(let i=0;i<72;i++){
+        const x=(a+rand())*size,z=(b+rand())*size;
+        if((abs(x+670)<102&&abs(z)<82)||(abs(x)<191&&abs(z)<181)||!inside(x,z)||road(x,z,6)||elevation(x,z)>0)continue;
+        const density=sin(x*.026+sin(z*.043))+cos(z*.032+x*.013)+.54*sin(x*.081-z*.058);
+        if(density<rand()*1.5-.64&&!road(x,z,15))continue;
+        if(abs(x)<560&&abs(z)<530&&streams.some(p=>p.some(([u,v])=>(u-x)**2+(v-z)**2<144)))continue;
+        const h=5+rand()*9;
+        if(x<-320&&abs(z)<265&&density>1){
+          for(let j=0;j<4;j++){
+            const u=x+rand()*4-2,v=z+rand()*4-2,k=h*(.65+.5*rand());
+            stem(grove,u,v,0,.11,k,0x829349,4);
+            crown(grove,u,v,k*.7,1.32,1.6,0x607745);
+            crown(grove,u,v,k*.94,1,1.45,0x86984c);
+          }
+        }else if(z< -350||density>1.1){
+          stem(grove,x,z,0,.26,h*.72,0x73563d);
+          for(let j=0;j<3;j++)crown(grove,x,z,h*(.31+.2*j),h*(.26-.05*j),h*.4,[0x294e42,0x34624e,0x557b59][j]);
+        }else{
+          stem(grove,x,z,0,.36,h*.69,0x674736);
+          const tint=broad[floor(rand()*broad.length)];
+          for(let j=0;j<5;j++){
+            const t=j*2.4,spread=j?1.2+rand()*1.8:0;
+            crown(grove,x+cos(t)*spread,z+sin(t)*spread,h*(j?.44+rand()*.23:.73),h*.25,h*.28,tint);
+          }
+        }
+        if(rand()<.54)crown(grove,x+1,z+1,.54,1.55,1.1,0x697e4d);
+      }
+      if(!grove.xyz.length)return null;
+      const tree=bake(grove,'Grove');tree.castShadow=tree.receiveShadow=true;
+      return tree;
+    }
+    group.populate=(x,z,far=70)=>{
+      const radius=far+12;
+      const left=floor((x-radius)/size),right=floor((x+radius)/size);
+      const top=floor((z-radius)/size),bottom=floor((z+radius)/size);
+      for(const [id,{a,b,tree}] of groves){
+        if(a>=left&&a<=right&&b>=top&&b<=bottom)continue;
+        if(tree){group.remove(tree);tree.geometry.dispose()}
+        groves.delete(id);
+      }
+      for(let a=left;a<=right;a++)for(let b=top;b<=bottom;b++){
+        const id=cell(a,b);
+        if(!groves.has(id))groves.set(id,{a,b,tree:plant(a,b)});
+      }
+    };
     return group;
   }
   return {outline,roads,bounds,land,road,elevation,build};

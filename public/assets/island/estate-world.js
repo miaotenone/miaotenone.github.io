@@ -4,7 +4,8 @@ function estateWorld(T,scene){
   const {origin,stops,contains,room,floor,furniture,buildings}=islandEstate;
   const {abs,hypot,min,max,PI}=Math;
   const court=new T.Group();court.position.x=origin;
-  scene.add(court,islandCoast.build(T));
+  const coast=islandCoast.build(T);
+  scene.add(court,coast);
   let house,rides,open=false,angle=0;
   const leaves=[];
   function build(){
@@ -30,6 +31,7 @@ function estateWorld(T,scene){
   }
   function update(s,eye,dt){
     const x=s.x-origin,z=s.z;
+    coast.populate(eye.x,eye.z,scene.fog?.far);
     court.visible=abs(eye.x-origin)<245&&abs(eye.z)<220;
     if(!court.visible)return;
     build();

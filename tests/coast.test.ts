@@ -41,6 +41,34 @@ test('the access road leaves the gate and its pedestrian approach clear of vehic
   for (let z=60;z<=67;z++) for (let x=-674;x<=-666;x++) assert.ok(!road(x,z));
 });
 
+test('the outer road passes through groves that unload and grow back in the same places', () => {
+  const T = runInNewContext(`${source('three.min')}\nTHREE`);
+  const terrain = coast(), model = terrain.build(T);
+  const road = terrain.roads[0];
+  function visit([x,z]: number[]) {
+    model.populate?.(x,z);
+    model.updateMatrixWorld();
+    const samples: number[] = [];
+    const ray = new T.Raycaster(new T.Vector3(x,2,z),new T.Vector3(0,-1,0));
+    assert.ok(ray.intersectObject(model,true)[0].point.y < .1, 'tree trunk in the lane');
+    for (let i=0;i<48;i++) {
+      const heading = Math.PI*i/24;
+      const look = new T.Raycaster(new T.Vector3(x,4,z), new T.Vector3(Math.sin(heading),0,Math.cos(heading)),0,52);
+      const hit = look.intersectObject(model,true)[0];
+      if (hit) samples.push(hit.distance);
+    }
+    assert.ok(samples.length > 3, `bare verge at ${x},${z}`);
+    return samples;
+  }
+  const east = visit(road[80]);
+  let released = 0;
+  model.traverse((node: any) => node.geometry?.addEventListener('dispose',()=>released++));
+  visit(road[30]);
+  assert.ok(released>0, 'the eastern groves were retained on the northern headland');
+  visit(road[130]);
+  assert.deepEqual(visit(road[80]),east);
+});
+
 test('rendered ground stops exactly at water edges while bridge and lawn remain level', () => {
   const T = runInNewContext(`${source('three.min')}\nTHREE`);
   const terrain = coast(), model = terrain.build(T);
