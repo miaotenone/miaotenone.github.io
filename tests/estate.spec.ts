@@ -47,8 +47,8 @@ test('a failed lake download leaves the manor playable and a retry can travel', 
 test('the lake tour starts at the posthouse and R returns on foot to the manor', async ({ page }) => {
   await page.goto('./island/?walk&stop=north');
   await expect(page.locator('#tour')).toBeVisible({ timeout: 90000 });
-  await expect(page.locator('#location')).toHaveText('湖心驿站', { timeout: 5000 });
-  await page.locator('#tour').click({ timeout: 15000 });
+  await expect(page.locator('#location')).toHaveText('湖心驿站');
+  await page.locator('#tour').click();
   await expect(page.locator('#tour')).toBeHidden();
   await expect(page.locator('body')).toHaveAttribute('data-form', 'car');
   await expect(page.locator('#door')).toBeHidden();
