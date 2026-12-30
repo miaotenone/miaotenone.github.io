@@ -519,26 +519,35 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     if(kind==='car')return level===0&&islandCoast.road(x,z);
     return allowed(x,z)&&abs(level-islandCoast.elevation(x,z))<.001;
   }
+  function returnPoint(p,level,gate){
+    const x=p.x-estate.origin;
+    if(!estate.inside(p.x,p.z)||islandEstate.floor(x,p.z,level,gate)===level)return p;
+    const spot=islandEstate.nearby(x,p.z,level,gate);
+    return spot?{x:spot.x+estate.origin,z:spot.z,yaw:p.yaw}:p;
+  }
   function restore(saved){
     const {west,east,north,south}=bounds;
     const within=(n,low,high)=>Number.isFinite(n)&&n>=low&&n<=high;
     const pose=p=>p&&within(p.x,west,east)&&within(p.z,north,south)&&within(p.yaw,-1e6,1e6);
     if(![1,2].includes(saved?.version)||!pose(saved)||!pose(saved.bank)||!pose(saved.van))return false;
-    const {x,z,yaw,form:kind,view:lens,dx,dy,zoom,period,mode}=saved;
+    const {yaw,form:kind,view:lens,dx,dy,zoom,period,mode}=saved;
     if(!['car','fish','orca','boat','bike'].includes(kind)||!['first','follow'].includes(mode)||
        ![0,1,2].includes(lens)||![0,1,2,3,4].includes(period)||typeof saved.hasWalked!=='boolean'||
        !within(dx,-1e6,1e6)||!within(dy,-.34,.68)||!within(zoom,.61,1.59)||
        !within(saved.trackYaw,-1e6,1e6)||!within(saved.firstPitch,-1.4,1.4))return false;
     const level=saved.version===1?0:saved.level;
     const gate=saved.gate===true;
-    if(!Number.isFinite(level)||level<0||!safePose(saved,kind,level,gate,kind==='fish')||
-       !at(saved.bank,coast)&&!safePose(saved.bank,'fish',islandCoast.elevation(saved.bank.x,saved.bank.z),gate)||
+    if(!Number.isFinite(level)||level<0)return false;
+    const position=kind==='fish'?returnPoint(saved,level,gate):saved;
+    const bank=returnPoint(saved.bank,0,gate);
+    if(!safePose(position,kind,level,gate,kind==='fish')||
+       !at(bank,coast)&&!safePose(bank,'fish',islandCoast.elevation(bank.x,bank.z),gate)||
        !at(saved.van,berth)&&!safePose(saved.van,'car',0,gate))return false;
     estate.restoreGate(gate);
     halt();park(saved.van);form(kind,true);view(lens);day(period);setMode(mode);
-    Object.assign(state,{x,z,yaw,dx,dy,zoom,level});
+    Object.assign(state,{x:position.x,z:position.z,yaw,dx,dy,zoom,level});
     trackYaw=saved.trackYaw;firstPitch=saved.firstPitch;hasWalked=saved.hasWalked;
-    lastBank={x:saved.bank.x,z:saved.bank.z,yaw:saved.bank.yaw};
+    lastBank={x:bank.x,z:bank.z,yaw:bank.yaw};
     if(hasWalked)person.rotation.y=yaw+PI;
     return true;
   }

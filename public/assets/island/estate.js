@@ -39,6 +39,7 @@ const islandEstate=(()=>{
   }
   const fittings=fixtures.map(([id,x,z,w,d,y=0])=>({id,x,z,w,d,y,h:id==='bookcase'?2.34:undefined}));
   const solids=furniture.concat(fittings);
+  const stationary=furniture.filter(f=>f.id!=='cat'&&f.id!=='lamp');
   const stop=(label,x,z,yaw=0,y=0)=>({label,x,z,yaw,y});
   const stops={
     home:stop('大鱼之家',0,74),hall:stop('天井正厅',0,42),hearth:stop('主书房',23,2.2,-.34),
@@ -55,7 +56,7 @@ const islandEstate=(()=>{
   }
   const terrace=(x,z)=>x>=-75.5&&x< -72&&Math.abs(z-32)<=1.9;
   const gangway=(b,x,z)=>Math.abs(z-b.z)<=1.55&&(b.id==='work'&&x>b.x||b.id==='pier'&&x<b.x);
-  function floor(x,z,from,open=true){
+  function floor(x,z,from,open=true,obstacles=solids){
     const ax=Math.abs(x),az=Math.abs(z);
     if(Math.abs(z-53)<.56&&Math.abs(ax-26)<10.25&&Math.abs(ax-26)>1.72)return null;
     if(Math.abs(z-58)<.56&&ax>6.7&&ax<16.65||Math.abs(ax-16.1)<.55&&z>52.65&&z<58.35)return null;
@@ -85,10 +86,20 @@ const islandEstate=(()=>{
       }
     }
     if(Math.abs(y-from)>.18)return null;
-    for(const f of solids){
+    for(const f of obstacles){
       if(f.y===y&&Math.abs(x-f.x)<f.w/2+.33&&Math.abs(z-f.z)<f.d/2+.33)return null;
     }
     return y;
   }
-  return {origin,trees,flights,buildings,furniture,fittings,stops,contains,room,gangway,terrace,floor};
+  // A reader may have left before the room was furnished. Only shift a
+  // previously walkable spot, never a wall, a closed door or a different floor.
+  function nearby(x,z,y,open){
+    if(floor(x,z,y,open,stationary)!==y)return;
+    const id=room(x,z);
+    for(let r=.25;r<=2.5;r+=.25)for(let i=0;i<16;i++){
+      const a=i*Math.PI/8,u=x+r*Math.cos(a),v=z+r*Math.sin(a);
+      if(room(u,v)===id&&floor(u,v,y,open)===y)return {x:u,z:v};
+    }
+  }
+  return {origin,trees,flights,buildings,furniture,fittings,stops,contains,room,gangway,terrace,floor,nearby};
 })();

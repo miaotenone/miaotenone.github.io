@@ -162,6 +162,37 @@ test('resume rejects stranded vehicles, impossible terrain and unsafe return poi
   expect(errors).toEqual([]);
 });
 
+test('a reading return displaced by new furniture stays in the same room and on the same floor', async ({ page, baseURL }) => {
+  const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
+  // Both the walker and the last dry landing used to be on open flagstones.
+  const saved = {version: 2, x: -676, z: 38, level: 0, yaw: .6, form: 'fish', view: 1,
+    dx: .1, dy: 0, zoom: 1.1, period: 4, mode: 'first', gate: true, trackYaw: .5, firstPitch: .2, hasWalked: true,
+    bank: {x: -676, z: 38, yaw: .6 + Math.PI}, van: {x: -670, z: 74, yaw: 0}};
+  await page.addInitScript(({key,saved}) => sessionStorage.setItem(key,JSON.stringify(saved)), {key,saved});
+  const errors = await open(page, '');
+  await expect(page.locator('#location')).toHaveText('天井正厅', {timeout: 5000});
+  const result = await page.evaluate(saved => {
+    const d = (window as any).exploration;
+    const here = () => {
+      const {x,z,level,mode,gate,period,zoom,yaw,firstPitch,bank} = d.snapshot();
+      return {x,z,level,mode,gate,period,zoom,yaw,firstPitch,bank,ground:d.estate.ground(x,z,level)};
+    };
+    const hall = here();
+    const upper = d.restore({...saved,x:-691.05,z:4.42,level:4.2}) && here();
+    const desk = d.restore({...saved,x:-647,z:0});
+    const wall = d.restore({...saved,x:-678.8,z:-41.9});
+    return {hall,upper,desk,wall};
+  }, saved);
+  const lens = {mode:'first',gate:true,period:4,zoom:1.1,yaw:.6,firstPitch:.2};
+  expect(result.hall).toMatchObject({...lens,level:0,ground:0});
+  expect(Math.hypot(result.hall.x+676,result.hall.z-38)).toBeLessThan(2.5);
+  expect(result.upper).toMatchObject({...lens,level:4.2,ground:4.2,bank:result.hall.bank});
+  expect(Math.hypot(result.upper.x+691.05,result.upper.z-4.42)).toBeLessThan(2);
+  expect(result.desk).toBe(false);
+  expect(result.wall).toBe(false);
+  expect(errors).toEqual([]);
+});
+
 test('a walker can return from reading in the shallows without making them a dry landing', async ({ page }) => {
   const errors = await open(page, 'walk&stop=beach');
   await page.evaluate(() => { (window as any).exploration.state.x = 30; });
