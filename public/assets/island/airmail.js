@@ -506,8 +506,10 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     body.classList.remove('loading');
   }
   async function prepareWalker(path,three){
+      // The bundled walker always needs meshopt. Prime the module cache during
+      // the model transfer rather than waiting for the parser to read its header.
       const [{loadAvatar},response]=await Promise.all([
-        three.then(()=>import(asset+'island-avatar.js')),fetch(path,{mode:'same-origin',signal})
+        three.then(()=>import(asset+'island-avatar.js')),fetch(path,{mode:'same-origin',signal}),import(asset+'meshopt.module.js')
       ]);
       if(!response.ok)throw new Error(`Island walker: HTTP ${response.status}`);
       const walker=await loadAvatar(new File([await response.blob()],'walker.glb'));

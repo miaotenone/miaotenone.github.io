@@ -143,10 +143,13 @@ test('courtyard overlaps world scripts with the walker and defers distant assets
   await page.route('**/dafeiyu-walker.glb', async route => { await hold; await route.continue(); });
   await page.goto('./island/?walk', { waitUntil: 'domcontentloaded' });
   try {
-    await expect.poll(() => requests).toEqual(expect.arrayContaining(['dafeiyu-walker.glb', 'manor.js', 'coast.js']));
+    await expect.poll(() => requests, { timeout: 10000 }).toEqual(expect.arrayContaining([
+      'dafeiyu-walker.glb', 'meshopt.module.js', 'manor.js', 'coast.js',
+    ]));
   } finally { release(); }
   await expect(page.locator('body')).not.toHaveClass(/loading/, { timeout: 90_000 });
   await expect(page.locator('body')).not.toHaveClass(/still/);
+  expect(requests.filter(name => name === 'meshopt.module.js')).toHaveLength(1);
   expect(requests.filter(name => ['orange-isle.glb', 'cove.js', 'ground.js', 'selected-works.js'].includes(name))).toEqual([]);
   await page.keyboard.press('m');
   await page.locator('button[data-scale="coast"]').click();
