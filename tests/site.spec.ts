@@ -129,6 +129,40 @@ test('documentation deep links and reading preferences persist', async ({ page, 
   );
 });
 
+test('the radio switches between the built-in recording and a local file on one player', async ({ page }) => {
+  await page.goto('./');
+  const audio = page.locator('audio');
+  const source = () => audio.evaluate((a: HTMLAudioElement) => a.currentSrc);
+  const playing = () => page.waitForFunction(() => {
+    const a = document.querySelector('audio')!;
+    return !a.paused && a.currentTime > 0;
+  });
+  await page.locator('#unfold').click();
+  await page.locator('#localAudio').setInputFiles('public/media/zhao-haiyang-489600554.mp3');
+  await expect(page.locator('[data-song=local]')).toHaveAttribute('aria-pressed', 'true');
+  await playing();
+  const local = await source();
+  await page.locator('#mute').click();
+  await expect(audio).toHaveJSProperty('muted', true);
+  await page.locator('#previousTrack').click();
+  await expect(page.locator('[data-song=piano]')).toHaveAttribute('aria-pressed', 'true');
+  await playing();
+  expect(await source()).not.toBe(local);
+  await expect(audio).toHaveJSProperty('muted', true);
+  await page.locator('#mute').click();
+  await expect(audio).toHaveJSProperty('muted', false);
+  await page.locator('#play').click();
+  await expect(audio).toHaveJSProperty('paused', true);
+  await page.locator('#seek').fill('12.5');
+  await expect(audio).toHaveJSProperty('currentTime', 12.5);
+  await page.locator('#seek').press('Home');
+  await expect(audio).toHaveJSProperty('currentTime', 0);
+  await page.locator('#nextTrack').click();
+  await playing();
+  expect(await source()).toBe(local);
+  await expect(audio).toHaveCount(1);
+});
+
 for (const width of [390, 1366]) {
   test(`search, back, projects and controls at ${width}`, async ({ page }) => {
     const { title } = publishedPost('star-canvas');
