@@ -1,0 +1,134 @@
+.observing :is(#hud,#companion,#return,#drift) {display:none}
+#lookout {
+  position:fixed;left:50%;bottom:var(--bottom);transform:translateX(-50%);
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;
+  width:max-content;max-width:94vw;border:1px solid #c5ad76;border-radius:8px;
+  padding:5px 8px;color:#fff5d9;background:#182e2ee8;
+}
+#lookout span {margin-inline:8px;letter-spacing:.05em}
+#lookout button {min-height:40px;padding:6px 10px;border-radius:5px;background:#35554e}
+#lookout button[aria-pressed=true],#lookout button:hover {background:#f7ebce;color:#283c37}
+#lookout #endWatch {background:#963b2b}
+@media(max-width:540px){#lookout span {width:100%;text-align:center;font-size:14px}}
+#paper .study-tools {display:flex;flex-wrap:wrap;gap:10px}
+#paper .study-tools button {padding:12px 20px;background:#345448;color:#fff7df;border-radius:5px}
+body:not(.inside) #hud #writing {max-width:calc(100% - 28px);bottom:calc(var(--bottom) + 60px)}
+dialog:has(#paper .estate-life) {
+  width: min(500px, 96vw);
+  max-width: 96vw;
+  max-height: 95dvh;
+  background: #f5efdf;
+  color: #293e37;
+  border-radius: 8px;
+}
+dialog:has(#paper .life-art) { width: min(920px, 96vw); }
+dialog:has(#paper .estate-life)::before {
+  height: 5px;
+  background: linear-gradient(90deg, #38584e 84%, #baa272 84% 95%, #9e3e2c 95%);
+}
+dialog:has(#paper .estate-life)::backdrop { background: #172723ad; }
+dialog:has(#paper .estate-life) #dismiss {
+  background: #e8dfc9;
+  color: #35433a;
+  top: 10px;
+  margin: 10px 12px -45px auto;
+}
+#paper:has(> .estate-life) { padding: 12px clamp(12px, 3vw, 28px) 18px; }
+.estate-life { --jade: #35594f; --cinnabar: #963b2b; --rule: #cfc4a9; line-height: 1.5; }
+.estate-life header, .life-tools, .life-tools > *, .life-actions, .life-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.estate-life header {
+  min-height: 40px;
+  padding-right: 42px;
+  border-bottom: 1px solid var(--rule);
+  color: #70654f;
+  font-size: 13px;
+  letter-spacing: .1em;
+}
+#paper .estate-life h2 {
+  margin: 0 8px 0 0;
+  font: 600 25px/1.4 'Kaiti SC', KaiTi, STKaiti, serif;
+  color: var(--jade);
+  letter-spacing: .14em;
+  outline: none;
+}
+#paper .estate-life p { font-size: 14px; line-height: 1.65; margin: 10px 0; color: #615841; }
+.estate-life button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 5px;
+  font-size: 15px;
+  color: var(--jade);
+}
+.estate-life button:enabled:hover { background: #e4ddc7; }
+.estate-life button:disabled { opacity: .45; cursor: default; }
+.estate-life button.main { color: #fff8e5; background: var(--cinnabar); letter-spacing: .08em; }
+.estate-life button.main:enabled:hover { background: #792d20; }
+.estate-life :is(button,canvas,input):focus-visible { outline: 3px solid #26677c; outline-offset: 2px; }
+.life-tools, .life-actions { flex-wrap: wrap; justify-content: space-between; margin-top: 10px; }
+.life-tools > div { gap: 0; }
+.life-tools button[aria-pressed] { width: 38px; padding: 0; }
+.life-tools button[aria-pressed]::before {
+  content: '';
+  width: 24px;
+  height: 24px;
+  border-radius: 48% 52% 46% 54%;
+  background: var(--pigment);
+}
+.life-tools button[aria-pressed=true]::before { outline: 2px solid var(--pigment); outline-offset: 3px; }
+.life-tools label { font-size: 14px; }
+.life-tools input { width: clamp(85px, 14vw, 156px); height: 36px; margin: 0; accent-color: var(--jade); }
+.life-tools output { width: 2ch; font-variant-numeric: tabular-nums; }
+.life-sheet {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: 12px auto;
+  width: min(100%, max(320px, calc((94dvh - 240px) * 1.6667)));
+  aspect-ratio: 5 / 3;
+  background: #fffaf0;
+  box-shadow: 0 0 0 1px #ab93654d, 0 4px 12px #61472915;
+}
+.life-sheet canvas, .life-sheet img { display: block; width: 100%; height: auto; }
+.life-sheet canvas { touch-action: none; user-select: none; cursor: crosshair; }
+.life-sheet i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 12px;
+  height: 12px;
+  border: 2px solid white;
+  outline: 2px solid #222;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.life-sheet p { text-align: center; padding: 20px; }
+.life-actions > :first-child { margin-right: auto; }
+.life-choice { margin: 18px auto 0; justify-content: center; }
+.life-choice button[aria-pressed=true] { color: #fffaec; background: var(--jade); }
+.life-tea .life-body { text-align: center; }
+.life-tea svg { width: min(100%, 370px, 48dvh); margin: 16px auto; color: var(--jade); }
+.life-tea strong { font: 600 20px/1.5 'Songti SC', SimSun, serif; color: var(--cinnabar); }
+.life-tea [aria-live] { min-height: 100px; }
+.life-tea label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.life-tea input { flex: 1; width: 0; min-width: 0; height: 40px; accent-color: var(--jade); }
+.life-tea output { min-width: 7em; font-variant-numeric: tabular-nums; }
+.life-tea .life-actions { border-top: 1px solid var(--rule); padding-top: 12px; }
+.life-tea .main { min-width: 112px; }
+@media (max-width: 640px) {
+  .life-tools > div:first-child { width: 100%; justify-content: space-around; }
+  .estate-life button { padding-inline: 7px; font-size: 14px; }
+  .life-actions { gap: 2px; }
+  .life-tools input { width: 24vw; }
+  #paper .life-art p { font-size: 13px; }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  .life-art .life-body:has(canvas) { display: grid; grid-template-columns: 1fr 190px; gap: 8px 14px; }
+  .life-art .life-body:has(canvas) .life-sheet { grid-area: 1 / 1 / 4; width: min(100%, calc((94dvh - 100px) * 1.6667)); }
+  .life-art .life-tools > div:first-child { justify-content: space-between; }
+  .life-art .life-tools, .life-art .life-actions { gap: 0; margin: 0; }
+  .life-art button { padding-inline: 7px; }
+  #paper .life-art p { margin: 0; font-size: 12px; }
+}
