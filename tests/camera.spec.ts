@@ -433,6 +433,17 @@ test('the first-person floor stays visible on the hall, study and gate threshold
   expect(errors).toEqual([]);
 });
 
+test('the front court and pond paths stay warmly lit on the walk out and back', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=home');
+  for (const [z,yaw] of [[48.02,Math.PI], [50,0], [24.8,Math.PI], [27,0]]) {
+    await nightView(page, -670, z, yaw);
+    // The paving three metres ahead, not a bright doorway in the distance.
+    const [red, , blue] = await meanColor(page, 245, 305, 70, 24);
+    expect.soft(red, `walk from ${z} towards ${yaw ? 'south' : 'north'}`).toBeGreaterThan(blue);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('the bridge windows look warm in both directions while the stone stays moonlit', async ({ page }) => {
   const errors = await open(page, 'walk&stop=home');
   for (const yaw of [-Math.PI/2, Math.PI/2]) {

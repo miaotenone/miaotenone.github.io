@@ -217,7 +217,7 @@ test('courtyard light changes gradually along the gate walk and across the side 
     for (let i=0;i<=steps;i++,x+=dx,z+=dz) {
       manor.update(0,1,x,z,0); // Photography moves the eye with the clock stopped.
       const levels = samples.map(illumination);
-      if (x===0 && z>=16 && z<=65) assert.ok(Math.max(...levels)>.25, `dark passage at ${z}`);
+      if (x===0 && z>=16 && z<=65) assert.ok(Math.max(...levels)>.25, `both room lights faded at ${z}`);
       if (previous) for (const [j,value] of levels.entries()) {
         assert.ok(Math.abs(value-previous[j])<.45, `light jumped at ${samples[j]} from eye ${x},${z}`);
       }

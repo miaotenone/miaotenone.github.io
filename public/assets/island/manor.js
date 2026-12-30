@@ -791,6 +791,9 @@ function makeManor(T,estate){
   for(const k of both){
     for(const z of [69,48,27,16,-17,-27]){
       const x=k*3.7;
+      // The grass halos stop short of the centre. Let the stone catch
+      // light from both rows even when the two room lights are indoors.
+      bounce(x,1.07,z,8.3);
       put(patch,0xffac5a,x,.035,z,6.5,6.5,1,-half,0,0,spill);
       box(stone,x,.36,z,.32,.72,.32);box(ink,x,.78,z,.74,.13,.74);
       box(paper,x,1.07,z,.49,.49,.49,0,0,0,glow);
