@@ -1,7 +1,7 @@
 export type CameraMode = 'follow' | 'first' | 'photo';
 
 interface Driver {
-  state: { mode: CameraMode; inside: boolean; form: string; view: number; paused: boolean };
+  state: { mode: CameraMode; form: string; view: number; paused: boolean };
   setMode(mode: CameraMode): void;
   key(key: string, down: boolean): void;
 }
@@ -16,7 +16,7 @@ export function mountCamera(driver: Driver, signal: AbortSignal, toggleHud: () =
   let previous: CameraMode = 'follow';
 
   function togglePhoto() {
-    if (state.inside || state.paused || document.body.classList.contains('crossing')) return;
+    if (state.paused || document.body.classList.contains('crossing')) return;
     if (hidden()) toggleHud();
     if (state.mode === 'photo') driver.setMode(previous);
     else {
@@ -28,7 +28,7 @@ export function mountCamera(driver: Driver, signal: AbortSignal, toggleHud: () =
   }
 
   function toggleFirst() {
-    if (state.form !== 'fish' || state.inside || state.paused || state.view === 2) return;
+    if (state.form !== 'fish' || state.paused || state.view === 2) return;
     driver.setMode(state.mode === 'first' ? 'follow' : 'first');
     updateFirst();
   }
@@ -60,7 +60,7 @@ export function mountCamera(driver: Driver, signal: AbortSignal, toggleHud: () =
   }, { signal });
   return (event: KeyboardEvent) => {
     const code = event.code;
-    if (state.inside || (state.mode !== 'photo' && code !== 'KeyP' && code !== 'KeyI')) return false;
+    if (state.mode !== 'photo' && code !== 'KeyP' && code !== 'KeyI') return false;
     if (event.ctrlKey || event.metaKey || event.altKey) return true;
     if (code === 'Space' && document.activeElement?.matches('button:focus-visible')) return true;
     if (code === 'Tab' || code === 'Enter') return true;

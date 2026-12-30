@@ -1,18 +1,46 @@
 // A courtyard / B chase camera / C navigating from a map.
-function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
+function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   const controller=new AbortController(),signal=controller.signal;
   const {sin,cos,min,max,abs,PI,exp,hypot}=Math,V=T.Vector3;
   const clamp=(v,lo,hi)=>min(hi,max(lo,v)),lerp=(a,b,u)=>a+(b-a)*u,follow=(a,b,k,dt)=>lerp(a,b,1-exp(-dt*k));
   const bearing=(a,b)=>((a-b+PI)%(2*PI)+2*PI)%(2*PI)-PI;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.22,420);
-  const light=printLight(T,scene,camera,canvas,signal),isle=makeCove(T,scene,light.sun,light.mountains,{load:loadMonument,onReady:cutaway},terrain),van=mailvan(T),house=posthouse(T);
-  const {studio,boxPos,parcels,outer}=isle;
-  light.setRiver(isle.reflect);
-  scene.add(house.root,van.root);house.root.position.set(studio.x,0,studio.z);
-  // The facade animates emissive materials only. Bake after placement so
-  // picking and both shadow and colour passes use the same world matrices.
-  house.root.updateMatrixWorld(true);
-  house.root.traverse(o=>{o.matrixAutoUpdate=o.matrixWorldAutoUpdate=false});
+  const light=printLight(T,scene,camera,canvas,signal),van=mailvan(T);
+  const estate=estateWorld(T,scene),outer=outerIsles(T),parcels=[],dark={value:0};
+  const {bounds}=islandCoast;
+  const nearLake=(x,z,pad=0)=>abs(x)<=180+pad&&abs(z)<=170+pad;
+  const terrain=(x,z)=>islandCoast.land(x,z)?1:nearLake(x,z)&&isle?isle.surface(x,z):-1;
+  const allowed=(x,z)=>terrain(x,z)===1;
+  let isle,house,loadingLake,retryAt=0;
+  scene.add(van.root);
+  function lake(){
+    if(isle)return Promise.resolve();
+    return loadingLake??=prepareLake().then(terrain=>{
+      if(signal.aborted)return;
+      const cove=makeCove(T,scene,light.sun,light.mountains,{load:loadMonument,onReady:cutaway},terrain);
+      house=posthouse(T);scene.add(house.root);house.root.position.set(cove.studio.x,0,cove.studio.z);
+      house.root.traverse(cutaway);
+      for(const o of cove.yard.children)if(!o.isGroup||!cove.parcels.some(p=>p.root===o))o.traverse(cutaway);
+      for(const p of cove.parcels){p.shadow=contact(1.93*p.s,1.73*p.s,.59);parcels.push(p)}
+      cove.thinCrowns(light.low);indexSolids(cove.solid);isle=cove;
+      refresh=true;
+    }).finally(()=>{loadingLake=null});
+  }
+  function surroundings(eye,dt){
+    const {x,z}=eye.position,close=nearLake(x,z,135);
+    if(close&&!isle&&!loadingLake&&state.t>=retryAt){
+      lake().catch(()=>{retryAt=state.t+15;hud.notify('内湖载入失败，稍后重试。')});
+    }
+    estate.update(state,eye.position,dt);dark.value=state.night;
+    if(isle){
+      isle.yard.visible=house.root.visible=close;
+      light.setRiver(close?isle.reflect:null);
+      if(close){
+        house.update(state.t,state.night);isle.step(state.t,state.night,x,z);isle.swim(state);
+        isle.cull(eye,x,z);
+      }
+    }
+  }
   const car=van.root,keys=new Set(),shoal=makeShoal(T),{orca}=shoal;
   // Movement and visibility belong to the walker, independent of its outfit.
   const person=new T.Group();
@@ -31,7 +59,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     if(avatar)person.add(avatar.root);
   }
   let contextLost=false;
-  const state={mode:'follow',view:0,period:0,t:0,dx:0,dy:0,zoom:1,x:0,z:0,y:0,yaw:0,speed:0,night:0,show:true,
+  const state={mode:'follow',view:0,period:0,t:0,dx:0,dy:0,zoom:1,x:0,z:0,y:0,level:0,yaw:0,speed:0,night:0,show:true,
     // The dialog's close event can arrive after the next pointer press.
     get paused(){return contextLost||!!hud.reading}
   };
@@ -100,8 +128,6 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     };
     m.customProgramCacheKey=()=>key+(mapped?'shore':parked?'parked':'portal');
   }
-  for(const o of isle.yard.children)if(!o.isGroup||!parcels.some(p=>p.root===o))o.traverse(cutaway);
-  house.root.traverse(cutaway);
   car.traverse(o=>cutaway(o,true));
   // Soft point of contact below the chassis and the scattered packets.
   const paper=document.createElement('canvas');paper.width=paper.height=96;
@@ -117,7 +143,6 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
   falloff.addColorStop(0,'white');falloff.addColorStop(.32,'rgba(255,255,255,.66)');falloff.addColorStop(1,'rgba(255,255,255,0)');
   brush.fillStyle=falloff;brush.fillRect(0,0,96,96);
   fishShadow.material.map=new T.CanvasTexture(foot);fishShadow.material.color.set(0x1b1510);
-  for(const p of parcels)p.shadow=contact(1.93*p.s,1.73*p.s,.59);
   // Droplets, wheel dust and contact flecks share one draw. Keep trajectories
   // in world space so the spray follows the curve of a turn.
   const puffs=Array.from({length:44},()=>({pos:new V(),tint:new T.Color(),life:0}));
@@ -127,7 +152,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     cloud.setAttribute(name,attr);return attr;
   }
   const positions=stream('position',3),tones=stream('tint',4),sizes=stream('diameter',1);
-  const spray=new T.Points(cloud,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{pixelHeight,dark:isle.dark},
+  const spray=new T.Points(cloud,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{pixelHeight,dark},
     vertexShader:`attribute vec4 tint;attribute float diameter;uniform float pixelHeight,dark;varying vec4 pigment;
       void main(){vec4 eye=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*eye;
         gl_PointSize=clamp(.5*diameter*pixelHeight*projectionMatrix[1][1]/max(.1,-eye.z),1.,58.);
@@ -153,14 +178,6 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     spray.visible=i>0;
     if(i){cloud.setDrawRange(0,i);pixelHeight.value=canvas.height;positions.needsUpdate=tones.needsUpdate=sizes.needsUpdate=true}
   }
-  // Doors use the same reach for a keyboard, a tap on the building and the HUD.
-  const posts=[{...boxPos,id:'library',r:5.9,size:[2.15,2.95,1.5]},
-    {x:21.5,z:-2.52,r:7.9,id:'pier',size:[6.4,5.3,4.95]},
-    {x:7.42,z:-16.3,r:7.65,id:'light',size:[2.86,6.8,2.86]},
-    ...outer.islands.filter(o=>!o.outdoor).map(o=>({...o,z:o.house+3.65,r:7.86}))];
-  for(const p of posts)if(p.size)p.bounds=new T.Box3().setFromCenterAndSize(new V(p.x,p.size[1]/2,p.z),new V(...p.size));
-  const nearby=()=>posts.find(p=>(state.form!=='orca'||p.id==='light')&&hypot(p.x-state.x,p.z-state.z)<p.r);
-  const homeReach=()=>state.form!=='orca'&&hypot(state.x+3.65,state.z+.6)<8.82;
   let jumping=0,spring=0,steer=0,total=0,accel=0,roll=0,drift=0,skid=0,refresh=true,drag=null,stick=null,trackYaw=0,jumpBuffer=0;
   const center=new V(),offset=new V(),aim=new V(),origin={x:1,z:2.79,yaw:-1.428};
   // Each postcard leaves the visitor on the existing path with free controls.
@@ -170,7 +187,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     rice:{x:1.77,z:-9.36,dx:-2.764,dy:-.05,zoom:.92},
     wheel:{x:12.96,z:.12,dx:.062,dy:.103,zoom:1.12},
     bridge:{x:15.53,z:1.16,dx:.622,dy:-.003,zoom:1.06},
-    library:{x:-2.66,z:5.38,dx:-.12,dy:.09,zoom:.7},
+    orange:{x:130,z:-85,yaw:-1.42,dx:-1.65,dy:-.18,zoom:1.52},
     light:{x:7,z:-10,dx:-.36,dy:-.128,zoom:1.14}
   };
   const coast={x:28,z:8.6,yaw:-PI/2};
@@ -309,6 +326,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     }else if(to==='orca')orca.scale.setScalar(u);
     if(t>=1){change=null;person.scale.setScalar(1);orca.scale.setScalar(1)}
   }
+  const calm=matchMedia('(prefers-reduced-motion: reduce)');
+  const gardenRide=()=>state.form==='bike'||state.form==='boat';
   function form(next,quiet=false){
     const swimming=next==='orca',walking=next==='fish';
     const from=state.form,source=from==='fish'?person:from==='orca'?orca:car;
@@ -320,7 +339,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     presses.clear();jumpBuffer=0;hasWalked=false;
     if(swimming)orca.rotation.x=0;
     state.form=next;orca.visible=swimming;onFoot.value=walking;
-    fishShadow.visible=person.visible=walking;
+    fishShadow.visible=walking;person.visible=walking||gardenRide();
+    if(gardenRide())(avatar||walker).seat?.(1);
     if(carTrip&&!calm.matches){
       const path=driver?person.position.clone():new V(state.x,.06,state.z);
       const side=(path.x-car.position.x)*cos(car.rotation.y)-(path.z-car.position.z)*sin(car.rotation.y)>0?1:-1;
@@ -338,12 +358,21 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
   function clearSpot(center,bearing,distance,sideOnly=false){
     for(const k of sideOnly?[0,1,-1,2,-2]:[0,8,4,-4,2,-2,6,-6,1,-1,3,-3,5,-5,7,-7]){
       const angle=bearing+k*PI/8,x=center.x+sin(angle)*distance,z=center.z+cos(angle)*distance;
-      if(isle.allowed(x,z)&&!outer.railing(x,z,1.18)&&!isle.solid.some(([u,v,r])=>hypot(x-u,z-v)<r+1.05)&&
-        ![...outer.islands,{x:studio.x,house:studio.z}].some(o=>abs(x-o.x)<6.05&&abs(z-o.house)<4.58))return {x,z};
+      if(allowed(x,z)&&!outer.railing(x,z,1.18)&&!isle?.solid.some(([u,v,r])=>hypot(x-u,z-v)<r+1.05)&&
+        (nearLake(x,z)||islandCoast.road(x,z))&&
+        !outer.islands.some(o=>abs(x-o.x)<6.05&&abs(z-o.house)<4.58))return {x,z};
     }
   }
   function ride(){
-    if(photo||state.inside||state.paused)return;
+    if(photo||state.paused)return;
+    if(!boarding&&(gardenRide()||state.form==='fish'&&estate.station(state))){
+      halt();const next=estate.toggleRide(state,hud.notify);
+      if(next){
+        state.y=jumping=0;form(next,true);view(1);trackYaw=state.yaw;refresh=true;
+        hud.notify(next==='bike'?'沿园路骑行 · C 下车':next==='boat'?'沿水道泛舟 · 回码头按 C 靠岸':'已回到步道');
+      }
+      return;
+    }
     if(boarding){
       const a=boarding,elapsed=clamp(state.t-a.start,0,doorTime);
       halt();driver=!driver;state.form=driver?'car':'fish';state.x=driver?car.position.x:a.path.x;state.z=driver?car.position.z:a.path.z;
@@ -351,7 +380,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     }
     halt();state.tour=state.y=jumping=spring=0;
     if(state.form==='fish'){
-      if(!isle.allowed(state.x,state.z))return hud.shallows?.();
+      if(!nearLake(state.x,state.z)&&!islandCoast.road(state.x,state.z))return hud.notify('请到南门外的车道上车。');
+      if(!allowed(state.x,state.z))return hud.shallows?.();
       // Reuse a nearby parked car. Away from it, call the car to a free spot beside the walker.
       if(hypot(state.x-car.position.x,state.z-car.position.z)>3.2){
         // Put the driver's side toward the current lens, so the roof doesn't hide the step in.
@@ -373,106 +403,14 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     if(!exit)return hud.blocked?.();
     Object.assign(state,exit);form('fish');
   }
-  let angle=.36,tilt=.59,range=28,field=34,last=0,room;
-  const ray=new V(),sight=new V(),roomOrigin=new V(),rooms={};
-  let pins={};
-  const roomView={},look=new V(),visitPoint=new V(),lateral=new V();
-  let pendingRoomView;
-  const calm=matchMedia('(prefers-reduced-motion: reduce)');
-  const builders={hearth:()=>makeHearth(T,hud.effect),loft:()=>makeLoft(T),cafe:()=>makeTeaRoom(T,hud.effect),work:()=>makeInkRoom(T,hud.seal),
-    former:()=>makeFormerRoom(T),camp:()=>makeStarRoom(T),pier:()=>makePierRoom(T),light:()=>makeBeaconRoom(T),library:()=>makeLibraryRoom(T,hud.effect),
-    sunrise:()=>makeSunriseRoom(T),opera:()=>makeOperaRoom(T),granary:()=>makeGranaryRoom(T),silk:()=>makeSilkRoom(T)};
-  function setRoomCamera(){
-    room.camera.zoom=1;room.camera.clearViewOffset();
-    room.resize(camera.aspect);roomOrigin.copy(room.camera.position);
-    if(room.target)sight.copy(room.target);
-    else room.camera.getWorldDirection(sight).multiplyScalar(9).add(roomOrigin);
-    lateral.subVectors(sight,roomOrigin).cross(room.camera.up).normalize();
-    Object.assign(roomView,{pan:0,tilt:0,zoom:1,cropX:0,cropY:0,slide:0,depth:0,focus:null,amount:0,until:0});
-  }
-  function inside(on,area='hearth'){
-    halt();state.tour=0;
-    activeUntil=state.t+1;
-    if(state.inside)room.leave?.();
-    if(on){
-      if(typeof area==='boolean')area=area?'loft':'hearth';
-      room=rooms[area]??=builders[area]();
-      pins={};for(const id in room.spots)pins[id]=new V();
-      setRoomCamera();
-      if(pendingRoomView){
-        Object.assign(roomView,pendingRoomView);pendingRoomView=null;
-      }else roomView.arrival=state.t;
-    }
-    state.inside=on;state.room=on?area:null;refresh=true;
-    return on?room:null;
-  }
-  function interact(id,part){
-    if(!state.inside||!pins[id])return;
-    if(room.act?.(id,state.t,part)===false)return false;
-    activeUntil=state.t+5;
-    if(state.room==='light')isle.beaconOn=room.lit!==false;
-    // The album and journal come to the reader on their own.
-    if(id==='books'||id==='desk'){roomView.until=0;return}
-    // The brush and its paper must stay directly beneath the player's fingers.
-    if(calm.matches||state.room==='work'||roomView.zoom>1.12)return;
-    roomView.focus=id;roomView.until=state.t+2.45;
-  }
-  const openedRooms=new WeakSet();
-  function drawRoom(target){
-    const restore=[];
-    target.scene.traverseVisible(o=>{if(o.isMesh&&o.frustumCulled){restore.push(o);o.frustumCulled=false}});
-    try{light.render(target.scene,target.camera);openedRooms.add(target)}
-    finally{for(const o of restore)o.frustumCulled=true}
-  }
-  function indoors(dt){
-    const eye=room.camera,v=roomView;
-    room.update(state.t,state.night,state.hour);
-    const walk=(Number(keys.has('w'))-Number(keys.has('s'))),side=Number(keys.has('d'))-Number(keys.has('a'));
-    if(walk||side){
-      v.until=0;v.depth=clamp(v.depth+dt*.26*walk,-.035,.23);v.slide=clamp(v.slide+dt*side*1.7,-1.1,1.1);
-    }
-    v.amount=follow(v.amount,state.t<v.until?1:0,state.t<v.until?5.2:3.6,dt);
-    const close=state.room==='hearth'||state.room==='loft',detail=v.amount*(close?.38:.085);
-    look.copy(sight);
-    if(v.focus){
-      const spot=room.spots[v.focus];
-      if(v.amount<.01||!v.aim)v.aim=new V().fromArray(spot);
-      v.aim.lerp(visitPoint.fromArray(spot),1-exp(-8*dt));look.lerp(v.aim,detail);
-    }
-    eye.position.copy(roomOrigin).sub(sight).applyAxisAngle(eye.up,v.pan*.4).add(sight).lerp(sight,v.depth).addScaledVector(lateral,v.slide);
-    eye.lookAt(look.addScaledVector(lateral,v.slide*.8));
-    eye.rotateY(v.pan*.62);eye.rotateX(v.tilt);eye.zoom=v.zoom*(1+.83*detail);
-    // Keep the gentle approach in the projection, avoiding a second scaled
-    // full-screen surface as the curtain lifts. Picking shares this camera.
-    if(!calm.matches&&v.arrival!=null)eye.zoom*=1+.046*(1-clamp((state.t-v.arrival)/.68,0,1))**3;
-    eye.setViewOffset(innerWidth,innerHeight,v.cropX,v.cropY,innerWidth,innerHeight);eye.updateMatrixWorld();
-    for(const id in pins)pins[id].fromArray(room.spots[id]).project(eye);
-    // A focus change can expose meshes just outside the opening camera.
-    if(state.room==='hearth'&&!openedRooms.has(room)){
-      drawRoom(room);
-    }else light.render(room.scene,eye);
-    hud.room(state,pins,room.labels);
-  }
-  // Let the first room draw finish on the GPU before revealing its controls.
-  // Never spin or block the UI on the driver, even on context loss.
-  function reveal(done){
-    const gl=light.renderer.getContext();
-    if(state.room!=='hearth'||!gl.fenceSync||gl.isContextLost())return done();
-    const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0),start=performance.now();
-    if(!fence)return done();
-    gl.flush();
-    function check(){
-      if(!gl.isContextLost()&&performance.now()-start<1200&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){requestAnimationFrame(check);return}
-      gl.deleteSync(fence);done();
-    }
-    check();
-  }
+  let angle=.36,tilt=.59,range=28,field=34,last=0;
+  const ray=new V();
   function surface(x,y){
-    if(state.inside)return 'hearth';
+
     ray.set(x/innerWidth*2-1,1-y/innerHeight*2,.5).unproject(camera).sub(camera.position);
     if(ray.y>=0)return 'sky';
     ray.multiplyScalar(-camera.position.y/ray.y).add(camera.position);
-    return isle.water(ray.x,ray.z)?'sea':state.area;
+    return !allowed(ray.x,ray.z)?'sea':state.area;
   }
   function day(period){
     state.period=period;
@@ -485,14 +423,27 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     if(i===1&&state.form==='fish')trackYaw=state.yaw;
     state.view=i;state.dx=state.dy=0;state.zoom=1;hud.view(i);refresh=true;
   }
-  function halt(){if(drag?.ink)room.stroke('end',hitTest,state.t);keys.clear();presses.clear();stick=null;drag=null;state.speed=0;drift=steer=jumpBuffer=0;hud.joystick(null)}
-  const firstPerson=()=>state.mode==='first'&&state.form==='fish'&&state.view!==2&&!boarding&&!change&&!state.inside;
+  function halt(){keys.clear();presses.clear();stick=null;drag=null;state.speed=0;drift=steer=jumpBuffer=0;hud.joystick(null)}
+  const firstPerson=()=>state.mode==='first'&&state.form==='fish'&&state.view!==2&&!boarding&&!change;
   function syncWalkerVisibility(){
     if(state.form==='fish'&&!boarding&&!change)person.visible=fishShadow.visible=!firstPerson();
   }
-  let photo=null,firstPitch=0;
+  let photo=null,firstPitch=0,observing;
+  function observe(kind,guide,zoom){
+    halt();
+    if(!observing&&kind){
+      observing={kind,period:state.period};
+      day(kind==='scope'?4:3);
+      person.visible=fishShadow.visible=false;
+    }
+    estate.watch(camera,kind,guide,zoom);
+    if(!kind&&observing){
+      day(observing.period);observing=null;syncWalkerVisibility();
+    }
+    refresh=true;
+  }
   function setMode(mode){
-    if(state.inside||state.paused||mode===state.mode)return;
+    if(state.paused||mode===state.mode)return;
     if(photo||mode==='photo')halt();
     if(mode==='photo'){
       // Keep the walking lens (including its eased pivot) completely stationary.
@@ -516,12 +467,13 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     const {yaw,pitch}=photo,p=camera.position,step=dt*8;
     p.x+=step*(cos(yaw)*right-sin(yaw)*forward);
     p.z-=step*(sin(yaw)*right+cos(yaw)*forward);
-    p.y=clamp(p.y+step*axis('e','q'),.18,90);
+    const ground=islandCoast.elevation(p.x,p.z);
+    p.y=clamp(p.y+step*axis('e','q'),ground+.18,ground+90);
     presses.clear();
     camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld();
     // No subject cutaway in the free lens. Cull and light around the photographer.
     focus.value.set(0,0,1);sightMask.value.z=0;
-    light.follow(p.x,p.z);isle.cull(camera,p.x,p.z);light.render();
+    light.follow(p.x,p.z);surroundings(camera,dt);light.render();
   }
   function park({x,z,yaw}=berth){
     car.position.set(x,.047,z);car.rotation.set(0,yaw,0);
@@ -530,39 +482,59 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
   // Keep the walking rig, not transient motion, input, or the free photo lens.
   function snapshot(){
     const {x,z,yaw,form,view,dx,dy,zoom,period}=state;
-    const {pan,tilt,zoom:scale,cropX,cropY,slide,depth}=roomView;
-    const framing=state.inside?{pan,tilt,scale,cropX,cropY,slide,depth,width:innerWidth,height:innerHeight}:null;
-    return {version:1,x,z,yaw,form,view,dx,dy,zoom,period,mode:photo?.mode??state.mode,
-      framing,trackYaw,firstPitch,hasWalked,bank:{...lastBank},van:{x:car.position.x,z:car.position.z,yaw:car.rotation.y}};
+    return {version:2,x,z,yaw,form,view,dx,dy,zoom,period,mode:photo?.mode??state.mode,
+      level:state.level,gate:estate.open,trackYaw,firstPitch,hasWalked,bank:{...lastBank},van:{x:car.position.x,z:car.position.z,yaw:car.rotation.y}};
+  }
+  // The two default moorings are known even before the lake has loaded.
+  // All other saved positions must be usable by the corresponding body.
+  const at=(p,q)=>p.x===q.x&&p.z===q.z;
+  async function resume(saved){
+    const needsLake=(p,home)=>p&&!at(p,home)&&nearLake(p.x,p.z);
+    if(nearLake(saved.x,saved.z,135)||needsLake(saved.bank,coast)||needsLake(saved.van,berth))await lake();
+    return !signal.aborted&&restore(saved);
+  }
+  function safePose({x,z},kind,level,gate){
+    if(kind==='boat'||kind==='bike')return level===0&&estateRides.canRide(kind,x-estate.origin,z);
+    if(estate.inside(x,z)){
+      if(kind==='orca'||level>8.4||islandEstate.floor(x-estate.origin,z,level,gate)!==level)return false;
+      return kind==='fish'||level===0&&islandCoast.road(x,z);
+    }
+    if(nearLake(x,z)){
+      if(!isle||level!==0)return false;
+      if(kind==='orca')return terrain(x,z)===-1;
+      if(!allowed(x,z)||outer.railing(x,z,kind==='car'?1.2:.82))return false;
+      if(buildings.some(o=>abs(x-o.x)<4.84&&abs(z-o.house)<3.38))return false;
+      return abs(x-isle.studio.x)>=4.33||abs(z-isle.studio.z)>=3.1;
+    }
+    if(kind==='orca')return level===0&&!allowed(x,z);
+    if(kind==='car')return level===0&&islandCoast.road(x,z);
+    return allowed(x,z)&&abs(level-islandCoast.elevation(x,z))<.001;
   }
   function restore(saved){
-    const {west,east,north,south}=outer.bounds;
+    const {west,east,north,south}=bounds;
     const within=(n,low,high)=>Number.isFinite(n)&&n>=low&&n<=high;
     const pose=p=>p&&within(p.x,west,east)&&within(p.z,north,south)&&within(p.yaw,-1e6,1e6);
-    if(saved?.version!==1||!pose(saved)||!pose(saved.bank)||!pose(saved.van))return false;
+    if(![1,2].includes(saved?.version)||!pose(saved)||!pose(saved.bank)||!pose(saved.van))return false;
     const {x,z,yaw,form:kind,view:lens,dx,dy,zoom,period,mode}=saved;
-    if(!['car','fish','orca'].includes(kind)||!['first','follow'].includes(mode)||
+    if(!['car','fish','orca','boat','bike'].includes(kind)||!['first','follow'].includes(mode)||
        ![0,1,2].includes(lens)||![0,1,2,3,4].includes(period)||typeof saved.hasWalked!=='boolean'||
        !within(dx,-1e6,1e6)||!within(dy,-.34,.68)||!within(zoom,.61,1.59)||
        !within(saved.trackYaw,-1e6,1e6)||!within(saved.firstPitch,-1.4,1.4))return false;
-    if(saved.framing){
-      const {pan,tilt,scale,cropX,cropY,slide,depth,width,height}=saved.framing;
-      // As on resize, reset the indoor crop if the viewport has changed.
-      if(width===innerWidth&&height===innerHeight&&within(pan,-.52,.52)&&within(tilt,-.23,.21)&&
-         within(scale,1,3)&&within(cropX,-width,width)&&within(cropY,-height,height)&&
-         within(slide,-1.1,1.1)&&within(depth,-.035,.23)){
-        pendingRoomView={pan,tilt,zoom:scale,cropX,cropY,slide,depth};
-      }
-    }
+    const level=saved.version===1?0:saved.level;
+    const gate=saved.gate===true;
+    if(!Number.isFinite(level)||level<0||!safePose(saved,kind,level,gate)||
+       !at(saved.bank,coast)&&!safePose(saved.bank,'fish',islandCoast.elevation(saved.bank.x,saved.bank.z),gate)||
+       !at(saved.van,berth)&&!safePose(saved.van,'car',0,gate))return false;
+    estate.restoreGate(gate);
     halt();park(saved.van);form(kind,true);view(lens);day(period);setMode(mode);
-    Object.assign(state,{x,z,yaw,dx,dy,zoom});
+    Object.assign(state,{x,z,yaw,dx,dy,zoom,level});
     trackYaw=saved.trackYaw;firstPitch=saved.firstPitch;hasWalked=saved.hasWalked;
     lastBank={x:saved.bank.x,z:saved.bank.z,yaw:saved.bank.yaw};
     if(hasWalked)person.rotation.y=yaw+PI;
     return true;
   }
   function reset(){
-    halt();Object.assign(state,origin,{y:0,speed:0,dx:0,dy:0,zoom:1,inside:false,tour:0});
+    halt();Object.assign(state,origin,{y:0,level:0,speed:0,dx:0,dy:0,zoom:1,tour:0});
     total=roll=accel=spring=jumping=0;trackYaw=state.yaw;lastBank=coast;form('car',true);park();
     for(const p of parcels){p.resting=false;p.vx=p.vy=p.vz=p.spin=0;p.root.position.set(p.x,.4*p.s,p.z);p.root.rotation.set(0,p.angle,0)}
     for(const p of puffs)p.life=0;
@@ -570,148 +542,73 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     refresh=true;
   }
   // Arriving on foot leaves the van at its berth and the keeper at her door.
-  function startOnFoot(){reset();form('fish',true)}
+  function startOnFoot(){travel('home')}
   let itinerary=outer.loop;
   function travel(id){
+    const landing=Object.hasOwn(estate.stops,id)&&estate.stops[id];
+    if(landing){
+      if(islandEstate.floor(landing.x,landing.z,landing.y,estate.open)!==landing.y)throw Error('目的地暂时无法落脚');
+      estate.build();reset();form('fish',true);view(1);
+      const {x,z,yaw,y}=landing;
+      Object.assign(state,{x:x+estate.origin,z,yaw,level:y});
+      firstPitch=0;trackYaw=yaw;return;
+    }
+    // Resolve and validate the whole arrival before clearing the current trip.
+    const tour=id==='tour'||id==='north';
+    const shot=Object.hasOwn(viewpoints,id)&&viewpoints[id];
+    const parkAt=outer.islands.find(o=>o.id===id)?.park;
+    const target=tour?origin:id==='beach'?{...coast,dx:-3.02,dy:-.053,zoom:.946}:shot||
+      (parkAt&&{x:parkAt[0],z:parkAt[1],yaw:parkAt[2]});
+    if(!target)throw Error('未知地点');
+    if(!safePose(target,tour?'car':'fish',0,estate.open))throw Error('目的地暂时无法落脚');
     reset();view(0);
-    // reset() leaves the van in the driving form so it snaps to the player
-    // origin; the courtyard, the camp and the villages are visited on foot so
-    // the keeper is in view and the van stays at its berth. The pier is the one
-    // stop you roll up to in the van, which is the framing it was built for.
-    if(id==='tour'||id==='north'){
+    // Only the two self-driving tours start behind the wheel.
+    if(tour){
       itinerary=id==='north'?outer.northLoop:outer.loop;
       state.tour=1;hud.used();return;
     }
-    if(id!=='pier')form('fish',true);
+    form('fish',true);Object.assign(state,target);
+    trackYaw=state.yaw=target.yaw??.493+state.dx;
     if(id==='beach'){
-      // W follows the camera on foot. Look out past the bow of the sampan,
-      // leaving the parked van at the edge of the frame and open water ahead.
-      Object.assign(state,coast,{dx:-3.02,dy:-.053,zoom:.946});trackYaw=state.yaw;
-      car.position.set(24.2,.047,5.1);car.rotation.set(0,coast.yaw,0);shadow.position.set(24.2,.058,5.1);shadow.rotation.y=coast.yaw;
-      return;
-    }
-    if(id==='home')return;
-    if(Object.hasOwn(viewpoints,id)){
-      Object.assign(state,viewpoints[id]);trackYaw=state.yaw=.493+state.dx;hud.used();return;
-    }
-    const [x,z,yaw]=id==='pier'?[21,1.95,-2.52]:outer.islands.find(o=>o.id===id).park;
-    // Keep the pine to the left of the fire and the moon above the observatory.
-    if(id==='orange'){Object.assign(state,{x:130,z:-85,yaw:-1.42,dx:-1.65,dy:-.18,zoom:1.52});trackYaw=state.yaw;hud.used();return}
-    if(id==='camp'){state.dx=.13;state.dy=-.033}
-    Object.assign(state,{x,z,yaw});trackYaw=yaw;hud.used();
+      // Leave the van at the edge of the frame and open water ahead.
+      park({x:24.2,z:5.1,yaw:coast.yaw});
+    }else hud.used();
   }
   function takeOff(){
     jumping=state.form==='fish'?4.5:6.05;spring=-.086;jumpBuffer=0;
   }
   function jump(){
-    if(photo||state.paused||state.inside||boarding)return;
+    if(photo||state.paused||boarding||gardenRide())return;
     hud.used();
     // She hops about 0.6 m; the van keeps a taller arcade hop. A press in the
     // air becomes a buffered hop on landing.
     if(state.y<=.005)takeOff();else jumpBuffer=.16;
   }
-  function resize(){light.resize();if(state.inside)setRoomCamera();refresh=true}
+  function resize(){light.resize();refresh=true}
   function key(k,down){
     if(!down){keys.delete(k);return}
     if(state.paused)return;
     if(photo){presses.add(k);keys.add(k);return}
-    if(state.inside){keys.add(k);return}
     // Keep a direction pressed and released between two draws for one short step.
     if(state.form==='fish'&&k!=='shift'&&!keys.has(k))presses.add(k);
     keys.add(k);state.tour=0;hud.used();
   }
   const viewDir=()=>angle;
-  const cast=(e,eye)=>hitTest.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},eye);
-  function pen(phase,e){cast(e,room.camera);return room.stroke(phase,hitTest,state.t)}
-  // Zoom around a point on the actual page. The camera's projection also
-  // drives the ink ray and gold markers, so neither drifts after a pinch.
-  function magnify(factor,x,y,dx=0,dy=0){
-    const v=roomView,next=clamp(v.zoom*factor,1,3),scale=next/v.zoom;
-    function crop(offset,anchor,delta,size){
-      const limit=size*(next-1)*.5;
-      return clamp(offset*scale+(anchor-size*.5)*(scale-1)-delta,-limit,limit);
-    }
-    v.cropX=crop(v.cropX,x,dx,innerWidth);v.cropY=crop(v.cropY,y,dy,innerHeight);
-    v.zoom=next;v.until=0;
-  }
-  function span(a,b){return max(1,hypot(a.clientX-b.clientX,a.clientY-b.clientY))}
-  // Raycast the actual moving pieces, never the whole set. A few large or
-  // hollow props (e.g. the armillary rings) use a solid picking volume.
-  const targetPoint=new V(),hits=[];
-  function closestObject(e){
-    let best=clamp(innerHeight*.086*roomView.zoom,30,105),which;
-    for(const [id,p] of Object.entries(pins)){
-      const x=e.clientX-(p.x+1)*innerWidth/2,y=e.clientY-(1-p.y)*innerHeight/2;
-      const distance=hypot(x*.81,y);
-      if(p.z<1&&distance<best){which=id;best=distance}
-    }
-    if(which&&best<13&&!room.reading&&which!=='wash')return {id:which};
-    cast(e,room.camera);
-    let depth=Infinity,selected;
-    for(const id in room.targets){
-      const parts=room.targets[id];
-      for(let part=0;part<parts.length;part++){
-        const obj=parts[part];
-        let distance;
-        if(obj.isSphere||obj.isBox3){
-          const hit=obj.isSphere?hitTest.ray.intersectSphere(obj,targetPoint):hitTest.ray.intersectBox(obj,targetPoint);
-          if(!hit)continue;
-          distance=targetPoint.distanceTo(hitTest.ray.origin);
-        }else{
-          if(!obj.visible)continue;
-          hits.length=0;hitTest.intersectObject(obj,true,hits);
-          const hit=hits.find(h=>!h.object.material.transparent&&h.object.visible);
-          if(!hit)continue;
-          distance=hit.distance;
-        }
-        if(distance<depth){depth=distance;selected={id,part}}
-      }
-    }
-    return selected||(!room.reading&&which&&{id:which});
-  }
   function begin(e){
-    if(state.paused||e.button!==0)return;
+    if(state.paused||observing||e.button!==0)return;
     const touch=e.pointerType!=='mouse';
-    if(state.inside){
-      if(drag){
-        if(!touch||drag.second)return;
-        if(drag.ink)room.stroke('end',hitTest,state.t);
-        drag.ink=drag.waitForInk=false;drag.moved=true;drag.second=e;
-      }else{
-        drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:roomView.pan,pitch:roomView.tilt,first:e,
-          waitForInk:touch&&room.stroke,ink:!touch&&room.stroke&&pen('start',e)};
-      }
-    }
-    else if(touch&&!stick&&(!(photo||firstPerson())||e.clientX<innerWidth/2)){
+    if(touch&&!stick&&(!(photo||firstPerson())||e.clientX<innerWidth/2)){
       stick={id:e.pointerId,x:e.clientX,y:e.clientY,u:0,v:0};hud.joystick(stick);
     }else drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:photo?.yaw??state.dx,pitch:photo?.pitch??(firstPerson()?firstPitch:state.dy)};
     canvas.setPointerCapture(e.pointerId);
   }
   function move(e){
     if(state.paused)return;
-    if(state.inside&&!drag&&e.pointerType==='mouse')canvas.style.cursor=closestObject(e)?'pointer':room.stroke?'crosshair':'grab';
-    if(drag?.second){
-      const a=drag.first,b=drag.second;
-      if(e.pointerId===drag.id)drag.first=e;
-      else if(e.pointerId===b.pointerId)drag.second=e;
-      else return;
-      const dx=(drag.first.clientX+drag.second.clientX-a.clientX-b.clientX)/2;
-      const dy=(drag.first.clientY+drag.second.clientY-a.clientY-b.clientY)/2;
-      magnify(span(drag.first,drag.second)/span(a,b),(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2,dx,dy);
-    }else if(stick&&stick.id===e.pointerId){
+    if(stick&&stick.id===e.pointerId){
       stick.u=e.clientX-stick.x;stick.v=e.clientY-stick.y;hud.joystick(stick);
       if(!photo&&hypot(stick.u,stick.v)>8){state.tour=0;hud.used()}
     }else if(drag&&drag.id===e.pointerId){
-      if(drag.waitForInk){drag.ink=pen('start',drag.first);drag.waitForInk=false}
-      const prev=drag.first;drag.first=e;
-      if(drag.ink){pen('move',e);return}
-      if(state.inside){
-        if(!drag.moved&&hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return;
-        drag.moved=true;roomView.until=0;
-        if(roomView.zoom>1.01){magnify(1,0,0,e.clientX-prev.clientX,e.clientY-prev.clientY);return}
-        roomView.pan=clamp(drag.base+(e.clientX-drag.x)*.0021,-.52,.52);roomView.tilt=clamp(drag.pitch-(e.clientY-drag.y)*.0016,-.23,.21)
-      }
-      else {
+      {
         const yaw=drag.base-(e.clientX-drag.x)*.0064,dy=(e.clientY-drag.y)*.004;
         if(photo){photo.yaw=yaw;photo.pitch=clamp(drag.pitch-dy,-1.54,1.54)}
         else {
@@ -724,40 +621,24 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
   }
   function release(e){
     if(stick?.id===e.pointerId){stick=null;hud.joystick(null)}
-    if(drag?.second?.pointerId===e.pointerId)drag=null;
-    if(drag?.id===e.pointerId){if(drag.ink)room.stroke('end',hitTest,state.t);drag=null}
+    if(drag?.id===e.pointerId)drag=null;
   }
-  // A tap on the actual facade works, too. End drag gestures without opening the house.
-  const hitTest=new T.Raycaster();
-  canvas.onpointerup=e=>{
-    if(photo)return;
-    const start=stick?.id===e.pointerId?stick:drag;
-    if(!start||start.id!==e.pointerId||state.paused||start.moved||start.ink||hypot(e.clientX-start.x,e.clientY-start.y)>6)return;
-    if(state.inside){
-      if(start.waitForInk&&pen('start',e)){start.ink=true;return}
-      const target=closestObject(e);if(target)hud.act(target.id,target.part);
-      return;
-    }
-    cast(e,camera);
-    const item=nearby();
-    if(item&&(item.bounds?hitTest.ray.intersectsBox(item.bounds):hitTest.intersectObject(outer.buildings[item.id],true).length))hud.enter(item.id);
-    else if(homeReach()&&hitTest.intersectObject(house.root,true).length)hud.enter('hearth');
-  };
   canvas.onpointerdown=begin;canvas.onpointermove=move;canvas.onlostpointercapture=release;
-  canvas.onwheel=e=>{e.preventDefault();if(photo||state.paused)return;if(state.inside)magnify(exp(-e.deltaY*.00093),e.clientX,e.clientY);else state.zoom=clamp(state.zoom*exp(e.deltaY*.00093),.61,1.59)};
-  canvas.ondblclick=e=>{if(photo||state.paused)return;if(!state.inside)view(state.view);else if(!room.stroke&&!closestObject(e))setRoomCamera()};
+  canvas.onwheel=e=>{e.preventDefault();if(photo||observing||state.paused)return;state.zoom=clamp(state.zoom*exp(e.deltaY*.00093),.61,1.59)};
+  canvas.ondblclick=e=>{if(photo||observing||state.paused)return;view(state.view)};
   // Static obstacles, expanded by the largest body. Preserve insertion order:
   // a push across a cell edge resumes at the next index in the original list.
   const blocks=new Map(),bin=v=>Math.floor(v/8);
-  isle.solid.forEach(([x,z,r],i)=>{
+  function indexSolids(solid){solid.forEach(([x,z,r],i)=>{
     const h=r+1.025;
     for(let a=bin(x-h);a<=bin(x+h);a++)for(let b=bin(z-h);b<=bin(z+h);b++){
       const key=a*1024+b;
       if(!blocks.has(key))blocks.set(key,[]);
       blocks.get(key).push(i);
     }
-  });
+  })}
   function resolveSolids(s,r,repel){
+    if(!isle||!nearLake(s.x,s.z))return;
     const a=bin(s.x),b=bin(s.z),ids=blocks.get(a*1024+b),solid=isle.solid;
     if(!ids)return;
     for(let j=0;j<ids.length;j++){
@@ -801,7 +682,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
       const a=Math.atan2(-stick.u,-stick.v)+viewDir()-s.yaw;
       turn=clamp(Math.atan2(sin(a),cos(a))*2,-1,1);throttle=clamp((dist-8)/42,0,1)*(.14+.86*max(0,cos(a)));
     }
-    const grass=isle.path(s.x,s.z)>.11,boost=keys.has('shift');
+    const grass=nearLake(s.x,s.z)&&isle?isle.path(s.x,s.z)>.11:!islandCoast.road(s.x,s.z),boost=keys.has('shift');
     const before=s.speed;
     let dx,dz;
     if(foot){
@@ -825,6 +706,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
       dx=-sin(s.yaw);dz=-cos(s.yaw);
     }else{
       let top=s.form==='orca'?(boost?16:10.6):(boost?12.6:8.8)*(grass?.69:1);
+      if(gardenRide())top=s.form==='bike'?5:2.2;
       if(s.tour)top=min(top,8.8*throttle);
       // Roll slowly past the four doorways even on straight approaches.
       if(s.tour&&itinerary===outer.northLoop){
@@ -840,7 +722,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
       // before it reverses, so stop-start taps no longer hit a wall. The
       // reverse demand has to be negative: the body follows s.speed along its
       // heading, so a positive value drove forward while the key was held.
-      const demand=throttle>0?top:throttle<0?(v>.3?0:-5.02):0;
+      const demand=throttle>0?top:throttle<0?(v>.3?0:-min(top,5.02)):0;
       const rate=throttle>0?3.4:throttle<0?(v>.3?7.4:4.4):(abs(v)<.55?4.6:1.05);
       s.speed=follow(v,demand,rate,dt);
       if(abs(s.speed)<.022)s.speed=0;
@@ -854,7 +736,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     const step=s.speed*dt;
     const oldX=s.x,oldZ=s.z;
     s.x+=dx*step;s.z+=dz*step;
-    const {west,east,north,south}=outer.bounds;
+    const {west,east,north,south}=bounds;
     s.x=clamp(s.x,west,east);s.z=clamp(s.z,north,south);repel(7.42,-16.3,2.79);
     // The parked body is a capsule running between the axles. A walker
     // can slide around its bumper, but cannot step inside the cabin.
@@ -867,12 +749,33 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     resolveSolids(s,bodyRadius,repel);
     outer.railing(s.x,s.z,s.form==='car'?1.21:.83,repel);
     for(const o of buildings)if(abs(s.x-o.x)<6&&abs(s.z-o.house)<4.6)repel(clamp(s.x,o.x-4.84,o.x+4.84),clamp(s.z,o.house-3.38,o.house+3.38),1.13);
-    repel(clamp(s.x,studio.x-4.33,studio.x+4.33),clamp(s.z,studio.z-3.1,studio.z+3.1),1.19);
-    const surface=isle.surface(s.x,s.z),land=surface===1,wet=surface===-1;
-    if(land){bankPose.x=s.x;bankPose.z=s.z;bankPose.yaw=s.yaw+PI;lastBank=bankPose}
+    if(isle&&nearLake(s.x,s.z)){
+      const {studio}=isle;
+      repel(clamp(s.x,studio.x-4.33,studio.x+4.33),clamp(s.z,studio.z-3.1,studio.z+3.1),1.19);
+    }
+    if(gardenRide()||estate.inside(s.x,s.z)||s.form==='car'&&!nearLake(s.x,s.z)){
+      const height=(x,z)=>{
+        if(gardenRide())return estateRides.canRide(s.form,x-estate.origin,z)?0:null;
+        if(s.form==='car')return islandCoast.road(x,z)?0:null;
+        return estate.ground(x,z,s.level);
+      };
+      let level=height(s.x,s.z);
+      if(level===null){
+        if((level=height(oldX,s.z))!==null)s.x=oldX;
+        else if((level=height(s.x,oldZ))!==null)s.z=oldZ;
+        else {s.x=oldX;s.z=oldZ;level=s.level}
+      }
+      s.level=level;
+    }
+    const surface=terrain(s.x,s.z);
+    const land=surface===1,wet=surface===-1;
+    if(!estate.inside(s.x,s.z))s.level=land?islandCoast.elevation(s.x,s.z):0;
+    if(land&&!gardenRide()&&(!estate.inside(s.x,s.z)||s.level===0)){
+      bankPose.x=s.x;bankPose.z=s.z;bankPose.yaw=s.yaw+PI;lastBank=bankPose;
+    }
     if(!land&&(s.tour||s.form==='car'&&outer.deck(s.x,s.z)<2.9)){
-      if(isle.allowed(oldX,s.z))s.x=oldX;
-      else if(isle.allowed(s.x,oldZ))s.z=oldZ;
+      if(allowed(oldX,s.z))s.x=oldX;
+      else if(allowed(s.x,oldZ))s.z=oldZ;
       else {s.x=oldX;s.z=oldZ}
     }else if(wet&&s.form!=='orca'){
       if(s.form==='car'){
@@ -908,12 +811,14 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
       car.rotation.set(accel+jumping*.023,s.yaw,roll,'YXZ');
       shadow.position.set(s.x,.058,s.z);shadow.rotation.y=s.yaw;shadow.material.opacity=.78/(1+s.y*1.27);
     }else if(s.form==='fish'){
-      person.position.set(s.x,.06+s.y,s.z);
+      person.position.set(s.x,s.level+.06+s.y,s.z);
       // Keep the camera-facing arrival pose until the first intentional step.
       const face=hasWalked?s.yaw+PI:Math.atan2(camera.position.x-s.x,camera.position.z-s.z);
       const turnBy=bearing(face,person.rotation.y)*(1-exp(-dt*(hasWalked?24:6)));
       person.rotation.y+=clamp(turnBy,-18*dt,18*dt);
-      fishShadow.position.set(s.x,.065,s.z);fishShadow.rotation.y=s.yaw;fishShadow.material.opacity=.78/(1+s.y*2.4);
+      fishShadow.position.set(s.x,s.level+.065,s.z);fishShadow.rotation.y=s.yaw;fishShadow.material.opacity=.78/(1+s.y*2.4);
+    }else if(gardenRide()){
+      person.position.set(s.x,s.form==='bike'?.8:-.31,s.z);person.rotation.y=s.yaw+PI;
     }else{
       // The vertical velocity resets on contact. Let the body settle through that change.
       const pitch=orca.rotation.x,targetPitch=jumping*.081;
@@ -956,22 +861,17 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
       p.life=max(0,p.life-dt*1.65);p.pos.x+=p.vx*dt;p.pos.z+=p.vz*dt;p.pos.y+=p.vy*dt;
     }
   }
-  let moment='',until=0;
-  function outdoor(id){
-    isle.act(id,state.t,state.x);
-    if(id==='orange')return;
-    moment=id;until=state.t+(id==='bridge'?7:4.8);
-  }
   function compose(dt){
     const s=state,portrait=camera.aspect<.94,foot=s.form==='fish';
-    const a=refresh?1:1-exp(-4.95*dt),moving=foot?0:min(1,abs(s.speed)/9);
+    // Direct manipulation in tight rooms must settle on the requested pose
+    // before another input, including a reading-page navigation, can arrive.
+    const manor=estate.inside(s.x,s.z);
+    const a=refresh||manor&&foot?1:1-exp(-4.95*dt),moving=foot?0:min(1,abs(s.speed)/9);
     const c=s.view===1,map=s.view===2;
     const lead=foot?0:c?.27:.19;
     // Let the roofline and the horizon share the frame while standing in the
     // courtyard. Ease back to the travelling view as the visitor leaves it.
     const blend=(d,inner,span)=>{const u=clamp((d-inner)/span,0,1);return 1-u*u*(3-2*u)};
-    if(refresh||map||c||drag||stick||s.speed||keys.size)until=0;
-    const detail=moment==='rice'?0:1-blend(until-s.t,0,1.25);
     const courtyard=!map&&!c&&s.form!=='orca';
     const home=courtyard?blend(hypot(s.x-origin.x,s.z-origin.z),3.4,8.6):0;
     aim.set(s.x-sin(s.yaw)*s.speed*lead,(s.form==='orca'?-.13:foot?1.0:1.07)+s.y*.34,s.z-cos(s.yaw)*s.speed*lead);
@@ -1006,13 +906,16 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     // Approach the lantern over the reeds, above the bamboo on the near bank.
     const shore=courtyard&&foot?blend(hypot(s.x-7,s.z+10),.65,2.9)*framing:0;
     aim.x+=shore*.72;aim.y+=shore*1.63;aim.z-=shore*1.1;
-    if(detail)aim.lerp(moment==='bridge'?offset.set(13.95,.2,-2.55):offset.set(10.93,1.46,-4.7),detail);
+    if(manor)aim.set(s.x,s.level+1.35+s.y*.5,s.z);
     const doorShot=boarding&&!map&&!drag?sin(PI*clamp((s.t-boarding.start)/doorTime,0,1)):0;
     if(doorShot)aim.lerp(offset.copy(car.position).lerp(person.position,.42).setY(.96),doorShot);
-    if(map)aim.y=0;
+    if(!manor)aim.y+=s.level;
+    if(map)aim.y=s.level;
     const deck=outer.deck(s.x,s.z),crossing=s.form==='car'?blend(deck,2.6,4.2):0;
     s.area=s.form==='orca'?'ocean':stop?.id||outer.region(s.x,s.z)||(deck<3?'sea':s.x>14&&s.x<32&&abs(s.z)<16?'pier':abs(s.x)>25||abs(s.z)>21?'sea':'home');
-    center.lerp(aim,a);
+    if(manor)s.area=estate.address(s);
+    else if(!nearLake(s.x,s.z)&&s.form!=='orca')s.area='coast';
+    center.lerp(aim,manor?1:a);
     // Chase is screen-relative on foot. Feeding the new heading back into the
     // camera would turn a held sidestep into a circle.
     if(!foot)trackYaw+=Math.atan2(sin(s.yaw-trackYaw),cos(s.yaw-trackYaw))*(1-exp(-6.2*dt));
@@ -1020,17 +923,17 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     const sunrisePan=portrait?.146+.166*short:0;
     const capePan=portrait&&foot?-.38*blend(hypot(s.x-130,s.z+85),1,8):0;
     const want=c?trackYaw:map?.046:.493-home*sunrisePan-village*.26-capePan;
-    let desired=want+s.dx+detail*bearing(moment==='bridge'?.43:.34,want+s.dx);
+    let desired=want+s.dx;
     if(doorShot)desired+=doorShot*bearing(car.rotation.y+boarding.side*1.22,desired);
-    angle+=Math.atan2(sin(desired-angle),cos(desired-angle))*a;
+    angle=a===1?desired:angle+Math.atan2(sin(desired-angle),cos(desired-angle))*a;
     // Stay in front of the parked car near the launch, then ease back over open water.
     const bankView=s.form==='orca'?blend(hypot(s.x-lastBank.x,s.z-lastBank.z),5,14):0;
     const pitch=lerp(lerp(foot?.24:.19,.19,village),portrait?.067+.077*blend(innerHeight,736,70):.125,home)+.035*crossing+.57*bankView;
     // At the widest walking zoom, frame the fields and the canal roofs together with the path.
     const panorama=foot&&s.zoom>1.15?max(blend(hypot(s.x+124,s.z+81),1,9),blend(hypot(s.x+29,s.z-3.4),1,9))*(1-blend(s.zoom-1.15,0,.44)):0;
     const reach=lerp(lerp(foot?7.6+7.8*panorama:19.5,foot?15.5+4.6*narrow:18,village),portrait?20.1+2*short:15.8,home)+court*.9+palace*2.7;
-    tilt=lerp(tilt,lerp(clamp((map?1.218:c?.482+.28*bankView:lerp(pitch,.95,lift))+s.dy,.06,1.43),moment==='bridge'?.92:.56,detail),bankView&&!map?1-exp(-8*dt):a);
-    range=lerp(range,lerp((map?61:c?12.38:s.form==='orca'?16.1-7.7*bankView:reach)*s.zoom*(portrait?(c?1.13:1.04):1),portrait?7.5:5.1,doorShot),a);
+    tilt=lerp(tilt,clamp((map?1.218:manor?.19:c?.482+.28*bankView:lerp(pitch,.95,lift))+s.dy,.06,1.43),bankView&&!map?1-exp(-8*dt):a);
+    range=lerp(range,lerp((map?61:manor?5.4:c?12.38:s.form==='orca'?16.1-7.7*bankView:reach)*s.zoom*(portrait?(c?1.13:1.04):1),portrait?7.5:5.1,doorShot),a);
     field=lerp(field,(map?43:c?47:40.5)+(portrait?13:shore*8.4)+moving*2.1,a);
     const first=firstPerson();
     syncWalkerVisibility();
@@ -1038,16 +941,20 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     if(first){
       // Follow the resolved foot height, including jumps, without animation bob.
       angle=want+s.dx;
-      camera.position.copy(person.position);camera.position.y+=1.52+isle.groundHeight(s.x,s.z);
+      camera.position.copy(person.position);camera.position.y+=1.52+(nearLake(s.x,s.z)&&isle?isle.groundHeight(s.x,s.z):0);
       camera.rotation.set(firstPitch,angle,0,'YXZ');
     }else{
       offset.set(sin(angle)*cos(tilt),sin(tilt),cos(angle)*cos(tilt)).multiplyScalar(range);
+      if(manor&&!map){
+        offset.multiplyScalar(estate.clearance(center,offset));
+        if(offset.length()<1.1)person.visible=false;
+      }
       camera.position.copy(center).add(offset);camera.lookAt(center);
     }
     // At a new stop, the physics step still saw the previous stop's camera.
     if(refresh&&foot&&!hasWalked)person.rotation.y=Math.atan2(camera.position.x-s.x,camera.position.z-s.z);
     const swim=s.form==='orca',vehicle=s.form==='car'||boarding;
-    camera.updateMatrixWorld();focus.value.set(s.x,s.y+(swim?-.45:vehicle?.91:1.11),s.z);
+    camera.updateMatrixWorld();focus.value.set(s.x,s.level+s.y+(swim?-.45:vehicle?.91:1.11),s.z);
     if(boarding)focus.value.copy(car.position).lerp(person.position,.48).setY(.92);
     focus.value.applyMatrix4(camera.matrixWorldInverse);
     if(swim)sightMask.value.set(.58,.86,-1.35);
@@ -1056,8 +963,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     // Keep the low rail and its lamps continuous in front of the wheels.
     // Occluders closer to the lens still clear, even at maximum zoom.
     clearDepth.value=swim?.22:boarding?.4:vehicle?.45+crossing*min(7.25,range*.49):.92+crossing*min(7.25,range*.49);
-    isle.horizon.value=range;scene.fog.near=range+1;scene.fog.far=range+(map?42:50);
-    isle.cull(camera,s.x,s.z);
+    if(isle)isle.horizon.value=range;
+    scene.fog.near=range+1;scene.fog.far=range+(map?42:50);
+
   }
   function frame(ms){
     if(signal.aborted)return;
@@ -1068,7 +976,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     const dt=min(.072,(ms-last)*.001);last=ms;
     if(photo){photograph(dt);return}
     state.t+=dt;
-    if(state.inside){indoors(dt);refresh=false;return}
+    if(observing){
+      surroundings(camera,dt);light.render();refresh=false;return;
+    }
     const steps=Math.ceil(dt/.016),{x,z}=state;
     for(let j=0;j<steps;j++){
       physical(dt/steps);
@@ -1081,9 +991,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     transitionPose();drawSpray();light.follow(state.x,state.z);
     van.update(state.t,state.night,state.form==='car'?total:0,state.form==='car'?steer*.5:0);
     if(orca.visible)shoal.update(state.t,state.speed,state.night);
-    house.update(state.t,state.night);isle.step(state.t,state.night,state.x,state.z);isle.swim(state);
-    compose(dt);light.render();refresh=false;
-    hud.frame(state,nearby(),angle,homeReach());
+
+    compose(dt);surroundings(camera,dt);light.render();refresh=false;
+    hud.frame(state,estate.action(state),angle,estate.gate(state));
   }
   day(0);reset();view(0);
   const clock=setInterval(()=>{if(!state.period)day(0)},15000);
@@ -1091,7 +1001,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
   document.addEventListener('visibilitychange',()=>{halt();if(!state.period)day(0)},{signal});
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;halt()},{signal});
   canvas.addEventListener('webglcontextrestored',()=>{contextLost=false;resize()},{signal});
-  let raf=requestAnimationFrame(frame);
+  let raf;
+  function start(){raf=requestAnimationFrame(frame)}
   function dispose(){
     controller.abort();cancelAnimationFrame(raf);clearInterval(clock);halt();
     canvas.onpointerup=canvas.onpointerdown=canvas.onpointermove=null;
@@ -1099,11 +1010,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,terrain){
     avatar?.dispose();walker.dispose();
     light.renderer.dispose();light.renderer.forceContextLoss();
   }
-  return {dispose,state,snapshot,restore,setMode,day,view,reset,startOnFoot,jump,key,ride,halt,parcels,inside,surface,travel,outer,setAvatar,get avatarName(){return avatar?.name},pet:()=>room?.pet?.(state.t),recenter:setRoomCamera,
-    interact,write:text=>rooms.hearth?.write?.(text),outdoor,
-    reveal,applyQuality(level){
-      light.applyQuality(level);isle.thinCrowns(light.low);
-      refresh=true;
-    },
-    lamp:on=>rooms.loft?.light(on),spin:on=>rooms.loft?.playing(on),rain:on=>rooms.hearth?.rain(on)};
+  return {dispose,start,lake,estate,state,snapshot,resume,restore,setMode,observe,day,view,startOnFoot,jump,key,ride,halt,parcels,surface,travel,outer,setAvatar,
+    get avatarName(){return avatar?.name},
+    applyQuality(level){light.applyQuality(level);isle?.thinCrowns(light.low);refresh=true}};
 }

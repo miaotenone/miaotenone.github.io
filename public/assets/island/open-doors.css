@@ -4,7 +4,7 @@ body.inside #hud{background:linear-gradient(#20181231,transparent 15%,transparen
 body.inside #hud #head,body.inside:not(.blogging) #buddy{display:none}
 body.inside #hud #leave{left:var(--pad);translate:0;height:44px;min-width:86px}
 body.inside #hud #floor{top:calc(var(--edge) + 70px);z-index:1}
-body.inside #hud #pins,body.inside #hud #writing{
+body.inside #hud #pins,body #hud #writing{
   position:absolute;inset:auto auto var(--bottom) 50%;translate:-50% 0;
   display:flex;align-items:stretch;gap:2px;width:max-content;max-width:calc(100% - 236px);
   background:linear-gradient(115deg,#285c543d,#07282842),#0a2928ea;
@@ -38,7 +38,7 @@ body.inside #hud #radio:has(#queue[hidden]) .record{width:34px;height:34px}
 body.inside #hud #radio:has(#queue[hidden]) #play{height:32px;width:32px}
 body.inside #hud #radio:has(#queue[hidden]) #unfold span{display:none}
 body.inside #hud:has(#writing:not([hidden])) #pins{display:none}
-body.inside #hud #writing{width:490px;pointer-events:auto}
+body #hud #writing{width:490px;pointer-events:auto}
 #lineNote{resize:none;flex:1;min-width:0;padding:8px 11px;border:0;border-radius:5px;color:#293d35;background:#fff4d9;font:16px/1.4 var(--song);user-select:text}
 #lineNote:focus{outline:1px solid #deba7d}
 #putAway{padding:4px 15px;font:600 15px var(--song)}
@@ -57,7 +57,7 @@ body.inside:has(#writing:not([hidden])) #glimmers{display:none}
 @media(max-width:920px){body.inside #hud #pins button{padding-inline:9px;font-size:14px;letter-spacing:.02em;gap:4px}}
 @media(max-width:740px){
   body.inside #hud #floor{top:calc(var(--edge) + 58px)}
-  body.inside #hud #pins,body.inside #hud #writing{max-width:calc(100% - 2 * var(--pad));bottom:calc(var(--bottom) + 55px)}
+  body.inside #hud #pins,body #hud #writing{max-width:calc(100% - 2 * var(--pad));bottom:calc(var(--bottom) + 55px)}
   body.inside #hud #toast{bottom:calc(var(--bottom) + 116px)}
   body.inside #hud #pins button{padding:5px 9px;gap:3px;font:600 13px/1.4 var(--song)}
   body.inside #hud #pins button svg{display:none}
@@ -70,7 +70,7 @@ body.inside:has(#writing:not([hidden])) #glimmers{display:none}
   body.inside #hud #pins button::after{background:#993d2e}
 }
 @media(orientation:landscape) and (max-height:510px){
-  body.inside #hud #pins,body.inside #hud #writing{bottom:var(--bottom);max-width:calc(100% - 203px);gap:0}
+  body.inside #hud #pins,body #hud #writing{bottom:var(--bottom);max-width:calc(100% - 203px);gap:0}
   body.inside #hud #pins button{padding:4px 6px;letter-spacing:0;min-height:34px;font-size:12px}
   body.inside #hud #pins button span{white-space:normal}
   body.inside #hud #pins button svg{display:none}

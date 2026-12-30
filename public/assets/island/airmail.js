@@ -20,7 +20,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   if(walkingPreview&&Object.hasOwn(rooms,direct))destination='inside:'+direct;
   else if(walkingPreview&&Object.hasOwn(homeRooms,stopAt))destination=stopAt;
   else if(walkingPreview&&(Object.hasOwn(labels,stopAt)&&!['ocean','sea'].includes(stopAt)||['tour','north'].includes(stopAt)))destination=stopAt;
-  let upstairs=false,lit=true,area='',room,scenic,canGoHome=false,selected;
+  let upstairs=false,lit=true,area='',canGoHome=false,selected;
   const setHour=i=>driver?driver.day(i):newHour(i,new Date());
   const activities=islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,signal});
   const breeze=seaBreeze($('#drift'),(x,y)=>{
@@ -30,7 +30,8 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   },signal);
   function search(){
     const {sea,ocean,...destinations}=labels;
-    activities.search(entries,{...(fallback?{home:labels.home}:destinations),...homeRooms});
+    const manor=fallback?homeRooms:Object.fromEntries(Object.entries(islandEstate.stops).map(([id,p])=>[id,p.label]));
+    activities.search(entries,{...(fallback?{home:labels.home}:destinations),...manor});
   }
   $('#search').onclick=search;
   function notify(text){
@@ -50,35 +51,16 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     }));
     return modules.get(name);
   }
-  const source={hearth:'hearth',loft:'loft',cafe:'tea-room',work:'ink-room',pier:'riverside-rooms',library:'riverside-rooms',light:'astral-rooms',camp:'astral-rooms',
-    granary:'craft-rooms',silk:'craft-rooms',sunrise:'dawn-rooms',opera:'dawn-rooms'};
-  function transition(fn,id){
-    if(body.classList.contains('crossing'))return;
-    if(driver?.state.tour){driver.state.tour=0;shortTrip.hidden=true}
-    body.classList.add('crossing');driver?.halt();showTimes(false);toast.hidden=true;breeze.clear();radio.expand(false);
-    effects?.stop();if(audio)gain.gain.setTargetAtTime(0,audio.currentTime,.048);
-    const ms=matchMedia('(prefers-reduced-motion: reduce)').matches?0:220;
-    const books=!fallback&&id==='library'?['selected-reader','selected-works'].map(load):[];
-    Promise.all([new Promise(done=>setTimeout(done,ms)),!fallback&&source[id]&&load(source[id]),...books]).then(()=>{
-      if(signal.aborted)return;
-      fn();note(440,.25);note(659,.3,.13);
-    }).catch(error=>{console.error(error);notify('这处场景未能载入，请再试一次。')})
-      .finally(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        const done=()=>body.classList.remove('crossing');
-        if(signal.aborted)return;
-        if(driver?.reveal)driver.reveal(done);else done();
-      })));
-  }
   const writing=$('#writing'),line=$('#lineNote'),noteKey='dirj-posthouse:window-note';
   let savedNote='',temporaryNote=false;
   function refreshNote(){
     if(!writing.hidden||temporaryNote)return;
     try{savedNote=line.value=localStorage.getItem(noteKey)||''}catch{}
-    driver?.write(line.value);
+
   }
   // Keep one finished print. Decode only when the book is first needed.
   const printKey='dirj-posthouse:last-print';
-  let lastPrint,mountedPrint;
+  let lastPrint;
   function seal(paper){
     effect('stamp');
     lastPrint=paper.toDataURL('image/webp',.91);
@@ -86,16 +68,8 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     catch{notify('这幅画会留在书房，直到关闭页面。');return}
     notify('已收进书房画册，回家翻书就能看到。');
   }
-  function hangPrint(study){
-    if(!study)return;
-    if(lastPrint===undefined)try{lastPrint=localStorage.getItem(printKey)}catch{}
-    if(lastPrint===mountedPrint||!/^data:image\/(webp|png);base64,/.test(lastPrint))return;
-    const print=lastPrint,image=new Image();
-    image.onload=()=>{if(print===lastPrint){study.collect(image);mountedPrint=print}};
-    image.src=print;
-  }
   function putAway(){
-    if(writing.hidden){if(room?.reading){room.stow();driver.recenter()}return}
+    if(writing.hidden)return;
     // Closing an unchanged book must never overwrite a note from another tab.
     if(line.value!==savedNote||temporaryNote){
       try{
@@ -103,23 +77,22 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
         savedNote=line.value;temporaryNote=false;
       }catch{temporaryNote=true;notify('浏览器未允许保存，手记将临时留在书桌上。')}
     }
-    writing.hidden=true;line.blur();room?.stow?.();driver?.recenter();
+    writing.hidden=true;line.blur();
   }
   $('#putAway').onclick=putAway;
-  line.oninput=()=>driver?.write(line.value);
+
   function setRoom(id){
     putAway();
     if(raining)rain(false);
     const on=!!id;
-    room=driver?.inside(on,id);indoors=on;upstairs=id==='loft';area=id;near=null;scenic=null;canGoHome=false;
+    indoors=on;upstairs=id==='loft';area=id;near=null;canGoHome=false;
     body.classList.toggle('inside',on);$('#sea').style.cursor='';
     if(on)body.dataset.room=id;else delete body.dataset.room;
     floor.hidden=!Object.hasOwn(homeRooms,id);
     floor.innerHTML=icon(upstairs?'arrow-down':'arrow-up',16)+(upstairs?'下楼 · 书房':'上楼 · 阁楼');
     mountPins();
-    if(upstairs){driver?.spin(radio.playing());driver?.lamp(lit)}
     if(id==='hearth'){
-      prepareWeather();refreshNote();hangPrint(room);
+      refreshNote();
       // Open the output device during entry, with the master gain at zero.
       // Autoplay policies may defer resume until the first explicit click.
       if(window.AudioContext){
@@ -132,39 +105,35 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     if(fallback)newHour(period,new Date());
   }
   function enter(id){
-    if(id===area||id&&!Object.hasOwn(rooms,id))return;
-    if(fallback&&id&&!Object.hasOwn(homeRooms,id))return;
-    transition(()=>setRoom(id),id);
+    if(fallback&&(!id||Object.hasOwn(homeRooms,id)))setRoom(id);
   }
   function doorway(){
-    if(indoors)return enter('');
-    if(canGoHome||fallback)enter('hearth');
-    else if(near)enter(near.id);
+    if(fallback)return enter(indoors?'':'hearth');
+    if(canGoHome)driver.estate.toggle(driver.state);
+    else openHere();
   }
-  function visit(id,initial=false){
+  const map=()=>estateMap({paper,reader,show,driver,visit,signal});
+  let life,journey=0;
+  async function visit(id){
     if(!ready){destination=id;return}
-    transition(()=>{
-      const direct=id.startsWith('inside:');
-      if(direct)id=id.slice(7);
-      const home=Object.hasOwn(homeRooms,id),inside=home||direct&&!fallback;
-      if(indoors)setRoom('');
-      driver?.travel(home?'home':id);
-      // Preserve authored postcard framing for scenic links and variant A.
-      if(driver&&initial&&variant>0)driver.view(variant);
-      else if(driver&&variant<0&&(home||id==='home'))driver.view(1);
-      if(inside)setRoom(id);
-      if(inside||id==='home')$('#hints').classList.remove('used');
-      if(id==='beach'&&driver)notify('向前走进海里，变身虎鲸！');
-      if(fallback&&!home&&id!=='home')notify('当前是静态预览，可以回家或阅读文章。');
-    },id.startsWith('inside:')?id.slice(7):Object.hasOwn(homeRooms,id)?id:null);
-  }
-  let resumeRoom;
-  function arrive(){
-    if(destination){const id=destination;destination=null;visit(id,true)}
-    else if(resumeRoom)enter(resumeRoom);
+    id=id.replace(/^inside:/,'');
+    if(fallback){
+      if(id==='library')return openBooks();
+      if(Object.hasOwn(homeRooms,id))return enter(id);
+      if(id==='home')return enter('');
+      return notify('当前是静态预览，可以回家或阅读文章。');
+    }
+    const ticket=++journey;
+    driver.halt();putAway();
+    try{
+      if(!Object.hasOwn(islandEstate.stops,id))await driver.lake();
+      if(signal.aborted||ticket!==journey)return;
+      driver.travel(id);
+      if(id==='beach')notify('向前走进海里，变身虎鲸！');
+    }catch(error){if(!signal.aborted){console.warn(error);notify('未能抵达，请重试。')}}
   }
   function pet(){
-    driver?.pet();note(330,.32);note(392,.39,.17);
+    driver?.estate.act('cat');note(330,.32);note(392,.39,.17);
     notify(['它把头往你手心里蹭了蹭。','小橘翻了个身，又睡着了。','呼噜声比炉火还响。'][petCount++%3]);
   }
   const houseLabels={books:'翻书',desk:'写手记',window:'推窗',cat:'摸摸猫',tea:'听雨',vinyl:'听唱片',bed:'小憩',scope:'观星',lamp:'床头灯'};
@@ -173,16 +142,14 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   const glimmers=$('#glimmers');
   function labelPin(b){
     const id=b.dataset.spot;
-    const label=area==='hearth'&&id==='tea'&&raining?'停雨':room?.labels?.[id]||houseLabels[id]||id;
+    const label=area==='hearth'&&id==='tea'&&raining?'停雨':houseLabels[id]||id;
     if(b.lastElementChild.textContent===label)return;
     b.lastElementChild.textContent=label;b.setAttribute('aria-label',label);
   }
-  function act(id,part){
+  function act(id){
     if(!indoors||!id||body.classList.contains('crossing'))return;
     if(id==='desk')refreshNote();else if(id!=='books'||!writing.hidden)putAway();
-    if(driver?.interact(id,part)===false){notify('等笔停一停，再动手吧。');return}
     selected=id;
-    if(id==='bells'||Object.hasOwn(northernStops,area))effect(id);
     if(area==='hearth'){
       if(id==='cat')pet();
       if(id==='tea')rain(!raining);
@@ -198,7 +165,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   function mountPins(){
     pins.replaceChildren();glimmers.replaceChildren();selected=null;
     if(!indoors)return;
-    const ids=room?Object.keys(room.spots):upstairs?['vinyl','bed']:['desk'];
+    const ids=upstairs?['vinyl','bed']:['desk'];
     for(const [i,key] of ids.entries()){
       const b=document.createElement('button'),mark=document.createElement('i');
       b.dataset.spot=key;b.setAttribute('aria-keyshortcuts',String(i+1));
@@ -215,7 +182,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   const rideButton=$('#ride'),rideLabel=rideButton.firstChild,jumpLabel=$('#jump').firstChild;
   rideButton.insertAdjacentHTML('afterbegin',icon('car',17));
   const rideIcon=rideButton.firstElementChild;
-  const rideText={car:'下车',fish:'上车',orca:'回岸'};
+  const rideText={boat:'靠岸',bike:'下车',car:'下车',fish:'上车',orca:'回岸'};
   const returnKey='dirj-exploration:'+base;
   function remember(){
     if(!driver||!ready)return;
@@ -226,7 +193,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     try{history.replaceState({...history.state,exploration:saved},'')}catch{}
     try{sessionStorage.setItem(returnKey,JSON.stringify(saved))}catch{}
   }
-  function resume(){
+  async function resume(){
     let saved=history.state?.exploration;
     if(saved){
       try{history.replaceState({...history.state,exploration:null},'')}catch{}
@@ -234,11 +201,13 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     try{
       const raw=sessionStorage.getItem(returnKey);
       sessionStorage.removeItem(returnKey);
-      if(!saved&&!params.search&&raw)saved=JSON.parse(raw);
+      if(!saved&&!destination&&raw)saved=JSON.parse(raw);
     }catch{/* Storage may be unavailable or contain a partial write. */}
-    if(!driver.restore(saved))return;
-    destination=null;
-    if(typeof saved.room==='string'&&Object.hasOwn(rooms,saved.room))resumeRoom=saved.room;
+    if(!saved)return false;
+    if(saved.version===1&&Object.hasOwn(rooms,saved.room)){
+      destination=saved.room;return false;
+    }
+    return driver.resume(saved);
   }
   paper.addEventListener('click',event=>{
     const link=event.target.closest('a[href]');
@@ -266,8 +235,8 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     source.connect(destination);source.start();
   }
   function rain(on){
-    raining=on;driver.rain(on);
-    const b=$('[data-spot=tea]');b.setAttribute('aria-pressed',on);b.querySelector('span').textContent=on?'停雨':'听雨';b.setAttribute('aria-label',b.textContent);
+    raining=on;
+
     if(on){
       returnToMute=!enabled;
       if(!enabled)sound();
@@ -348,10 +317,10 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       notify(hint+'滚轮或双指缩放，R 回正，F 出门。');return;
     }
     show(`<h2>和大肥鱼去探岛</h2><p>点小地图展开山海图，滚轮或双指缩放，拖动看各地。选「北线巡游」，沿着朱栏石桥去织坊、戏台、金楼和粮仓。点「去海边」，走进水里变成虎鲸，游回岸上继续散步。左上角时钟里可以切换时段和画质。</p><dl>${[
-      ['博客、搜索','B / Ctrl K'],['步行 · 按画面方向走','W A S D'],['开车 · 前进、倒车','W / S'],['开车 · 左转、右转','A / D'],['上车、下车、回岸','C'],['加速、跳跃','Shift / 空格'],['进屋、出门','F'],['在地点互动','E'],['全图、自动兜风','M'],['切换镜头','V 或 ← →'],
+      ['博客、搜索','B / Ctrl K'],['步行 · 按画面方向走','W A S D'],['开车 · 前进、倒车','W / S'],['开车 · 左转、右转','A / D'],['上车、下车、回岸','C'],['加速、跳跃','Shift / 空格'],['开关南门','F'],['在地点互动','E'],['全图、自动兜风','M'],['切换镜头','V 或 ← →'],
       ['步行第一、第三人称','I'],['进入、退出摄影','P / Esc 退出'],['摄影平移、升降','WASD / E、Q'],['第一人称、摄影触控','左侧移动 · 右侧转向'],
       ['环顾、拉近','拖动鼠标 / 滚轮'],['回家、隐藏界面','R / H'],['触屏移动','按住画面拖动']
-    ].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><p>走到建筑附近，点建筑或入口进门。室内可点物件、按数字互动，按 G 在家中换层。画坊里直接在纸上落笔。</p><p class="credit">步行角色：大肥鱼 © <a href="https://github.com/FromNextWorld/dafeiyu/tree/1966dae897d4c02ce2393d79867585b547501fe5" target="_blank" rel="noopener noreferrer">FromNextWorld</a> · 基础网格 <a href="https://www.meshy.ai/" target="_blank" rel="noopener noreferrer">Meshy</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>；按岛屿场景调整朝向与步幅。</p><p class="credit">海岛电台：《东方红》（钢琴曲）· 赵海洋。也可以切换到竹溪听风，或选择只在本机播放的音频。</p>`);
+    ].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><p>南门按 F 开门，沿青石路步行入院。靠近物件按 E。藏书楼西侧楼梯通往二、三层。在车架和小舟埠按 C 骑行、登舟，回到码头再上岸。山海图里先标记，再选「直达」。</p><p class="credit">步行角色：大肥鱼 © <a href="https://github.com/FromNextWorld/dafeiyu/tree/1966dae897d4c02ce2393d79867585b547501fe5" target="_blank" rel="noopener noreferrer">FromNextWorld</a> · 基础网格 <a href="https://www.meshy.ai/" target="_blank" rel="noopener noreferrer">Meshy</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>；按岛屿场景调整朝向与步幅。</p><p class="credit">海岛电台：《东方红》（钢琴曲）· 赵海洋。也可以切换到竹溪听风，或选择只在本机播放的音频。</p>`);
   }
   $('#open').onclick=fullList;$('#help').onclick=guide;$('#dismiss').onclick=()=>reader.close();
   reader.onclick=e=>{if(e.target===reader)reader.close()};
@@ -400,20 +369,47 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   }
   $('#prev').onclick=()=>cycle(-1);$('#next').onclick=()=>cycle(1);
   function reset(){
-    if(indoors){if(room?.reading||!writing.hidden)putAway();else driver?.recenter();return}
-    driver?.reset();$('#hints').classList.remove('used');note(392,.21);
+    if(indoors){putAway();return}
+    visit('home');$('#hints').classList.remove('used');note(392,.21);
   }
   $('#reset').onclick=reset;$('#jump').onpointerdown=e=>{e.preventDefault();driver?.jump()};
   function toggle(){hiding=!hiding;$('#hud').classList.toggle('faded',hiding);$('#hud').inert=hiding;$('#return').hidden=!hiding;showTimes(false);breeze.clear()}
   $('#return').onclick=toggle;
-  const arrivals={former:'进故居',cafe:'进茶寮',work:'进画坊',camp:'进观星台',pier:'上观潮台',library:'入书亭',light:'登镇海塔',granary:'进粮仓',silk:'进织坊',sunrise:'登金楼',opera:'上戏台'};
-  const outdoor={orange:'放纸鸢',rice:'惊起白鹭',wheel:'开闸汲水',bridge:'放河灯'};
+  const actions={...houseLabels,desk:'书桌',tea:'沏茶与咖啡',paint:'展开画纸',guide:'游园指南',sunset:'观潮与落日'};
+  const lookout=$('#lookout'),trace=$('#traceSky'),magnify=$('#magnify');
+  function observe(kind){
+    const stars=kind==='scope';
+    let guide=false,zoom=false;
+    radio.expand(false);showTimes(false);breeze.clear();
+    body.classList.add('observing');lookout.hidden=false;
+    function aim(){
+      driver.observe(kind,guide,zoom);
+      lookout.querySelector('span').textContent=stars?(guide?'北斗七星 · 斗柄在左':'观星阁 · 望远镜'):'观潮水榭 · 模拟潮位';
+      trace.textContent=stars?(guide?'隐北斗':'寻北斗'):(guide?'看退潮':'看涨潮');
+      trace.setAttribute('aria-pressed',guide);
+      magnify.textContent=zoom?'还原':'放大';magnify.setAttribute('aria-pressed',zoom);
+    }
+    trace.onclick=()=>{guide=stars?!guide:driver.estate.act('tide');aim()};
+    magnify.onclick=()=>{zoom=!zoom;aim()};
+    $('#endWatch').onclick=()=>{
+      if(!stars&&guide)driver.estate.act('tide');
+      driver.observe(null);lookout.hidden=true;body.classList.remove('observing');bubble.focus();
+    };
+    aim();trace.focus();
+  }
+  function desk(){
+    show(`<h2>临窗书桌</h2><div class="study-tools">${[['note','写手记'],['album','翻画册'],['read','读选集'],['rain',raining?'停雨':'听雨'],['posts','看文章']].map(([key,label])=>`<button data-study="${key}">${label}</button>`).join('')}</div>`);
+    const use={note(){refreshNote();writing.hidden=false;line.focus()},album:life.album,read:openBooks,rain:()=>rain(!raining),posts:fullList};
+    for(const b of paper.querySelectorAll('[data-study]'))b.onclick=()=>{reader.close();use[b.dataset.study]()};
+  }
   function openHere(){
     if(indoors)return act(selected||pins.firstElementChild?.dataset.spot);
-    if(!near&&!scenic)return;
-    if(driver.state.tour){driver.state.tour=0;shortTrip.hidden=true}
-    if(scenic){driver.outdoor(scenic);return}
-    enter(near.id);
+    if(!near)return;
+    driver.halt();
+    const use={desk,books:openBooks,tea:life.tea,paint:life.paint,guide,cat:pet,vinyl:()=>radio.toggle(),
+      bed:()=>setHour(hour<6||hour>=19?1:4),lamp:()=>driver.estate.act('lamp'),window:()=>driver.estate.act('window'),
+      scope:()=>observe('scope'),sunset:()=>observe('sunset')};
+    use[near]?.();
   }
   bubble.onclick=openHere;
   const controls={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',ShiftLeft:'shift',ShiftRight:'shift',ArrowUp:'w',ArrowDown:'s'};
@@ -421,6 +417,10 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   document.addEventListener('focusin',e=>{if(editing(e.target)||e.target.closest('dialog'))driver?.halt()},{signal});
   addEventListener('keydown',e=>{
     if(reader.open||!ready||body.classList.contains('crossing')||e.isComposing)return;
+    if(!lookout.hidden){
+      if(!e.repeat&&(e.code==='Escape'||e.code==='KeyE'))$('#endWatch').click();
+      return;
+    }
     if(friend.visible()){if(e.code==='Escape')friend.close();return}
     if(document.getElementById('riverside-reader')?.open)return;
     if(!editing(e.target)&&cameraKey?.(e))return;
@@ -439,12 +439,12 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     if(e.repeat)return;
     if(k==='Space'&&document.activeElement.matches('button:focus-visible'))return;
     if(indoors&&/^Digit[1-9]$/.test(k)){pins.children[Number(k.slice(-1))-1]?.click();return}
-    const action={KeyC:()=>driver?.ride(),KeyF:doorway,KeyG:()=>{if(indoors)floor.click()},KeyM:()=>{if(!indoors&&driver)activities.map(driver)},Space:()=>driver?.jump(),KeyV:()=>cycle(1),ArrowRight:()=>cycle(1),ArrowLeft:()=>cycle(-1),KeyE:openHere,KeyR:reset,KeyH:toggle,KeyB:fullList,Slash:e.shiftKey?guide:search}[k];
+    const action={KeyC:()=>driver?.ride(),KeyF:doorway,KeyG:()=>{if(indoors)floor.click()},KeyM:()=>{if(!indoors&&driver)map()},Space:()=>driver?.jump(),KeyV:()=>cycle(1),ArrowRight:()=>cycle(1),ArrowLeft:()=>cycle(-1),KeyE:openHere,KeyR:reset,KeyH:toggle,KeyB:fullList,Slash:e.shiftKey?guide:search}[k];
     if(action){e.preventDefault();showTimes(false);action()}
   },{signal});
   addEventListener('keyup',e=>{if(controls[e.code])driver?.key(controls[e.code],false)},{signal});
-  const hud={day:newHour,view:select,seal,effect,used(){if(!$('#hints').classList.contains('used'))$('#hints').classList.add('used')},
-    get reading(){return reader.open||friend.visible()||!!document.getElementById('riverside-reader')?.open},
+  const hud={notify,day:newHour,view:select,seal,effect,used(){if(!$('#hints').classList.contains('used'))$('#hints').classList.add('used')},
+    get reading(){return !writing.hidden||reader.open||friend.visible()||!!document.getElementById('riverside-reader')?.open},
     changed(form){note(form==='orca'?784:523);notify({car:'坐稳啦，出发！',fish:'在岸上散步',orca:'变成虎鲸啦！跳起来试试。'}[form])},
     shallows(){notify('再往岸上走两步，就能叫车啦。')},
     blocked(){notify('这里太挤了，换个宽敞的地方吧。')},
@@ -452,21 +452,11 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       stick.hidden=!s;if(!s)return;
       const r=Math.max(1,Math.hypot(s.u,s.v)/38);stick.style.left=s.x+'px';stick.style.top=s.y+'px';stick.firstElementChild.style.transform=`translate(${s.u/r}px,${s.v/r}px)`;
     },
-    enter(id){if(!hiding)enter(id)},act(id,part){if(!hiding)act(id,part)},arrive(){notify(driver.state.x>0?'到了橘子洲头。按 E 放纸鸢。':'到了渔村茶寮。按 F 进屋喝茶。')},
-    room(state,coords){
-      for(let i=0;i<pins.children.length;i++){
-        const button=pins.children[i],id=button.dataset.spot,p=coords[id],mark=glimmers.children[i];
-        const off=!!room?.reading||Math.abs(p.x)>.99||Math.abs(p.y)>.92||p.z>1||id===selected&&button.classList.contains('touched');
-        const opacity=off?'0':'1';
-        if(mark.style.opacity!==opacity)mark.style.opacity=opacity;
-        if(!off)mark.style.transform=`translate(${(p.x+1)*innerWidth/2}px,${(1-p.y)*innerHeight/2}px)`;
-        labelPin(button);
-      }
-    },
+    arrive(){notify('巡游结束，可以下车散步了。')},
     frame(state,item,angle,entry){
       if(!ready){
         ready=true;body.classList.remove('loading');
-        arrive();
+
       }
       radar.update(state,angle);
       if(body.dataset.form!==state.form){
@@ -478,19 +468,21 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
         if(jumpLabel.data!==jumpText)jumpLabel.data=jumpText;
       }
       near=item;canGoHome=entry;
-      const along=state.form!=='orca'&&scenicStop(state.x,state.z);
-      scenic=outdoor[along]&&(!item||item.id==='pier'&&along==='bridge')?along:null;
-      const location=scenic||item?.id==='light'&&'light'||item?.id==='library'&&Math.hypot(state.x-item.x,state.z-item.z)<3.1&&'library'||along||state.area;
-      if(locationText.data!==labels[location])locationText.data=labels[location];
-      if(door.hidden===!!entry)door.hidden=!entry;
-      if(shortTrip.hidden===!!state.tour)shortTrip.hidden=!state.tour;
-      // Keep the two actions in reach even when the doorway is behind the camera.
-      if(bubble.hidden===!!(item||scenic))bubble.hidden=!item&&!scenic;
-      if(!bubble.hidden){
-        const text=scenic?outdoor[scenic]:arrivals[item.id];
-        const label=bubble.lastElementChild.firstChild;
-        if(label.data!==text)label.data=text;
+      const address=driver.estate.address(state);
+      area=address||scenicStop(state.x,state.z)||state.area;
+      const label=islandEstate.stops[address]?.label||labels[area]||'环岛山路';
+      if(locationText.data!==label)locationText.data=label;
+      const stand=state.form==='fish'&&driver.estate.station(state);
+      const ride=stand?(stand.kind==='boat'?'乘舟':'骑车'):rideText[state.form];
+      if(rideLabel.data!==ride)rideLabel.data=ride;
+      door.hidden=!entry;
+      if(entry){
+        const action=driver.estate.open?'关门':'开门';
+        if(door.lastChild.data!==action){door.lastChild.data=action;door.title=action+' · F'}
       }
+      shortTrip.hidden=!state.tour;
+      bubble.hidden=!item;
+      if(item&&bubble.lastElementChild.textContent!==actions[item])bubble.lastElementChild.textContent=actions[item];
       if(enabled){
         const v=Math.abs(state.speed);motor.frequency.setTargetAtTime(51+v*6,audio.currentTime,.07);gain.gain.setTargetAtTime(state.form==='car'?.013+v*.006:0,audio.currentTime,.085);
         if(state.t-hitAt>.19&&driver.parcels.some(p=>p.vy>2.6)){hitAt=state.t;note(187,.14,0,.14);note(293,.14,.034)}
@@ -503,10 +495,10 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     $('#radar').replaceChildren();
     fallback=true;body.classList.add('still');$('#plate').hidden=false;$('#stillNote').hidden=false;
     newHour(sunrise?1:0,new Date());bubble.hidden=true;door.hidden=false;body.classList.remove('loading');ready=true;
-    arrive();
+    if(destination)visit(destination);
   }
   newHour(sunrise?1:0,new Date());
-  const radio=recordDeck({icon,onSpin:on=>driver?.spin(on)});
+  const radio=recordDeck({icon,onSpin:()=>{}});
   function stop(){driver?.halt();radio.expand(false);if(audio)gain.gain.setTargetAtTime(0,audio.currentTime,.05)}
   function leaveWorld(){
     putAway();stop();effects?.stop();friend.close();if(hiding)toggle();showTimes(false);breeze.clear();
@@ -580,28 +572,41 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       if(!params.searchParams.has('still'))context=canvas.getContext('webgl2',{powerPreference:'high-performance'});
       if(!context){still();return}
       const three=load('three.min');
-      const files=['ground','posthouse','mailvan','shoal','print-light','villages','dawn-halls','north-court','former','dong-banks','outer-isles','cove','island-drive','tide-map'];
+      const files=['mailvan','shoal','print-light','outer-isles','island-drive','tide-map','estate','estate-map','estate-rides','estate-life','estate-world','coast','manor'];
+      const prepareLake=async()=>{
+        const jobs=['ground','posthouse','villages','dawn-halls','north-court','former','dong-banks','cove'];
+        const startup=new AbortController();
+        const cancel=()=>startup.abort();
+        signal.addEventListener('abort',cancel,{once:true});
+        try{return (await Promise.all([prepareGround(startup.signal),...jobs.map(load)]))[0]}
+        finally{signal.removeEventListener('abort',cancel);startup.abort()}
+      };
       const avatar=prepareWalker(canvas.dataset.walker,three);
       let model;
       const loadMonument=()=>model??=three.then(prepareMonument).catch(error=>{if(!signal.aborted)console.warn(error)});
       if(destination==='orange')loadMonument();
-      const startup=new AbortController();
-      const cancel=()=>startup.abort();
-      signal.addEventListener('abort',cancel,{once:true});
-      let walker,terrain;
-      try{[walker,terrain]=await Promise.all([avatar,prepareGround(startup.signal),...files.map(load)])}
+      let walker;
+      try{[walker]=await Promise.all([avatar,...files.map(load)])}
       catch(error){avatar.then(value=>value.dispose(),()=>{});throw error}
-      finally{signal.removeEventListener('abort',cancel);startup.abort()}
       if(signal.aborted){walker.dispose();return}
-      radar=tideMap({asset,host:$('#radar'),icon,signal,open:()=>activities.map(driver)});
       warmAudio();
-      driver=driveIsland(THREE,canvas,hud,walker,loadMonument,terrain);
+      driver=driveIsland(THREE,canvas,hud,walker,loadMonument,prepareLake);
+      radar=estateRadar($('#radar'),driver,map,signal);
+      life=estateLife({paper,reader,show,seal,notify,signal});
       mountQuality();
-      // Choose the subject before the first draw so the van never flashes on a walking link.
-      if(walkingPreview&&!destination)driver.startOnFoot();
-      if(sunrise)driver.day(1);
-      driver.view(variant<0?1:variant);
-      resume();
+      const stop=direct||stopAt;
+      if(Object.hasOwn(islandEstate.stops,stop))destination=stop;
+      try{
+        if(!await resume()){
+          const id=destination?.replace(/^inside:/,'')||'home';
+          if(!Object.hasOwn(islandEstate.stops,id))await driver.lake();
+          if(signal.aborted)return;
+          driver.travel(id);
+          if(sunrise)driver.day(1);
+          if(variant>=0)driver.view(variant);
+        }
+      }catch(error){if(signal.aborted)return;console.warn(error);driver.startOnFoot();notify('未能抵达，请重试。')}
+      destination=null;driver.start();
       cameraKey=mountCamera(driver,signal,toggle);
     }catch(error){if(!signal.aborted){console.warn(error);still()}}
   }

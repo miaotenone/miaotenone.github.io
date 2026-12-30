@@ -23,6 +23,7 @@ async function open(page: Page, query = 'walk') {
         let eye;
         printLight = (...opts) => { eye = opts[2]; return light(...opts); };
         const driver = drive(...args);
+        window.exploration = driver;
         window.snapshot = () => {
           const { x,y,z,yaw,form,view } = driver.state;
           return { position: [x,y,z,yaw], form, view, visible: args[3].root.parent.visible,
@@ -87,13 +88,165 @@ test('a malformed return snapshot and blocked storage leave navigation usable', 
   const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
   await page.addInitScript(key => sessionStorage.setItem(key, '{'), key);
   const errors = await open(page, '');
-  expect(await snapshot(page)).toMatchObject({ form: 'car', view: 1 });
+  expect(await snapshot(page)).toMatchObject({ form: 'fish', view: 1 });
   expect(await page.evaluate(key => sessionStorage.getItem(key), key)).toBeNull();
   await page.evaluate(() => Object.defineProperty(window, 'sessionStorage', {
     get() { throw new DOMException('Blocked', 'SecurityError'); },
   }));
   await page.keyboard.press('b');
   await expect(page).toHaveURL(baseURL!);
+  expect(errors).toEqual([]);
+});
+
+test('resume rejects stranded vehicles, impossible terrain and unsafe return points before moving', async ({ page }) => {
+  const errors = await open(page);
+  const results = await page.evaluate(() => {
+    const driver = (window as any).exploration;
+    const start = driver.snapshot();
+    const stranded = {x: 1000, z: 500, yaw: 0};
+    const water = {x: 7100, z: 0, yaw: 0};
+    const invalid = [
+      {...stranded, form: 'car', van: stranded}, {...stranded, form: 'orca'}, water,
+      {van: stranded}, {bank: water}, {bank: {x: -670, z: 6, yaw: 0}},
+      {x: -670, z: 64, gate: false}, {form: 'boat', x: -670, z: 0}, {form: 'bike', z: 15},
+      {form: 'bike', level: 4.2}, {x: -693, z: 0, level: 12.6},
+    ];
+    const accepted = invalid.filter(p => driver.restore({...start, ...p}));
+    return {accepted, unchanged: JSON.stringify(driver.snapshot()) === JSON.stringify(start),
+      legacy: driver.restore({...start, version: 1, level: undefined}),
+      swim: driver.restore({...start, ...water, form: 'orca'})};
+  });
+  expect(results).toEqual({accepted: [], unchanged: true, legacy: true, swim: true});
+  expect(errors).toEqual([]);
+});
+
+test('a return upstairs validates the parked car at the lake before restoring the walker', async ({ page, baseURL }) => {
+  const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
+  await page.addInitScript(key => {
+    const state = {version: 2, x: -693, z: 0, level: 4.2, yaw: 0, form: 'fish', view: 1,
+      dx: 0, dy: 0, zoom: 1, period: 2, mode: 'first', gate: true, trackYaw: 0, firstPitch: 0, hasWalked: true,
+      bank: {x: -152, z: -81, yaw: 0}, van: {x: 24.2, z: 5.1, yaw: -Math.PI/2}};
+    sessionStorage.setItem(key, JSON.stringify(state));
+  }, key);
+  const errors = await open(page);
+  const saved = await page.evaluate(() => (window as any).exploration.snapshot());
+  expect(saved).toMatchObject({x: -693, z: 0, level: 4.2, mode: 'first', gate: true,
+    bank: {x: -152, z: -81}, van: {x: 24.2, z: 5.1}});
+  expect(errors).toEqual([]);
+});
+
+test('a lake stop without a dry landing cannot displace the walker or the parked car', async ({ page }) => {
+  const errors = await open(page, 'walk&room=library');
+  const result = await page.evaluate(async () => {
+    const d = (window as any).exploration;
+    await d.lake();
+    const stop = d.outer.islands.find((o: { id: string }) => o.id === 'former');
+    const park = stop.park;
+    const before = d.snapshot();
+    stop.park = [160, 145, 0]; // Open water beyond the last causeway.
+    let refused = false;
+    try { d.travel('former'); } catch { refused = true; }
+    const after = d.snapshot();
+    stop.park = park;
+    d.travel('former');
+    return { refused, before, after, landing: d.snapshot() };
+  });
+  expect(result.refused).toBe(true);
+  expect(result.after).toEqual(result.before);
+  expect(result.landing).toMatchObject({ form: 'fish', level: 0, x: -83, z: 3 });
+  expect(errors).toEqual([]);
+});
+
+test('the hillside supports the walker, the first-person lens and a return to the same height', async ({ page }) => {
+  const errors = await open(page);
+  await page.evaluate(() => {
+    const d = (window as any).exploration;
+    Object.assign(d.state, {x: -469, z: -518});
+    d.setMode('first');
+  });
+  await frames(page);
+  const top = await snapshot(page);
+  expect(top.eye[1]).toBeGreaterThan(50);
+  expect(await page.evaluate(() => {
+    const d = (window as any).exploration;
+    const save = d.snapshot();
+    d.travel('home');
+    return d.restore(save);
+  })).toBe(true);
+  await frames(page);
+  expect(await snapshot(page)).toEqual(top);
+  expect(errors).toEqual([]);
+});
+
+test('walk through the opened gate and climb, resume and descend the library stairs', async ({ page }) => {
+  test.setTimeout(200000 * renderBudget);
+  const errors = await open(page);
+  const approach = async (x: number, z: number) => {
+    expect(await page.evaluate(([x,z]) => {
+      const d = (window as any).exploration;
+      return d.restore({...d.snapshot(), x, z});
+    }, [x,z])).toBe(true);
+    await frames(page);
+  };
+  await approach(-670, 64.55);
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('w');
+  await frames(page);
+  expect((await snapshot(page)).position[2]).toBeGreaterThan(64);
+  await page.keyboard.press('f');
+  await page.waitForFunction(() => (window as any).exploration.state.z < 63);
+  await page.keyboard.up('w');
+  await page.keyboard.up('Shift');
+  await approach(-702.5, 6.15);
+  await page.keyboard.press('i');
+  const walk = async (key: string, level: number) => {
+    await page.keyboard.down('Shift');
+    await page.keyboard.down(key);
+    await page.waitForFunction(level => (window as any).exploration.state.level === level, level, {timeout: 100000 * renderBudget});
+    await page.keyboard.up(key);
+    await page.keyboard.up('Shift');
+    await frames(page);
+  };
+  await walk('w', 4.2);
+  const upstairs = await snapshot(page);
+  expect(upstairs.eye[1]).toBeCloseTo(5.78);
+  await page.locator('#docs').dispatchEvent('click');
+  await page.locator('a.island').click();
+  await expect(page.locator('#location')).toHaveText('藏书楼 · 二层', { timeout: 90000 });
+  await frames(page);
+  expect(await snapshot(page)).toEqual(upstairs);
+  await walk('s', 0);
+  expect((await snapshot(page)).eye[1]).toBeCloseTo(1.58);
+  expect(errors).toEqual([]);
+});
+
+test('observe the Dipper and tide without moving the walker or losing the walking lens', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=camp');
+  await page.keyboard.press('i');
+  await frames(page);
+  const before = await snapshot(page);
+  await page.keyboard.press('e');
+  const find = page.getByRole('button', {name: '寻北斗'});
+  await expect(find).toBeVisible({timeout: 6000});
+  await find.click();
+  await expect(page.getByRole('button', {name: '隐北斗'})).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('w');
+  await frames(page);
+  const stars = await snapshot(page);
+  expect(stars.rotation).not.toEqual(before.rotation);
+  expect(stars.position).toEqual(before.position);
+  await page.keyboard.press('Escape');
+  await frames(page);
+  expect(await snapshot(page)).toEqual(before);
+  await page.keyboard.press('m');
+  await page.locator('[data-place="sunset"]').click();
+  await page.locator('[data-travel]').click();
+  await expect(page.locator('#location')).toHaveText('落日露台');
+  await page.locator('#letter').click();
+  await page.getByRole('button', {name: '看涨潮'}).click();
+  await expect(page.getByRole('button', {name: '看退潮'})).toBeVisible();
+  await page.getByRole('button', {name: '结束观景'}).click();
+  await expect(page.locator('#location')).toHaveText('落日露台');
   expect(errors).toEqual([]);
 });
 
@@ -167,12 +320,13 @@ test('keyboard: walking, modal lock, room and vehicle lenses, free camera and re
   await page.locator('#dismiss').dispatchEvent('click');
   await frames(page);
   expect(await snapshot(page)).toEqual(first);
-  await page.keyboard.press('f');
-  await expect(page.locator('body')).toHaveAttribute('data-room', 'hearth', { timeout: 30000 });
-  await expect(page.locator('body')).not.toHaveClass(/crossing/, { timeout: 30000 });
-  await expect(page.locator('#photo')).toBeHidden();
-  await page.keyboard.press('f');
-  await expect(page.locator('body')).not.toHaveClass(/inside|crossing/, { timeout: 30000 });
+  await page.keyboard.press('m');
+  await page.locator('[data-place="hearth"]').click();
+  await page.locator('[data-travel]').click();
+  await expect(page.locator('#location')).toHaveText('主书房');
+  await expect(page.locator('#photo')).toBeVisible();
+  await page.keyboard.press('r');
+  await expect(page.locator('#location')).toHaveText('大鱼之家');
   expect((await snapshot(page)).visible).toBe(false);
   await page.keyboard.press('c');
   await expect(page.locator('body')).toHaveAttribute('data-form', 'car');

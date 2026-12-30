@@ -1,0 +1,88 @@
+import { expect, test } from '@playwright/test';
+
+test.use({ viewport: { width: 640, height: 400 }, launchOptions: {
+  executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'],
+} });
+
+test('library arrival opens upstairs on the first frame and returns to the same shelf', async ({ page }) => {
+  const locations: string[] = [];
+  await page.exposeFunction('firstPlace', (label: string) => locations.push(label));
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      if (document.body && !document.body.classList.contains('loading') && document.querySelector('#location')) {
+        observer.disconnect();
+        requestAnimationFrame(() => (window as any).firstPlace(document.querySelector('#location')!.textContent));
+      }
+    });
+    observer.observe(document, { attributes: true, attributeFilter: ['class'], subtree: true });
+  });
+  await page.goto('./island/?walk&room=library');
+  await expect(page.locator('body')).not.toHaveClass(/loading/, { timeout: 90000 });
+  await expect.poll(() => locations, { timeout: 15000 }).toEqual(['藏书楼 · 二层']);
+  await page.keyboard.press('e');
+  await expect(page.locator('#riverside-reader')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#location')).toHaveText('藏书楼 · 二层');
+  await page.keyboard.press('i');
+  await expect(page.locator('#first')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('p');
+  await expect(page.locator('#exitPhoto')).toBeVisible();
+});
+
+test('a failed lake download leaves the manor playable and a retry can travel', async ({ page }) => {
+  await page.route('**/cove.js', route => route.abort(), { times: 1 });
+  await page.goto('./island/?walk');
+  await expect(page.locator('body')).not.toHaveClass(/loading|still/, { timeout: 90000 });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.keyboard.press('m');
+    await page.locator('button[data-scale=coast]').click();
+    await page.locator('[data-stop="orange"]').first().click();
+    await expect(page.locator('#location')).toHaveText('大鱼之家');
+    await page.locator('[data-travel]').click();
+    if (attempt === 0) await expect(page.locator('#toast')).toContainText('重试');
+  }
+  await expect(page.locator('#location')).toHaveText('橘子洲头', { timeout: 60000 });
+});
+
+test('borrow a bicycle, land at the dock on foot and board the garden boat', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('./island/?walk&stop=bike');
+  const body = page.locator('body');
+  await expect(page.locator('#ride')).toContainText('骑车', { timeout: 90000 });
+  await page.keyboard.press('c');
+  await expect(body).toHaveAttribute('data-form', 'bike');
+  await page.keyboard.press('m');
+  await page.locator('[data-place="dock"]').click();
+  await page.locator('[data-travel]').click();
+  await expect(body).toHaveAttribute('data-form', 'fish');
+  await expect(page.locator('#ride')).toContainText('乘舟');
+  await page.locator('#ride').click();
+  await expect(body).toHaveAttribute('data-form', 'boat');
+  await page.keyboard.press('c');
+  await expect(body).toHaveAttribute('data-form', 'fish');
+  await expect(page.locator('#location')).toHaveText('小舟埠');
+  expect(errors).toEqual([]);
+});
+
+test('the study can edit a saved note and display the sealed boat painting', async ({ page }) => {
+  await page.goto('./island/?walk&stop=work');
+  await expect(page.locator('#letter')).toContainText('展开画纸', { timeout: 90000 });
+  await page.keyboard.press('e');
+  await page.locator('.life-sheet canvas').click();
+  await page.locator('.life-actions .main').click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('dirj-posthouse:last-print'))).toMatch(/^data:image/);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('m');
+  await page.locator('[data-place="hearth"]').click();
+  await page.locator('[data-travel]').click();
+  await expect(page.locator('#letter')).toContainText('书桌');
+  await page.keyboard.press('e');
+  await page.locator('[data-study="note"]').click();
+  await page.locator('#lineNote').fill('水上画舫，窗外月沼。');
+  await page.locator('#putAway').click();
+  expect(await page.evaluate(() => localStorage.getItem('dirj-posthouse:window-note'))).toBe('水上画舫，窗外月沼。');
+  await page.keyboard.press('e');
+  await page.locator('[data-study="album"]').click();
+  await expect(page.locator('.estate-life img')).toHaveAttribute('src', /^data:image/);
+});

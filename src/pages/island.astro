@@ -1,4 +1,6 @@
 ---
+import '../styles/estate-map.css';
+import '../styles/estate-life.css';
 import { getCollection, render } from 'astro:content';
 import { postPath, siteUrl } from '../lib/routes';
 import projects from '../content/projects.json';
@@ -19,7 +21,7 @@ const data = {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>DiRJ 的理想岛居</title>
-    <meta name="description" content="跟着大肥鱼沿东字形江洲走过故居、梯田和书亭，在橘子洲头看日出。" />
+    <meta name="description" content="和大肥鱼从徽派庄园出发，登藏书楼、过月沼，沿环岛公路去看梯田与橘子洲头的日出。" />
     <link rel="icon" href={siteUrl('media/whale-avatar.png')} />
     {styles.map((name) => (
       <link rel="stylesheet" href={siteUrl(`assets/island/${name}.css`)} />
@@ -38,7 +40,7 @@ const data = {
       }
       #lenses { left: 0; top: calc(100% + 6px); border-radius: 8px; }
       @media (max-width: 740px) and (orientation: portrait) {
-        body:not(.inside, .still) #hud #radio:has(#queue[hidden]) { top: calc(var(--edge) + 144px); }
+        body:not(.inside, .still) #hud #radio:has(#queue[hidden]) { top: calc(var(--edge) + 98px); left:auto; right:var(--pad); }
       }
       #lenses button, #flight button {
         width: auto;
@@ -69,7 +71,7 @@ const data = {
     <canvas
       id="sea"
       data-walker={siteUrl('assets/island/dafeiyu-walker.glb')}
-      aria-label="WASD 移动，C 上下车，E 互动，F 进屋，M 打开地图。"
+      aria-label="WASD 移动，C 上下车或乘舟，E 互动，F 开关大门，M 打开地图。"
     ></canvas>
     <canvas id="drift" aria-hidden="true"></canvas>
     <main id="hud">
@@ -224,6 +226,12 @@ const data = {
         静态预览 · 可切换时间和阅读文章
       </div>
     </main>
+    <nav id="lookout" aria-label="观景" hidden>
+      <span aria-live="polite"></span>
+      <button id="traceSky" aria-pressed="false">寻北斗</button>
+      <button id="magnify" aria-pressed="false">放大</button>
+      <button id="endWatch" title="结束观景 · Esc">结束观景</button>
+    </nav>
     <div id="companion">
       <button id="buddy" aria-label="大肥鱼桌宠，点击聊天" aria-expanded="false" aria-controls="pond">
         <img class="island-icon" src={siteUrl('media/whale-avatar.png')} alt="" />
@@ -244,7 +252,7 @@ const data = {
         src={siteUrl('media/whale-avatar.png')}
         alt=""
       />
-      <span>大肥鱼正在上车</span>
+      <span>大肥鱼正在准备出发</span>
     </div>
     {posts.map(async (post) => {
       const { Content } = await render(post);
