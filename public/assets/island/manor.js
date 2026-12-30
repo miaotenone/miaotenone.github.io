@@ -150,8 +150,13 @@ function makeManor(T,estate){
     }
   }
   function floor(x,z,w,d,y,plank){
+    // A room-wide triangle clipped at the eye can bleed through the paving
+    // on SwiftShader. Join short panels under the tiles, including upstairs.
+    const cols=Math.ceil(w/1.65),rows=Math.ceil(d/1.65);
+    for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
+      box(plank?beam:stone,x+w*((j+.5)/cols-.5),y-.102,z+d*((i+.5)/rows-.5),w/cols,.18,d/rows);
+    }
     const n=Math.ceil(d/(plank?.42:1.12)),m=plank?1:Math.ceil(w/1.7);
-    box(plank?beam:stone,x,y-.102,z,w,.18,d);
     for(let i=0;i<n;i++)for(let j=0;j<m;j++)box(pick(plank?boards:slabs),x+w*((j+.5)/m-.5),y-.017,z+d*((i+.5)/n-.5),w/m-.016,.034,d/n-.014);
   }
   function libraryFloor({x,base,dir}){

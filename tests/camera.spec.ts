@@ -388,6 +388,37 @@ test('the hillside supports the walker, the first-person lens and a return to th
   expect(errors).toEqual([]);
 });
 
+test('the first-person floor stays visible on the hall, study and gate thresholds', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=home');
+  // The underlying slab can fill the foreground even though raycasts hit the
+  // paving. Compare the same patch of the rendered floor a centimetre apart.
+  const floor = async (x: number, z: number, yaw: number) => {
+    expect(await page.evaluate(([x,z,yaw]) => {
+      const d = (window as any).exploration;
+      return d.restore({...d.snapshot(), x, z, yaw, mode:'first', period:4, trackYaw:yaw, dx:0});
+    }, [x,z,yaw])).toBe(true);
+    await frames(page);
+    expect((await snapshot(page)).eye[2]).toBeCloseTo(z, 5);
+    const patch = await page.screenshot({ clip: { x: 240, y: 235, width: 80, height: 40 } });
+    return page.evaluate(async data => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const ctx = new OffscreenCanvas(80, 40).getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const pixels = ctx.getImageData(0, 0, 80, 40).data;
+      let total = 0;
+      for (let i = 0; i < pixels.length; i += 4) total += pixels[i] + pixels[i+1] + pixels[i+2];
+      return total / (80 * 40 * 3);
+    }, patch.toString('base64'));
+  };
+  for (const [x,z,yaw] of [[-670,45,0], [-643,7,0], [-670,56,Math.PI]]) {
+    const beside = await floor(x, z + .01, yaw), onEdge = await floor(x, z, yaw);
+    expect(Math.abs(onEdge - beside), `floor at ${x},${z}`).toBeLessThan(10);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('walk through the opened gate and climb, resume and descend the library stairs', async ({ page }) => {
   test.setTimeout(200000 * renderBudget);
   const errors = await open(page);
