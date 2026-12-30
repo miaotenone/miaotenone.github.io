@@ -12,7 +12,7 @@ const islandEstate=(()=>{
     ['camp',-29,-38,12,12,5],['pier',-66,32,12,10,4],['work',-66,0,14,8,4]
   ].map(([id,x,z,w,d,h])=>({id,x,z,w,d,h}));
   const furniture=[
-    ['desk',23,0,2.4,1.1,0],['window',18.6,-2,.4,2,0],['cat',31,2,1,.8,0],
+    ['desk',23,0,2.4,1.1,0],['window',18.6,-2,.4,2,0],['cat',24.96,.37,1.08,.88,0],
     ['books',-21,0,1,4,2*upper],['books',-21,0,1,4,upper],['books',-21,0,1,4,0],['tea',-29,32,1.8,1,0],
     ['paint',-69,0,2.3,1.1,0],['scope',-29,-38,1,1,0],['bed',-5,-38,2.4,2,0],
     ['vinyl',5,-38,1.5,.9,0],['lamp',-3.2,-38.6,.8,.72,0]
@@ -41,7 +41,7 @@ const islandEstate=(()=>{
   const solids=furniture.concat(fittings);
   const stop=(label,x,z,yaw=0,y=0)=>({label,x,z,yaw,y});
   const stops={
-    home:stop('大鱼之家',0,74),hall:stop('天井正厅',0,42),hearth:stop('主书房',23,2.2),
+    home:stop('大鱼之家',0,74),hall:stop('天井正厅',0,42),hearth:stop('主书房',23,2.2,-.34),
     library:stop('藏书楼 · 二层',-23,0,-Math.PI/2,upper),shelf:stop('藏书楼 · 一层',-23,0,-Math.PI/2),
     cafe:stop('临水茶室',-29,34),work:stop('水上画舫',-67.2,1.25,1.02),camp:stop('观星阁',-29,-36),
     loft:stop('卧室',-5,-35.8),pier:stop('观潮水榭',-66,32,Math.PI/2),

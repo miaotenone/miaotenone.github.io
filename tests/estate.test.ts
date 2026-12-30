@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const script = (name: string) => readFileSync(`public/assets/island/${name}.js`, 'utf8');
+const makeManor = Function(`${script('xiaoju')}\n${script('manor')}\nreturn makeManor`)();
 function survey() {
   const path = 'public/assets/island/estate.js';
   assert.ok(existsSync(path), 'Missing continuous floor survey');
@@ -31,8 +32,7 @@ test('the east gangway has a real opening onto the painting deck', () => {
   assert.equal(estate.floor(-59, 3, 0), null);
   assert.equal(estate.floor(-73, 0, 0), null);
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const make = Function(`${script('manor')}\nreturn makeManor`)();
-  const { root } = make(T, estate);
+  const { root } = makeManor(T, estate);
   root.updateMatrixWorld();
   for (const height of [.3, 1.6]) {
     const ray = new T.Raycaster(new T.Vector3(-52, height, 0), new T.Vector3(-1, 0, 0), 0, 14);
@@ -57,7 +57,7 @@ test('the reading and painting cameras clear the stairs and leave room for the w
 test('the star finder sees through the roof and the west terrace ends at a working tide gauge', () => {
   const estate = survey();
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const house = Function(`${script('manor')}\nreturn makeManor`)()(T, estate);
+  const house = makeManor(T, estate);
   house.root.updateMatrixWorld();
   const ray = (x:number,y:number,z:number,dx:number,dy:number,dz:number) =>
     new T.Raycaster(new T.Vector3(x,y,z), new T.Vector3(dx,dy,dz).normalize(), 0, 14)
@@ -101,7 +101,7 @@ test('all mapped landings are clear on the requested floor', () => {
 test('furniture stops the walker where the room is furnished, without stealing interactions', () => {
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
   const estate = survey();
-  const { root } = Function(`${script('manor')}\nreturn makeManor`)()(T, estate);
+  const { root } = makeManor(T, estate);
   root.updateMatrixWorld();
   for (const [x, z] of [[-6,38], [6,36], [19,3], [22,-6], [-7,-38], [-3.2,-38.6], [-30.5,32]]) {
     assert.equal(estate.floor(x,z,0), null, `walked through a furnishing at ${x},${z}`);
@@ -118,7 +118,7 @@ test('furniture stops the walker where the room is furnished, without stealing i
 
 test('the night lights reach both sides of the skywell from the threshold and the desk from behind the walker', () => {
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const manor = Function(`${script('manor')}\nreturn makeManor`)()(T,survey());
+  const manor = makeManor(T, survey());
   const lights = manor.root.children.filter((o:any) => o.isPointLight);
   const lit = (x:number,z:number) => lights.some((l:any) => l.intensity > 0 &&
     Math.hypot(l.position.x-x,l.position.z-z) < 3.5 && l.color.r > l.color.b);
@@ -136,10 +136,53 @@ test('the night lights reach both sides of the skywell from the threshold and th
   assert.ok(!lit(-3.2,-38.6));
 });
 
+test('Xiaoju looks at the walker, leans into a stroke, bats at the lure and settles back on the cushion', () => {
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const estate = survey();
+  const house = makeManor(T, estate);
+  const cat = estate.furniture.find((p:any) => p.id === 'cat');
+  const desk = estate.stops.hearth;
+  assert.ok(Math.hypot(desk.x-cat.x,desk.z-cat.z) < 3.4, 'out of reach from the desk');
+  let time = 0;
+  const frames = (n:number,x=0) => {
+    for (let i=0;i<n;i++) house.update(time+=1/30,0,23,6,0,cat.x+x,cat.z+1.5);
+    house.root.updateMatrixWorld();
+  };
+  frames(30,-1.5);
+  const head = house.root.getObjectByName('小橘 · 头');
+  const paw = house.root.getObjectByName('小橘 · 前爪');
+  const pos = (part:any) => part.getWorldPosition(new T.Vector3());
+  assert.ok(head.rotation.y < -.2);
+  frames(30,1.5);
+  assert.ok(head.rotation.y > .2, 'followed the camera rather than the visitor');
+  frames(30);
+  const idle = pos(head),rest = pos(paw);
+  house.act('pet');
+  frames(13);
+  assert.ok(pos(head).distanceTo(idle) > .035 && pos(paw).distanceTo(rest) < .03);
+  house.act('play');
+  let reach = 0;
+  for(let i=0;i<60;i++){frames(1);reach=Math.max(reach,pos(paw).y-rest.y)}
+  assert.ok(reach > .12, 'the paw never leaves the cushion');
+  house.act('nap');
+  frames(45);
+  assert.ok(pos(head).y < idle.y - .12);
+  // On the right cheek, a curled tail used to poke through the sleeping face.
+  for(let i=0;i<20;i++){
+    frames(7);
+    const cheek = pos(head).add(new T.Vector3(.18,-.022,.32));
+    const ray = new T.Raycaster(cheek,new T.Vector3(0,0,-1),0,.4);
+    assert.ok(ray.intersectObject(head.parent,true)[0]?.object===head,'cheek is occluded by the tail');
+  }
+  house.act('wake');
+  frames(55);
+  assert.ok(pos(head).distanceTo(idle)<.025 && pos(paw).distanceTo(rest)<.025);
+});
+
 test('the opening frustum excludes library furniture behind the fog but still sees the gate', () => {
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
   const estate = survey();
-  const house = Function(`${script('manor')}\nreturn makeManor`)()(T, estate);
+  const house = makeManor(T, estate);
   const camera = new T.PerspectiveCamera(47, 1100 / 620, .22, 55.4);
   camera.position.set(0, 2.37, 79.3);
   camera.lookAt(0, 1.35, 74);

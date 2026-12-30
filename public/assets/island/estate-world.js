@@ -37,7 +37,9 @@ function estateWorld(T,scene){
     build();
     if(!rides){rides=estateRides.build(T);court.add(rides.root)}
     rides.update({x,z,yaw:s.yaw,speed:s.speed,form:s.form},s.t);
-    house.update(s.t,s.night,eye.x-origin,eye.z,s.level);
+    // Only the close-up puts us at eye level. When walking, the cat follows
+    // the visitor, independently of the angle of the camera boom.
+    house.update(s.t,s.night,eye.x-origin,eye.z,s.level,visiting?eye.x-origin:x,visiting?eye.z:z);
     const target=open?PI/2:0;
     angle+=(target-angle)*(1-Math.exp(-dt*9));
     leaves[0].rotation.y=angle;leaves[1].rotation.y=-angle;
@@ -115,16 +117,30 @@ function estateWorld(T,scene){
   }
   // The eyepiece looks through the roof opening. Map the seven stars onto
   // its focal plane, with a separate, switchable tracing of the asterism.
-  const scope=furniture.find(f=>f.id==='scope');
-  let dipper,trace;
+  const scope=furniture.find(f=>f.id==='scope'),perch=furniture.find(f=>f.id==='cat');
+  let dipper,trace,visiting=false;
+  function pointCat(camera,x,y,playing){
+    if(!visiting||!house?.kitten)return;
+    const picker=new T.Raycaster();picker.setFromCamera({x,y},camera);
+    if(!playing&&!picker.intersectObject(house.kitten,true).length)return;
+    // The toy moves on a plane just in front of the paws, including on touch.
+    const {ray}=picker,center=house.kitten.getWorldPosition(new T.Vector3());
+    return ray.at((center.z+.336-ray.origin.z)/ray.direction.z,new T.Vector3()).sub(center);
+  }
   function watch(camera,kind,guide,zoom){
+    if(visiting&&!kind)house.act('wake');
+    visiting=kind==='cat';
     if(dipper)dipper.visible=kind==='scope';
     if(!kind)return;
     const stars=kind==='scope';
     camera.near=.06;
-    camera.fov=(stars?26:49)*(zoom?.69:1)/min(1,max(.47,camera.aspect));
+    camera.fov=visiting?2*Math.atan(.355/min(1,camera.aspect))*180/PI:
+      (stars?26:49)*(zoom?.69:1)/min(1,max(.47,camera.aspect));
     camera.updateProjectionMatrix();
-    if(stars){
+    if(visiting){
+      camera.position.set(origin+perch.x,1.197,perch.z+1.475);
+      camera.lookAt(origin+perch.x,.829,perch.z+.079);
+    }else if(stars){
       camera.position.set(origin+scope.x,2.2,scope.z-.4);
       camera.rotation.set(Math.atan2(1,.45),0,0,'YXZ');
       if(!dipper){
@@ -147,6 +163,6 @@ function estateWorld(T,scene){
     }
     camera.updateMatrixWorld();
   }
-  return {origin,stops,inside,ground,address,action,gate,toggle,station,toggleRide,clearance,update,build,watch,
-    get open(){return open},restoreGate(value){open=value===true;angle=open?PI/2:0},act(id){return house?.act(id)}};
+  return {origin,stops,inside,ground,address,action,gate,toggle,station,toggleRide,clearance,update,build,watch,pointCat,
+    get open(){return open},restoreGate(value){open=value===true;angle=open?PI/2:0},act(id,point){return house?.act(id,point)}};
 }

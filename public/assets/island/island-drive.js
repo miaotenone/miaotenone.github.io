@@ -437,12 +437,13 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     halt();
     if(!observing&&kind){
       observing={kind,period:state.period};
-      day(kind==='scope'?4:3);
+      if(kind!=='cat')day(kind==='scope'?4:3);
       person.visible=fishShadow.visible=false;
     }
     estate.watch(camera,kind,guide,zoom);
     if(!kind&&observing){
-      day(observing.period);observing=null;syncWalkerVisibility();
+      if(observing.kind!=='cat')day(observing.period);
+      observing=null;syncWalkerVisibility();
     }
     refresh=true;
   }
@@ -592,7 +593,13 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     // air becomes a buffered hop on landing.
     if(state.y<=.005)takeOff();else jumpBuffer=.16;
   }
-  function resize(){light.resize();refresh=true}
+  function resize(){
+    light.resize();refresh=true;
+    if(observing?.kind==='cat')estate.watch(camera,'cat');
+  }
+  function pointCat(x,y,playing){
+    return estate.pointCat(camera,2*x/innerWidth-1,1-2*y/innerHeight,playing);
+  }
   function key(k,down){
     if(!down){keys.delete(k);return}
     if(state.paused)return;
@@ -1026,7 +1033,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     avatar?.dispose();walker.dispose();
     light.renderer.dispose();light.renderer.forceContextLoss();
   }
-  return {dispose,start,lake,estate,state,snapshot,resume,restore,setMode,observe,day,view,startOnFoot,jump,key,ride,halt,parcels,surface,travel,outer,setAvatar,
+  return {dispose,start,lake,estate,state,snapshot,resume,restore,setMode,observe,pointCat,day,view,startOnFoot,jump,key,ride,halt,parcels,surface,travel,outer,setAvatar,
     get avatarName(){return avatar?.name},
     applyQuality(level){light.applyQuality(level);isle?.thinCrowns(light.low);refresh=true}};
 }

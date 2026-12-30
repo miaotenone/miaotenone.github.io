@@ -346,15 +346,17 @@ function makeManor(T,estate){
     }
   }
 
-  const shutter=new T.Group(),cat=new T.Group(),tail=new T.Group(),shade=glow.clone();
+  const shutter=new T.Group(),shade=glow.clone();
+  const perch=estate.furniture.find(f=>f.id==='cat');
+  let cat;
   // Reuse the same two lights in every room. Coordinates mark the occupied
   // bays, often several metres from the geometric centre of the building.
   const key=new T.PointLight(0xffd8a4,0,14,1.65),fill=new T.PointLight(0xffbb7d,0,12,1.65);
-  root.add(shutter,cat,key,fill);cat.add(tail);
+  root.add(shutter,key,fill);
   const lamps={
     gate:[0,3.5,66.6,54, 0,3,57,32],court:[0,3.7,47.7,68, 0,3.4,55,32],
     hall:[-4.3,3.5,37.6,62, 4.3,3.5,37.6,62],pond:[-6.3,2.9,17,22, 6.3,2.9,17,24],
-    hearth:[22,2.66,.16,22, 24.8,2.98,-4.24,34],loft:[-6.06,3.35,-36.5,26, -3.2,1.83,-38.6,9],
+    hearth:[22,2.66,.16,22, 25.62,2.69,2.48,12],loft:[-6.06,3.35,-36.5,26, -3.2,1.83,-38.6,9],
     library:[-21.75,2.85,-2.96,25, -21.75,2.85,2.96,25],cafe:[-30.29,2.78,31.6,24, -23.5,2.82,30,30]
   };
   function lightRoom(x,z,level,night){
@@ -584,7 +586,7 @@ function makeManor(T,estate){
     lantern(k*2.68,2.39,31.58,.85);rod(wood,k*2.68,3.96,31.58,.045,2.46,.045);
     for(const y of [0,4.2,8.4])lantern(-20.85,y+2.74,k*2.46,.75);
   }
-  for(const [x,z,h] of [[20.8,-2,4.5],[25,-1.2,4.5],[-7.3,-37.5,5],[4,-38,5],[-30.5,31.8,4],[-23,29,4]]){
+  for(const [x,z,h] of [[20.8,-2,4.5],[25.62,2.48,4.5],[-7.3,-37.5,5],[4,-38,5],[-30.5,31.8,4],[-23,29,4]]){
     rod(beam,x,(h+3)/2,z,.033,h-3,.033);lantern(x,2.89,z,.84);
   }
   for(const {id,x,z,w,d,y} of estate.furniture){
@@ -608,23 +610,7 @@ function makeManor(T,estate){
       for(const h of [.86,1.17,2.63,2.97])box(cedar,0,h,0,.087,.065,2.03);
       parent=root;
     }
-    if(id==='cat'){
-      const fur=0xe58c39,cream=0xffe4bb;
-      cat.position.set(x,y+.025,z);parent=cat;
-      orb(fur,.02,.26,-.08,.64,.47,.53);orb(cream,-.18,.245,.107,.36,.32,.33);
-      orb(fur,-.18,.51,.14,.45,.41,.4);
-      for(const k of both){
-        put(cone,fur,-.18+k*.145,.716,.13,.17,.22,.14,0,0,-k*.16);
-        orb(cream,-.18+k*.067,.46,.303,.155,.12,.083);
-        orb(ink,-.18+k*.093,.55,.319,.046,.059,.026);
-        orb(cream,-.18+k*.12,.076,.185,.18,.115,.23);
-      }
-      orb(0xab5246,-.18,.49,.35,.055,.034,.03);
-      for(let i=-1;i<=1;i++)orb(0xa84f21,-.18+i*.068,.654,.266,.027,.092,.032,.69);
-      tail.position.set(.28,.24,-.145);parent=tail;
-      for(let i=0;i<12;i++)orb(i%4<2?fur:0xb85825,.115*sin(i*.28),i*.028,-.135+.14*cos(i*.31),.099,.109,.106);
-      parent=root;
-    }
+    if(id==='cat')seat(x,y,z,w,d);
     if(id==='bed'){
       box(beam,x,.26,z,w,.46,d);box(paper,x,.55,z,w-.07,.2,d-.04);
       box(0x687e79,x,.691,z+.23,w-.04,.15,d-.53);box(0xb78751,x,.772,z+.67,w-.03,.023,.15);
@@ -771,15 +757,14 @@ function makeManor(T,estate){
     group.add(batch);
   }
   cells.clear();
-  let open=false,lit=true,pet=0,last;
-  function act(id){
+  let open=false,lit=true,last;
+  function act(id,point){
     if(id==='tide')return highTide=!highTide;
     if(id==='window')return open=!open;
     if(id==='lamp')return lit=!lit;
-    if(id==='cat'){pet=2;return true}
-    return false;
+    return cat?.act(id,point);
   }
-  function update(t,night,x,z,level){
+  function update(t,night,x,z,level,walkerX=x,walkerZ=z){
     const dt=last===undefined?0:Math.max(0,t-last);last=t;
     const near=(u,v,r)=>Math.abs(x-u)<r&&Math.abs(z-v)<r;
     waterMap.offset.set(.006*t,.016*t);
@@ -789,12 +774,14 @@ function makeManor(T,estate){
     shade.emissiveIntensity=lit?1.36:0;
     lightRoom(x,z,level,night);
     shutter.position.z+=((open?-4.12:-2)-shutter.position.z)*(1-Math.exp(-dt*5));
-    pet=Math.max(0,pet-dt);
-    if(near(31,2,35)){
-      const happy=Math.sin(PI*pet/2);
-      cat.rotation.z=.13*happy*sin(9*t);cat.scale.y=1+.013*sin(t*3)+happy*.12;
-      tail.rotation.x=.21*sin(2*t)+happy*.43;tail.rotation.z=.28*sin(3*t)+happy*sin(10*t)*.33;
+    // Build the articulated mesh only on the first approach to the study.
+    if(near(perch.x,perch.z,24)){
+      if(!cat){
+        cat=makeXiaoju(T);
+        cat.root.position.set(perch.x,.557,perch.z);root.add(cat.root);
+      }
+      cat.update(t,dt,walkerX-perch.x,walkerZ-perch.z);
     }
   }
-  return {root,update,act};
+  return {root,update,act,get kitten(){return cat?.root}};
 }

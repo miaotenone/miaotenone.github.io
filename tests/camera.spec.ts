@@ -20,10 +20,11 @@ async function open(page: Page, query = 'walk') {
       const drive = driveIsland;
       driveIsland = (...args) => {
         const light = printLight;
-        let eye;
-        printLight = (...opts) => { eye = opts[2]; return light(...opts); };
+        let eye, scene;
+        printLight = (...opts) => { scene = opts[1]; eye = opts[2]; return light(...opts); };
         const driver = drive(...args);
         window.exploration = driver;
+        window.screenPosition = name => scene.getObjectByName(name).getWorldPosition(new THREE.Vector3()).project(eye).toArray();
         window.snapshot = () => {
           const { x,y,z,yaw,form,view } = driver.state;
           return { position: [x,y,z,yaw], form, view, visible: args[3].root.parent.visible,
@@ -396,6 +397,63 @@ test('walk through the opened gate and climb, resume and descend the library sta
   await walk('s', 0);
   expect((await snapshot(page)).eye[1]).toBeCloseTo(1.58);
   expect(errors).toEqual([]);
+});
+
+test('play with Xiaoju from the desk and the cushion without losing the walking lens or time', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=hearth&time=dawn');
+  await page.keyboard.press('i');
+  await frames(page);
+  const before = await snapshot(page);
+  await page.keyboard.press('e');
+  const visit = page.getByRole('button', { name: '陪小橘' });
+  await expect(visit).toBeVisible();
+  await visit.click();
+  const stroke = page.getByRole('button', { name: '摸摸头' });
+  await expect(stroke).toBeVisible();
+  await expect(page.locator('#hour')).toContainText('清晨');
+  expect((await snapshot(page)).eye).not.toEqual(before.eye);
+  await stroke.click();
+  await page.getByRole('button', {name:'逗猫棒'}).click();
+  await expect(page.getByRole('button', {name:'逗猫棒'})).toHaveAttribute('aria-pressed','true');
+  await page.getByRole('button', {name:'打个盹'}).click();
+  await expect(page.getByRole('button', {name:'叫醒它'})).toBeVisible();
+  await page.keyboard.press('w');
+  await page.keyboard.press('Escape');
+  await frames(page);
+  expect(await snapshot(page)).toEqual(before);
+  await expect(page.locator('#letter')).toContainText('书桌');
+  await page.keyboard.down('d');
+  try { await expect(page.locator('#letter')).toContainText('陪小橘'); }
+  finally { await page.keyboard.up('d'); }
+  await page.locator('#letter').click();
+  await expect(stroke).toBeVisible();
+  await page.keyboard.press('e');
+  await expect(stroke).toBeHidden();
+  await expect(page.locator('audio')).toHaveJSProperty('paused',true);
+  expect(errors).toEqual([]);
+});
+
+test.describe('touch in the study', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('a tap on the sleeping cat wakes it; taps outside the cushion do not', async ({ page }) => {
+    const errors = await open(page, 'walk&room=hearth');
+    // At the desk the head should be in frame and clear of the walker in the centre.
+    const [x,y] = await page.evaluate(() => (window as any).screenPosition('小橘 · 头'));
+    expect(x).toBeGreaterThan(.43);
+    expect(x).toBeLessThan(.87);
+    expect(Math.abs(y)).toBeLessThan(.55);
+    await page.locator('#letter').tap();
+    await page.getByRole('button', {name:'陪小橘'}).tap();
+    const rest = page.getByRole('button', {name:'打个盹'});
+    await rest.tap();
+    await page.touchscreen.tap(18,80);
+    await expect(page.getByRole('button', {name:'叫醒它'})).toBeVisible();
+    await page.touchscreen.tap(195,422);
+    await expect(rest).toBeVisible();
+    await page.getByRole('button', {name:'回书房'}).tap();
+    await expect(page.locator('#letter')).toContainText('书桌');
+    expect(errors).toEqual([]);
+  });
 });
 
 test('observe the Dipper and tide without moving the walker or losing the walking lens', async ({ page }) => {
