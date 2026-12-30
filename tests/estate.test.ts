@@ -98,6 +98,33 @@ test('all mapped landings are clear on the requested floor', () => {
   for (const { x, z, y, label } of Object.values(stops) as any[]) assert.equal(floor(x, z, y), y, label);
 });
 
+test('the opening frustum excludes library furniture behind the fog but still sees the gate', () => {
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const estate = survey();
+  const house = Function(`${script('manor')}\nreturn makeManor`)()(T, estate);
+  const camera = new T.PerspectiveCamera(47, 1100 / 620, .22, 55.4);
+  camera.position.set(0, 2.37, 79.3);
+  camera.lookAt(0, 1.35, 74);
+  camera.updateMatrixWorld();
+  const frustum = new T.Frustum().setFromProjectionMatrix(
+    new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  house.update(1, 0, 0, 79.3, 0);
+  house.root.updateMatrixWorld();
+  const point = new T.Matrix4();
+  let gate = 0, library = 0;
+  house.root.traverseVisible((mesh: any) => {
+    if (!mesh.isInstancedMesh || !frustum.intersectsObject(mesh)) return;
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, point);
+      const x = point.elements[12], z = point.elements[14];
+      if (Math.abs(x) < 7 && Math.abs(z - 60) < 5) gate++;
+      if (Math.abs(x + 27) < 9 && Math.abs(z) < 9) library++;
+    }
+  });
+  assert.ok(gate > 0);
+  assert.equal(library, 0);
+});
+
 test('the return flight rises south to the archive, leaving ground level clear', () => {
   const { floor } = survey();
   let y = 4.2;

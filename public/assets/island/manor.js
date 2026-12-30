@@ -534,7 +534,11 @@ function makeManor(T,estate){
   for(const {g,mat,parent:group,items} of cells.values()){
     const batch=new T.InstancedMesh(g,mat,items.length);
     items.forEach(([matrix,c],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,tint.setHex(c))});
-    batch.computeBoundingSphere();batch.castShadow=mat===matte&&g!==leaf;batch.receiveShadow=true;
+    // Scaling a unit sphere by the longest axis of a beam or paving slab
+    // reaches across several courts. Fit the sphere around the actual batch.
+    batch.computeBoundingBox();
+    batch.boundingSphere=batch.boundingBox.getBoundingSphere(new T.Sphere());
+    batch.castShadow=mat===matte&&g!==leaf;batch.receiveShadow=true;
     group.add(batch);
   }
   cells.clear();
