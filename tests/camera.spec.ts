@@ -141,19 +141,42 @@ test('a walker can return from reading in the shallows without making them a dry
   expect(errors).toEqual([]);
 });
 
-test('a return upstairs validates the parked car at the lake before restoring the walker', async ({ page, baseURL }) => {
+test('a mainland return does not depend on nearby lake scenery', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const d = (window as any).exploration;
+    d.restore({...d.snapshot(), x: -284, z: -64});
+  });
+  await frames(page);
+  await page.locator('#docs').dispatchEvent('click');
+  await page.route('**/cove.js', route => route.abort());
+  const prefetch = page.waitForEvent('requestfailed', req => req.url().endsWith('/cove.js'));
+  await page.locator('a.island').click();
+  await prefetch;
+  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
+  expect((await snapshot(page)).position).toEqual([-284, 0, -64, 0]);
+});
+
+test('an upstairs return can retry loading terrain for the parked car after a download failure', async ({ page, baseURL }) => {
   const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
-  await page.addInitScript(key => {
+  await page.goto('./');
+  await page.evaluate(key => {
     const state = {version: 2, x: -693, z: 0, level: 4.2, yaw: 0, form: 'fish', view: 1,
       dx: 0, dy: 0, zoom: 1, period: 2, mode: 'first', gate: true, trackYaw: 0, firstPitch: 0, hasWalked: true,
       bank: {x: -152, z: -81, yaw: 0}, van: {x: 24.2, z: 5.1, yaw: -Math.PI/2}};
     sessionStorage.setItem(key, JSON.stringify(state));
   }, key);
+  await page.route('**/cove.js', route => route.abort(), {times: 1});
   const errors = await open(page);
+  await expect(page.locator('#location')).toHaveText('大鱼之家');
+  expect(await page.evaluate(key => sessionStorage.getItem(key), key)).not.toBeNull();
+  await page.reload();
+  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
   const saved = await page.evaluate(() => (window as any).exploration.snapshot());
   expect(saved).toMatchObject({x: -693, z: 0, level: 4.2, mode: 'first', gate: true,
     bank: {x: -152, z: -81}, van: {x: 24.2, z: 5.1}});
-  expect(errors).toEqual([]);
+  expect(await page.evaluate(key => sessionStorage.getItem(key), key)).toBeNull();
+  expect(errors.filter(error => !error.includes('net::ERR_FAILED'))).toEqual([]);
 });
 
 test('a lake stop without a dry landing cannot displace the walker or the parked car', async ({ page }) => {

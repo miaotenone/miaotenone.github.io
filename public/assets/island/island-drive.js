@@ -490,7 +490,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   const at=(p,q)=>p.x===q.x&&p.z===q.z;
   async function resume(saved){
     const needsLake=(p,home)=>p&&!at(p,home)&&nearLake(p.x,p.z);
-    if(nearLake(saved.x,saved.z,135)||needsLake(saved.bank,coast)||needsLake(saved.van,berth))await lake();
+    if(nearLake(saved.x,saved.z)||needsLake(saved.bank,coast)||needsLake(saved.van,berth))await lake();
     return !signal.aborted&&restore(saved);
   }
   function safePose({x,z},kind,level,gate,wading=false){

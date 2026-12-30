@@ -195,19 +195,19 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   }
   async function resume(){
     let saved=history.state?.exploration;
-    if(saved){
+    if(!saved&&!destination){
+      try{saved=JSON.parse(sessionStorage.getItem(returnKey))}catch{}
+    }
+    let restored=false;
+    if(saved?.version===1&&Object.hasOwn(rooms,saved.room))destination=saved.room;
+    else if(saved)restored=await driver.resume(saved);
+    // Consume a resolved or invalid pose, but leave both copies on download failure.
+    if(signal.aborted)return false;
+    if(history.state?.exploration){
       try{history.replaceState({...history.state,exploration:null},'')}catch{}
     }
-    try{
-      const raw=sessionStorage.getItem(returnKey);
-      sessionStorage.removeItem(returnKey);
-      if(!saved&&!destination&&raw)saved=JSON.parse(raw);
-    }catch{/* Storage may be unavailable or contain a partial write. */}
-    if(!saved)return false;
-    if(saved.version===1&&Object.hasOwn(rooms,saved.room)){
-      destination=saved.room;return false;
-    }
-    return driver.resume(saved);
+    try{sessionStorage.removeItem(returnKey)}catch{}
+    return restored;
   }
   paper.addEventListener('click',event=>{
     const link=event.target.closest('a[href]');
@@ -600,6 +600,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       if(Object.hasOwn(islandEstate.stops,stop))destination=stop;
       try{
         if(!await resume()){
+          if(signal.aborted)return;
           const id=destination?.replace(/^inside:/,'')||'home';
           if(!Object.hasOwn(islandEstate.stops,id))await driver.lake();
           if(signal.aborted)return;
@@ -607,7 +608,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
           if(sunrise)driver.day(1);
           if(variant>=0)driver.view(variant);
         }
-      }catch(error){if(signal.aborted)return;console.warn(error);driver.startOnFoot();notify('未能抵达，请重试。')}
+      }catch(error){if(signal.aborted)return;console.warn(error);driver.startOnFoot();notify('未能抵达，刷新页面可重试。')}
       destination=null;driver.start();
       cameraKey=mountCamera(driver,signal,toggle);
     }catch(error){if(!signal.aborted){console.warn(error);still()}}
