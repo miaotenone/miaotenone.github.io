@@ -20,7 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        base: ['/', '/rickym.github.io/']
+        # Production uses the domain root; keep a subpath for portability checks.
+        base: ['/', '/preview/']
     env:
       BASE_PATH: ${{ matrix.base }}
     steps:

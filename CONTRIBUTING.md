@@ -58,15 +58,15 @@ npx playwright install --with-deps chromium
 npm test
 npm run build
 BASE_PATH=/ npx playwright test --workers=1
-BASE_PATH=/rickym.github.io/ npx playwright test --workers=1
-BASE_PATH=/rickym.github.io/ npm run preview
+BASE_PATH=/preview/ npx playwright test --workers=1
+BASE_PATH=/preview/ npm run preview
 ```
 
-Playwright 每次都会重新构建并启动预览，请留出端口 4381。软件渲染可能耗时数分钟。聊天检查用模拟响应，无需提供密钥。最后一条命令用于手动检查子路径：在预览地址后加 `/rickym.github.io/`，试一下直达文章、刷新、搜索、进出岛和手机窄屏布局。从根路径预览前请重新构建。
+Playwright 每次都会重新构建并启动预览，请留出端口 4381。软件渲染可能耗时数分钟。聊天检查用模拟响应，无需提供密钥。`/preview/` 仅用于测试子路径兼容性。最后一条命令启动后，在预览地址后加 `/preview/`，试一下直达文章、刷新、搜索、进出岛和手机窄屏布局。从根路径预览前请重新构建。
 
 ## GitHub Pages 发布与回滚
 
 1. 在仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。未启用或仍从分支发布时，工作流会在运行摘要中说明跳过原因。完成设置后，到 **Actions → Pages → Run workflow** 选择 `main` 重新运行。
-2. 拉取请求只做检查。推送到 `main` 或在 `main` 手动运行时，两种路径的检查都通过后才会按 Pages 配置构建并上传 `dist/`。如需覆盖部署路径，在 **Settings → Secrets and variables → Actions → Variables** 设置仓库变量 `BASE_PATH`，例如 `/` 或 `/rickym.github.io/`。通常留空即可。
+2. 拉取请求只做检查。推送到 `main` 或在 `main` 手动运行时，两种路径的检查都通过后才会按 Pages 配置构建并上传 `dist/`。本站发布到 [miaotenone.github.io](https://miaotenone.github.io/) 的根路径 `/`，仓库变量 `BASE_PATH` 留空即可。
 3. 在 Actions 查看部署结果，打开部署报告给出的地址，核对文章直达链接、搜索、模型和相册。检查通过与发布成功是两个步骤。
 4. 需要回滚时，从最新 `main` 新建分支，运行 `git revert <引入问题的提交>`，本地复测后提交拉取请求。合并回 `main` 后确认新部署成功，并在原网址刷新复查。若只是部署服务临时失败，确认配置后手动重跑 `main` 即可。
