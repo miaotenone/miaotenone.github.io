@@ -25,6 +25,7 @@ async function open(page: Page, query = 'walk') {
         const driver = drive(...args);
         window.exploration = driver;
         window.islandScene = scene;
+        window.lens = eye;
         window.screenPosition = name => scene.getObjectByName(name).getWorldPosition(new THREE.Vector3()).project(eye).toArray();
         window.snapshot = () => {
           const { x,y,z,yaw,form,view } = driver.state;
@@ -135,6 +136,18 @@ test('the static monument stays grounded at human scale with and without its det
   expect(detailed.readable).toBe(true);
   expect(detailed.scale[0]).toBeCloseTo(detailed.scale[1]);
   expect(detailed.scale[1]).toBeCloseTo(detailed.scale[2]);
+  // These two clearings on the old shore could hold a walker or a parked car.
+  // Restoring inside a new tree would shift them on the first physics step.
+  for (const saved of [{x:116.25,z:-99,form:'fish'}, {x:139.25,z:-100,form:'car'}]) {
+    expect(await page.evaluate(p => {
+      const d = (window as any).exploration, previous = d.snapshot();
+      const van = p.form==='car' ? {x:p.x,z:p.z,yaw:0} : previous.van;
+      return d.restore({...previous,...p,yaw:0,van});
+    },saved)).toBe(true);
+    await frames(page);
+    const {form,position:[x,,z]} = await snapshot(page);
+    expect.soft({form,x,z}).toEqual(saved);
+  }
   const poses = await page.evaluate(() => {
     const d = (window as any).exploration, original = d.snapshot();
     const inside = {x:114,z:-121,yaw:0};
@@ -156,6 +169,90 @@ test('the static monument stays grounded at human scale with and without its det
   expect(fallback.top).toBeCloseTo(32,0);
   expect(fallback.visible && fallback.grounded).toBe(true);
   expect(fallback.readable).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('Orange Isle at eye height frames the crown and tablet until the visitor turns', async ({ page }) => {
+  test.setTimeout(240000 * renderBudget);
+  await page.setViewportSize({width:980,height:578});
+  const errors = await open(page,'walk&time=dawn&stop=orange');
+  await page.waitForFunction(() => (window as any).islandScene.getObjectByName('青年毛泽东艺术雕塑').material.map != null);
+  const checkFrame = async () => {
+    await frames(page);
+    const points = await page.evaluate(() => {
+      const {THREE:T, islandScene:scene, lens} = window as any;
+      const stone = scene.getObjectByName('青年毛泽东艺术雕塑');
+      const tablet = scene.getObjectByName('橘子洲头 · 题字');
+      // The crown and brows on the real mesh, then the two ends of the sign.
+      const samples = [[-.78,8.05,.20],[-.66,6.19,1.52],[.68,6.19,1.50]].map(p => stone.localToWorld(new T.Vector3(...p)));
+      const visible: any[] = [];
+      scene.traverseVisible((o: any) => { if (o.isMesh) visible.push(o); });
+      for (const x of [-4.6,4.6]) samples.push(tablet.localToWorld(new T.Vector3(x,.5,0)));
+      return samples.map((v,i) => {
+        const xy = v.clone().project(lens).toArray();
+        const at = document.elementFromPoint((1+xy[0])*innerWidth/2,(1-xy[1])*innerHeight/2);
+        const line = new T.Raycaster(lens.position,v.clone().sub(lens.position).normalize());
+        return {xy, depth:-v.applyMatrix4(lens.matrixWorldInverse).z, far:scene.fog.far,
+          canvas:at?.id, unobstructed:i<3 || line.intersectObjects(visible,false)[0]?.object===tablet};
+      });
+    });
+    for (const {xy:[x,y],depth,far,canvas,unobstructed} of points) {
+      expect(depth).toBeGreaterThan(0);
+      expect(depth).toBeLessThan(far-14);
+      expect(Math.abs(x)).toBeLessThan(.90);
+      expect(y).toBeGreaterThan(-.70);
+      expect(y).toBeLessThan(.76);
+      expect(canvas).toBe('sea');
+      expect(unobstructed).toBe(true);
+    }
+  };
+  await checkFrame();
+  await page.keyboard.press('i');
+  await checkFrame();
+  const first = await snapshot(page);
+  expect(first.eye).toEqual([130,1.58,-85]);
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(() => (window as any).exploration.day(4));
+  await checkFrame();
+  await page.keyboard.press('i');
+  await checkFrame();
+  await page.setViewportSize({width:844,height:390});
+  await checkFrame();
+  await page.setViewportSize({width:320,height:568});
+  await checkFrame();
+  await page.keyboard.press('i');
+  await checkFrame();
+  await page.setViewportSize({width:390,height:844});
+  await page.keyboard.press('m');
+  const position = (selector: string) => page.locator(selector).evaluate(el => [(el as HTMLElement).style.left,(el as HTMLElement).style.top]);
+  expect(await position('[data-stop="orange"]')).toEqual(await position('.estate-chart .you'));
+  await page.locator('[data-place="orange"]').click();
+  await page.locator('[data-travel]').click();
+  await checkFrame();
+  expect((await snapshot(page)).rotation).toEqual(first.rotation);
+  await page.mouse.move(190,370);
+  await page.mouse.down();
+  await page.mouse.move(262,411);
+  await page.mouse.up();
+  await frames(page);
+  const turned = await snapshot(page);
+  expect(turned.rotation).not.toEqual(first.rotation);
+  await page.keyboard.press('p');
+  await page.keyboard.press('Escape');
+  await frames(page);
+  expect(await snapshot(page)).toEqual(turned);
+  expect(await page.evaluate(() => {
+    const d = (window as any).exploration, saved = d.snapshot();
+    d.travel('orange');
+    return d.restore(saved);
+  })).toBe(true);
+  await frames(page);
+  expect(await snapshot(page)).toEqual(turned);
+  await page.keyboard.down('d');
+  await page.waitForFunction(() => (window as any).exploration.state.x>131);
+  await page.keyboard.up('d');
+  await frames(page);
+  expect((await snapshot(page)).rotation).toEqual(turned.rotation);
   expect(errors).toEqual([]);
 });
 

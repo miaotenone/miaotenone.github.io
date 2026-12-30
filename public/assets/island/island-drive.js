@@ -190,9 +190,12 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     rice:{x:1.77,z:-9.36,dx:-2.764,dy:-.05,zoom:.92},
     wheel:{x:12.96,z:.12,dx:.062,dy:.103,zoom:1.12},
     bridge:{x:15.53,z:1.16,dx:.622,dy:-.003,zoom:1.06},
-    orange:{x:130,z:-85,yaw:-1.42,dx:-1.65,dy:-.18,zoom:1.52},
+    orange:{x:130,z:-85,dx:-.143,dy:0,zoom:1.52},
     light:{x:7,z:-10,dx:-.36,dy:-.128,zoom:1.14}
   };
+  const approach=viewpoints.orange,stone=outer.islands.find(o=>o.id==='orange').plinth;
+  // Halfway in elevation between the inscription and the crown, at eye level.
+  const approachPitch=.31;
   const coast={x:28,z:8.6,yaw:-PI/2};
   // The van sleeps by the landing while its keeper is at home. It joins her
   // wherever she calls it, so the parked view keeps the house and water clear.
@@ -459,7 +462,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       photo=null;
     }else{
       // Walking lenses use different pitch origins and opposite drag signs.
-      drag=null;firstPitch=0;refresh=true;
+      drag=null;refresh=true;
+      firstPitch=at(state,approach)&&!hasWalked&&state.view===0&&state.dx===approach.dx?approachPitch:0;
     }
     state.mode=mode;
     // Photography renders without running compose or advancing the walking rig.
@@ -579,7 +583,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       (parkAt&&{x:parkAt[0],z:parkAt[1],yaw:parkAt[2]});
     if(!target)throw Error('未知地点');
     if(!safePose(target,tour?'car':'fish',0,estate.open))throw Error('目的地暂时无法落脚');
-    reset();view(0);
+    reset();view(0);firstPitch=target===approach?approachPitch:0;
     // Only the two self-driving tours start behind the wheel.
     if(tour){
       itinerary=id==='north'?outer.northLoop:outer.loop;
@@ -938,7 +942,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     // Frame the eaves in the opening shot. When orbiting or zooming in, ease
     // the pivot back to the walker; leave room for the controls on short screens.
     const space=portrait?clamp((innerHeight-480)/250,0,1):clamp((innerHeight-280)/175,0,1);
-    const framing=foot?(.68+.32*space)*blend(1-s.zoom,0,.51)*blend(abs(s.dy),.03,.55)*blend(1-cos(s.dx),0,.71):1;
+    const orbit=foot?blend(1-s.zoom,0,.51)*blend(abs(s.dy),.03,.55)*blend(1-cos(s.dx),0,.71):1;
+    const framing=foot?(.68+.32*space)*orbit:1;
     const front=home*framing;
     // On a tall screen, frame the sun between the eaves and the compass. On a
     // shorter phone leave it over the roof in the gap between the two controls.
@@ -946,11 +951,11 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     aim.x+=front*(portrait?foot?-3.6:-2.16:.28);aim.z-=front*(foot?3.34:.58);
     aim.y+=front*(portrait?3.31-.66*short:1.98);
     const stop=outer.islands.find(o=>hypot(o.x-s.x,o.house-s.z)<17);
-    const village=stop&&courtyard?blend(hypot(stop.x-s.x,stop.house-s.z),8,9):0;
+    const village=stop&&!stop.outdoor&&courtyard?blend(hypot(stop.x-s.x,stop.house-s.z),8,9):0;
     // The approach to the tea house and the return from the observatory run
     // behind their roofs. Rise over the ridge before the eaves fill the view.
     let lift=0;
-    if(courtyard&&s.form==='car')for(const o of outer.islands){
+    if(courtyard&&s.form==='car')for(const o of buildings){
       const back=o.house-s.z;
       if(back<=0||back>=27)continue;
       const across=o.x-s.x-.32*back;
@@ -966,6 +971,10 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     // Approach the lantern over the reeds, above the bamboo on the near bank.
     const shore=courtyard&&foot?blend(hypot(s.x-7,s.z+10),.65,2.9)*framing:0;
     aim.x+=shore*.72;aim.y+=shore*1.63;aim.z-=shore*1.1;
+    // Raise the third-person pivot above the path so the keeper stands below
+    // the inscription. The bearing stays under manual control as she walks.
+    const grove=courtyard&&foot?blend(hypot(s.x-approach.x,s.z-approach.z),.5,9)*orbit:0;
+    aim.y+=grove*5;
     if(manor)aim.set(s.x,s.level+1.35+s.y*.5,s.z);
     const doorShot=boarding&&!map&&!drag?sin(PI*clamp((s.t-boarding.start)/doorTime,0,1)):0;
     if(doorShot)aim.lerp(offset.copy(car.position).lerp(person.position,.42).setY(.96),doorShot);
@@ -981,8 +990,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     if(!foot)trackYaw+=Math.atan2(sin(s.yaw-trackYaw),cos(s.yaw-trackYaw))*(1-exp(-6.2*dt));
     // Clear the compass vertically before shifting the sun to its right.
     const sunrisePan=portrait?.146+.166*short:0;
-    const capePan=portrait&&foot?-.38*blend(hypot(s.x-130,s.z+85),1,8):0;
-    const want=c?trackYaw:map?.046:.493-home*sunrisePan-village*.26-capePan;
+    const want=c?trackYaw:map?.046:.493-home*sunrisePan-village*.26;
     let desired=want+s.dx;
     if(doorShot)desired+=doorShot*bearing(car.rotation.y+boarding.side*1.22,desired);
     angle=a===1?desired:angle+Math.atan2(sin(desired-angle),cos(desired-angle))*a;
@@ -992,9 +1000,13 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     // At the widest walking zoom, frame the fields and the canal roofs together with the path.
     const panorama=foot&&s.zoom>1.15?max(blend(hypot(s.x+124,s.z+81),1,9),blend(hypot(s.x+29,s.z-3.4),1,9))*(1-blend(s.zoom-1.15,0,.44)):0;
     const reach=lerp(lerp(foot?7.6+7.8*panorama:19.5,foot?15.5+4.6*narrow:18,village),portrait?20.1+2*short:15.8,home)+court*.9+palace*2.7;
-    tilt=lerp(tilt,clamp((map?1.218:manor?.19:c?.482+.28*bankView:lerp(pitch,.95,lift))+s.dy,.06,1.43),bankView&&!map?1-exp(-8*dt):a);
-    range=lerp(range,lerp((map?61:manor?5.4:c?12.38:s.form==='orca'?16.1-7.7*bankView:reach)*s.zoom*(portrait?(c?1.13:1.04):1),portrait?7.5:5.1,doorShot),a);
-    field=lerp(field,(map?43:c?47:40.5)+(portrait?13:shore*8.4)+moving*2.1,a);
+    const slope=map?1.218:manor?.19:c?.482+.28*bankView:lerp(lerp(pitch,.95,lift),-.165,grove);
+    tilt=lerp(tilt,clamp(slope+s.dy,.06-.36*grove,1.43),bankView&&!map?1-exp(-8*dt):a);
+    range=lerp(range,lerp((map?61:manor?5.4:c?12.38:s.form==='orca'?16.1-7.7*bankView:reach+1.9*grove)*s.zoom*(portrait?(c?1.13:1.04):1),portrait?7.5:5.1,doorShot),a);
+    // On short displays widen the arrival lens instead of lowering the pivot
+    // into the path: both the crest and the tablet need room below the HUD.
+    const vista=grove*(portrait?12+23*(1-space):14.5+14*(1-space));
+    field=lerp(field,(map?43:c?47:40.5)+(portrait?13:shore*8.4)+moving*2.1+vista,a);
     const first=firstPerson();
     syncWalkerVisibility();
     camera.fov=first?(portrait?80:68):field;camera.near=first?.06:.22;camera.updateProjectionMatrix();
@@ -1023,8 +1035,11 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     // Keep the low rail and its lamps continuous in front of the wheels.
     // Occluders closer to the lens still clear, even at maximum zoom.
     clearDepth.value=swim?.22:boarding?.4:vehicle?.45+crossing*min(7.25,range*.49):.92+crossing*min(7.25,range*.49);
-    if(isle)isle.horizon.value=range;
-    scene.fog.near=range+1;scene.fog.far=range+(map?42:50);
+    // The crown is nearly fifty metres from the landing at walking height.
+    // Ease the water and land haze out together on the north approach.
+    const horizon=range+(map?0:34*blend(hypot(s.x-stone.x,s.z-stone.z),44,26));
+    if(isle)isle.horizon.value=horizon;
+    scene.fog.near=horizon+1;scene.fog.far=horizon+(map?42:50);
 
   }
   function frame(ms){

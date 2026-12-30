@@ -2,7 +2,7 @@
 function estateSurvey(driver){
   const sites={home:[islandEstate.origin,74],pier:[21.5,-2.52],light:[7.42,-16.3],library:[-3.92,3.06],
     rice:[3,-10],wheel:[12,1],bridge:[16,1],beach:[29,5],terraces:[-124,-81],village:[-42,3.4],orange:[130,-85]};
-  for(const {id,x,z} of driver.outer.islands)sites[id]=[x,z];
+  for(const {id,x,z} of driver.outer.islands)sites[id]??=[x,z];
   const coast=Object.entries(islandLabels).filter(([id])=>!['ocean','sea'].includes(id)&&(id==='home'||!Object.hasOwn(islandEstate.stops,id))).map(([id,label])=>{
     const [x,z]=sites[id]||[];
     return {id,label,x,z};

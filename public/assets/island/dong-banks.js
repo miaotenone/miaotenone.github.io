@@ -223,7 +223,8 @@ function graniteCourses(T,k,{x,z,y,outline}){
 function orangeGrove(T,k,{plinth}){
   const {ball,beam,xyz,span,pick,solid}=k;
   const {sin,cos}=Math;
-  for(const [x,z] of [[112,-93],[112,-89],[118,-98],[116,-95],[139,-100],[142,-104],[134,-98],[141,-94],[143,-79],[136,-77],[123,-76],[110,-86],[103,-96]]){
+  // Transplant trees that obscured the approach onto the new bank, clear of old parking spots.
+  for(const [x,z] of [[112,-93],[112,-89],[99,-96],[116,-95],[138,-104],[142,-104],[134,-98],[141,-94],[143,-79],[136,-77],[123,-76],[110,-86],[103,-96]]){
     const h=span(1.4,2);solid.push([x,z,.29]);
     beam(xyz(x,0,z),xyz(x+.18,h,z),.24,0x54432c);
     for(let i=0;i<8;i++){
