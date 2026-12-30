@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
+const script = (name: string) => readFileSync(`public/assets/island/${name}.js`, 'utf8');
 function survey() {
   const path = 'public/assets/island/estate.js';
   assert.ok(existsSync(path), 'Missing continuous floor survey');
@@ -29,7 +30,6 @@ test('the east gangway has a real opening onto the painting deck', () => {
   }
   assert.equal(estate.floor(-59, 3, 0), null);
   assert.equal(estate.floor(-73, 0, 0), null);
-  const script = (name: string) => readFileSync(`public/assets/island/${name}.js`, 'utf8');
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
   const make = Function(`${script('manor')}\nreturn makeManor`)();
   const { root } = make(T, estate);
@@ -38,6 +38,43 @@ test('the east gangway has a real opening onto the painting deck', () => {
     const ray = new T.Raycaster(new T.Vector3(-52, height, 0), new T.Vector3(-1, 0, 0), 0, 14);
     assert.equal(ray.intersectObject(root, true).length, 0, 'a wall crosses the gangway');
   }
+});
+
+test('the reading and painting cameras clear the stairs and leave room for the walker', () => {
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const world = Function(['coast', 'estate', 'estate-world'].map(script).join('\n') + '\nreturn estateWorld')();
+  const estate = world(T, new T.Scene());
+  for (const id of ['library', 'work']) {
+    const {x,y,z,yaw} = estate.stops[id];
+    const center = new T.Vector3(x + estate.origin, y + 1.35, z);
+    const boom = new T.Vector3(Math.sin(yaw), .192, Math.cos(yaw)).normalize().multiplyScalar(5.4);
+    boom.multiplyScalar(estate.clearance(center, boom));
+    assert.ok(boom.length() > 3.4, `${id} frames a close-up instead of a full figure`);
+    if (id === 'library') assert.ok(x + boom.x > -27.4, 'the return flight blocks the books');
+  }
+});
+
+test('the star finder sees through the roof and the west terrace ends at a working tide gauge', () => {
+  const estate = survey();
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const house = Function(`${script('manor')}\nreturn makeManor`)()(T, estate);
+  house.root.updateMatrixWorld();
+  const ray = (x:number,y:number,z:number,dx:number,dy:number,dz:number) =>
+    new T.Raycaster(new T.Vector3(x,y,z), new T.Vector3(dx,dy,dz).normalize(), 0, 14)
+      .intersectObject(house.root, true);
+  assert.equal(ray(-29,2.2,-38.4,0,1,-.45).length, 0, 'blocked telescope');
+  for (let x=-66;x>=-74;x-=.1) assert.equal(estate.floor(x,32,0),0);
+  assert.equal(estate.floor(-79,32,0),null);
+  assert.equal(ray(-66,1.6,32,-1,0,0).length,0,'closed west wall');
+  const water = () => {
+    house.root.updateMatrixWorld();
+    return ray(-80,5,32,0,-1,0)[0].point.y;
+  };
+  house.update(1,0,-74,32,0);
+  const low = water();
+  house.act('tide');
+  house.update(9,0,-74,32,0);
+  assert.ok(water() > low + .25 && water() < 0);
 });
 
 test('climb and descend without snapping between stacked reading rooms', () => {

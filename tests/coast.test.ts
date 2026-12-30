@@ -50,7 +50,7 @@ test('rendered ground stops exactly at water edges while bridge and lawn remain 
     const ray = new T.Raycaster(new T.Vector3(x,300,z),new T.Vector3(0,-1,0));
     return ray.intersectObject(model,true)[0]?.point.y ?? -Infinity;
   }
-  for (const [x,z,w,h] of [[-670,0,15,13],[-736,0,13,25],[0,0,180,170]]) {
+  for (const [x,z,w,h] of [[-670,0,15,13],[-736,0,13,25],[-751.5,34.5,8.5,8.5],[0,0,180,170]]) {
     assert.ok(height(x,z)<0);
     for (const [dx,dz] of [[w,0],[-w,0],[0,h],[0,-h]]) {
       assert.ok(height(x+dx*.999,z+dz*.999)<0);

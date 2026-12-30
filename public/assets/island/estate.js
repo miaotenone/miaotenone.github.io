@@ -14,16 +14,16 @@ const islandEstate=(()=>{
   const furniture=[
     ['desk',23,0,2.4,1.1,0],['window',18.6,-2,.4,2,0],['cat',31,2,1,.8,0],
     ['books',-21,0,1,4,2*upper],['books',-21,0,1,4,upper],['books',-21,0,1,4,0],['tea',-29,32,1.8,1,0],
-    ['paint',-69,0,2.3,1.1,0],['scope',-32,-38,1,1,0],['bed',-5,-38,2.4,2,0],
+    ['paint',-69,0,2.3,1.1,0],['scope',-29,-38,1,1,0],['bed',-5,-38,2.4,2,0],
     ['vinyl',5,-38,1.5,.9,0],['lamp',-5,-40,.6,.6,0]
   ].map(([id,x,z,w,d,y])=>({id,x,z,w,d,y}));
   const stop=(label,x,z,yaw=0,y=0)=>({label,x,z,yaw,y});
   const stops={
     home:stop('大鱼之家',0,74),hall:stop('天井正厅',0,42),hearth:stop('主书房',23,2.2),
     library:stop('藏书楼 · 二层',-23,0,-Math.PI/2,upper),shelf:stop('藏书楼 · 一层',-23,0,-Math.PI/2),
-    cafe:stop('临水茶室',-29,34),work:stop('水上画舫',-69,2),camp:stop('观星阁',-32,-36),
+    cafe:stop('临水茶室',-29,34),work:stop('水上画舫',-67.2,1.25,1.02),camp:stop('观星阁',-29,-36),
     loft:stop('卧室',-5,-35.8),pier:stop('观潮水榭',-66,32,Math.PI/2),
-    sunset:stop('落日露台',-71,32,Math.PI/2),dock:stop('小舟埠',-76,15,-Math.PI/2),
+    sunset:stop('落日露台',-74,32,Math.PI/2),dock:stop('小舟埠',-76,15,-Math.PI/2),
     archive:stop('藏书楼 · 三层',-23,0,-Math.PI/2,2*upper),
     bike:stop('南门车棚',4,76.6)
   };
@@ -31,13 +31,15 @@ const islandEstate=(()=>{
   function room(x,z){
     return buildings.find(b=>Math.abs(x-b.x)<b.w/2&&Math.abs(z-b.z)<b.d/2)?.id;
   }
-  const gangway=(b,x,z)=>b.id==='work'&&x>b.x&&Math.abs(z-b.z)<=1.55;
+  const terrace=(x,z)=>x>=-75.5&&x< -72&&Math.abs(z-32)<=1.9;
+  const gangway=(b,x,z)=>Math.abs(z-b.z)<=1.55&&(b.id==='work'&&x>b.x||b.id==='pier'&&x<b.x);
   function floor(x,z,from,open=true){
     const ax=Math.abs(x),az=Math.abs(z);
     if(Math.abs(z-53)<.56&&Math.abs(ax-26)<10.25&&Math.abs(ax-26)>1.72)return null;
     if(Math.abs(z-58)<.56&&ax>6.7&&ax<16.65||Math.abs(ax-16.1)<.55&&z>52.65&&z<58.35)return null;
     for(const [u,v,r] of trees)if((x-u)**2+(z-v)**2<(.6*r+.34)**2)return null;
     if(ax<15.32&&az<13.32&&az>1.6)return null;
+    if(Math.abs(x+81.5)<8.82&&Math.abs(z-34.5)<8.82&&!terrace(x,z))return null;
     if(x>-79.32&&x< -52.68&&az<25.32){
       const deck=x>=-72.65&&x<=-59.35;
       const pier=x>=-59.35&&az<1.65;
@@ -66,5 +68,5 @@ const islandEstate=(()=>{
     }
     return y;
   }
-  return {origin,trees,flights,buildings,furniture,stops,contains,room,gangway,floor};
+  return {origin,trees,flights,buildings,furniture,stops,contains,room,gangway,terrace,floor};
 })();

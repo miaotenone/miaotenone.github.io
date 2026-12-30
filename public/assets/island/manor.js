@@ -87,12 +87,12 @@ function makeManor(T,estate){
     }
   }
   // A local wall frame: u follows the facade, positive offset is outdoors.
-  function facade(x,z,width,h,side,k,library,gate,boat){
+  function facade(x,z,width,h,side,k,library,gate,boat,sideDoor=false){
     const wall=(c,u,y,w,b,t=.3,o=0)=>side?box(c,x+k*o,y,z+u,t,b,w):box(c,x+u,y,z+k*o,w,b,t);
     const floors=library?3:1;
     for(let level=0;level<floors;level++){
       const base=level*4.2,H=library?Math.min(4.2,h-base):h;
-      const door=(!side||boat&&k===1)&&!level,view=side&&((library&&k===1)||(k===-1&&(x===18||x===-72)));
+      const door=(!side||sideDoor)&&!level,view=side&&((library&&k===1)||(k===-1&&(x===18||x===-72)));
       const start=door?2:0,bay=width/2-start,low=boat ? .54 : view ? .62 : 1.03,high=H-.86;
       if(door){
         wall(lime,0,3+(H-3)/2,4,H-3);wall(beam,0,3.16,4.85,.32,.56);
@@ -168,13 +168,14 @@ function makeManor(T,estate){
       span(cedar,[u,base+.96,-dir*6],[u,y+.96,dir*6],.13);box(cedar,u,y+.96,0,.13,.12,12);
     }
   }
-  for(const {id,x,z,w,d,h} of estate.buildings){
+  for(const building of estate.buildings){
+    const {id,x,z,w,d,h}=building;
     const lib=id==='library',boat=id==='work',gate=id==='gate';
     if(!boat)floor(x,z,w,d,.023,!gate&&id!=='hall');
     if(lib)estate.flights.forEach(libraryFloor);
     for(const k of both){
       facade(x,z+k*d/2,w,h,false,k,lib,gate,boat);
-      facade(x+k*w/2,z,d,h,true,k,lib,gate,boat);
+      facade(x+k*w/2,z,d,h,true,k,lib,gate,boat,estate.gangway(building,x+k*w/2,z));
       if(!boat)gable(x+k*w/2,z,d,h,k);
       for(const j of both){
         const u=x+j*(w/2-.44);
@@ -185,7 +186,7 @@ function makeManor(T,estate){
       box(wood,x,h-.58,z+k*(d/2-.5),w,.32,.33);
       box(wood,x+k*w*.29,h-.39,z,.34,.46,d);
     }
-    roof(x,z,w+(boat?1:.05),d,h,id==='hall');
+    roof(x,z,w+(boat?1:.05),d,h,id==='hall'||id==='camp');
   }
 
   // Brush strokes rather than a web font: the plaque is legible before fonts
@@ -287,15 +288,25 @@ function makeManor(T,estate){
   waterMap.wrapS=waterMap.wrapT=T.RepeatWrapping;waterMap.colorSpace=T.SRGBColorSpace;
   waterMap.generateMipmaps=true;waterMap.minFilter=T.LinearMipmapLinearFilter;waterMap.magFilter=T.LinearFilter;waterMap.needsUpdate=true;
   const water=new T.MeshPhongMaterial({map:waterMap,specular:0x8da6a3,shininess:48});
-  for(const [x,w,d] of [[0,30,26],[-66,26,50]]){
+  let gauge,highTide=false;
+  for(const [x,z,w,d] of [[0,0,30,26],[-66,0,26,50],[-81.5,34.5,17,17]]){
     const geo=new T.PlaneGeometry(w,d),uv=geo.attributes.uv;
     for(let i=0;i<4;i++)uv.setXY(i,uv.getX(i)*w/11,uv.getY(i)*d/8);
-    const pool=new T.Mesh(geo,water);pool.rotation.x=-half;pool.position.set(x,-.45,0);pool.receiveShadow=true;root.add(pool);
+    const pool=new T.Mesh(geo,water);pool.rotation.x=-half;pool.position.set(x,-.45,z);pool.receiveShadow=true;root.add(pool);
+    if(z){gauge=pool;pool.position.y=-.73}
     for(const k of both){
-      for(let i=0;i<w;i++)box(pick(slabs),x-w/2+i+.5,-.4,k*d/2,.99,.84,.34);
-      for(let i=0;i<d;i++)box(pick(slabs),x+k*w/2,-.4,i-d/2+.5,.34,.84,.99);
+      for(let i=0;i<w;i++)box(pick(slabs),x-w/2+i+.5,-.4,z+k*d/2,.99,.84,.34);
+      for(let i=0;i<d;i++)box(pick(slabs),x+k*w/2,-.4,z+i-d/2+.5,.34,.84,.99);
     }
   }
+  floor(-74,32,4,4.6,.025,true);
+  for(const k of both){
+    box(wood,-74,.45,32+2.2*k,3.9,.83,.14);box(cedar,-74,.94,32+2.2*k,4,.12,.19);
+    rod(beam,-75.85,.14,32+2.2*k,.27,2.2,.27);
+  }
+  // A graduated staff makes the simulated tide readable from the balustrade.
+  box(beam,-81,.02,32.35,.22,2.05,.32);
+  for(let i=0;i<=17;i++)box(i%5===0?0xc34b32:paper,-80.88,.91-i*.1,32.35,.024,.048,i%5===0?.31:.17);
   floor(0,0,32,4,.032,false);
   for(const k of both){
     for(let i=-5;i<=5;i++){
@@ -447,7 +458,7 @@ function makeManor(T,estate){
     }
     if(id==='scope'){
       for(let i=0;i<3;i++)span(wood,[x+.48*cos(i*2.094),0,z+.48*sin(i*2.094)],[x,1.3,z],.068);
-      const aim=t=>[x+t*.47,1.42+t*.68,z-t*.69];
+      const aim=t=>[x,1.42+t*.912,z-t*.41];
       span(ink,aim(-.52),aim(.58),.22);span(brass,aim(.42),aim(.6),.26);
       span(jade,aim(.6),aim(.61),.22);span(brass,aim(-.68),aim(-.52),.114);
     }
@@ -529,6 +540,7 @@ function makeManor(T,estate){
   cells.clear();
   let open=false,lit=true,pet=0,last;
   function act(id){
+    if(id==='tide')return highTide=!highTide;
     if(id==='window')return open=!open;
     if(id==='lamp')return lit=!lit;
     if(id==='cat'){pet=2;return true}
@@ -538,6 +550,7 @@ function makeManor(T,estate){
     const dt=last===undefined?0:Math.max(0,t-last);last=t;
     const near=(u,v,r)=>Math.abs(x-u)<r&&Math.abs(z-v)<r;
     waterMap.offset.set(.006*t,.016*t);
+    gauge.position.y+=((highTide?-.12:-.73)-gauge.position.y)*(1-Math.exp(-dt*1.1));
     glow.emissiveIntensity=.28+night*1.24;
     shade.emissiveIntensity=lit?1.36:0;bulb.intensity=lit?3.5+night*4:0;
     const room=estate.buildings.find(b=>near(b.x,b.z,b.id==='gate'?21:Math.max(b.w,b.d)/2+3));

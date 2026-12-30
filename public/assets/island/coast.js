@@ -139,7 +139,7 @@ const islandCoast=(()=>{
     // Cut the water footprints before triangulation. World-space UVs keep grass
     // grain continuous even across the long triangles beside the canal.
     const rect=(x,z,w,h)=>[[x-w,z-h],[x+w,z-h],[x+w,z+h],[x-w,z+h]];
-    const rings=[outline,rect(0,0,180,170),rect(-670,0,15,13),rect(-736,0,13,25)];
+    const rings=[outline,rect(0,0,180,170),rect(-670,0,15,13),rect(-736,0,13,25),rect(-751.5,34.5,8.5,8.5)];
     const vectors=rings.map(r=>r.map(([x,z])=>new T.Vector2(x,z)));
     const faces=T.ShapeUtils.triangulateShape(vectors[0],vectors.slice(1));
     const lawn=new T.BufferGeometry(),points=rings.flat();
