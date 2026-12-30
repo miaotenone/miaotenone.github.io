@@ -89,6 +89,7 @@ function makeXiaoju(T){
       oval(peach,j*.025,-.033,.054-.005*abs(j),.009,.005,.01,10);
     }
   },k<0?'小橘 · 前爪':'小橘 · 左前爪'));
+  paws.forEach((paw,i)=>paw.userData.paw=sides[i]);
 
   const head=piece(kitten,()=>{
     // Broad cheekbones, tapered chin and a white blaze between the eyes.
@@ -154,13 +155,14 @@ function makeXiaoju(T){
   toy.visible=false;
 
   const up=new T.Vector3(0,1,0),axis=new T.Vector3();
-  let mode='wake',elapsed=0,sleep=0,rub=0,lean=0,side=1,target,held=0;
+  let mode='wake',elapsed=0,sleep=0,rub=0,lean=0,side=1,offer=0,pawSide=0,target,held=0;
   function act(id,point){
     if(id==='lure'&&mode==='play'){
       target=point;held=1;return;
     }
     mode=id;elapsed=held=0;
     if(id==='pet')side=point?clamp(point.x/.1,-1,1):side>0?-1:1;
+    if(id==='paw')pawSide=point.paw;
   }
   function update(t,dt,x,z){
     elapsed+=dt;
@@ -169,6 +171,7 @@ function makeXiaoju(T){
     sleep=lerp(sleep,+nap,ease(4.5));
     rub=lerp(rub,mode==='pet'&&elapsed<1.18?1:0,ease(7));
     lean=lerp(lean,side*rub,ease(12));
+    offer=lerp(offer,mode==='paw'&&elapsed<.64?pawSide:0,ease(11));
     const breath=sin(t*2.9),awake=1-sleep;
     body.scale.set(1+.012*breath+.12*sleep,1+.018*breath-.37*sleep,1+.16*sleep);
     // Lay the tip out on the silk as the head comes down onto the paws.
@@ -186,15 +189,15 @@ function makeXiaoju(T){
     const tilt=play?(toy.position.y-.4)*-1.27:visitor?-.14:0;
     head.rotation.y=lerp(head.rotation.y,clamp(aim,-.86,.86)*awake*(1-rub),ease(8));
     head.rotation.x=lerp(head.rotation.x,tilt*awake+.19*sleep-.27*rub,ease(8));
-    head.rotation.z=.04*sin(t*1.74)+.27*lean-.28*sleep;
+    head.rotation.z=.04*sin(t*1.74)+.27*lean-.28*sleep-.16*offer;
     head.position.set(lean*.048+.043*sleep,.407+.004*breath+.033*rub-.187*sleep,.094+.026*rub+.064*sleep);
     const blink=smoothstep(sin(t*1.61+.49*sin(t*1.3)),.987,1),shut=max(blink,sleep,rub);
     for(let i=0;i<2;i++){
       const k=sides[i],paw=paws[i],leg=legs[i];
       eyes[i].scale.y=max(.01,1-shut);eyes[i].visible=shut<.82;lids[i].visible=!eyes[i].visible;
       ears[i].rotation.z=-k*(.08+.32*rub+.22*sleep+.235*max(0,sin(3*t+i*2.7))**19);
-      const reach=play?smoothstep(k*toy.position.x,.035,.2)*awake:0;
-      const lift=.047+reach*min(.27,toy.position.y-.009);
+      const reach=awake*(play?smoothstep(k*toy.position.x,.035,.2):max(0,k*offer));
+      const lift=.047+reach*(play?min(.27,toy.position.y-.009):.166);
       paw.position.lerp(axis.set(k*(.077+.09*reach),lift,.166+.13*reach+.063*sleep),paw.position.y?ease(16):1);
       paw.rotation.x=lerp(paw.rotation.x,-.33*sleep-1.77*reach,ease(14));
       // Keep the shoulder planted as the toes reach for the feather.

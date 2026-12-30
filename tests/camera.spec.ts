@@ -580,7 +580,7 @@ test.describe('touch in the study', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a tap on the sleeping cat wakes it; taps outside the cushion do not', async ({ page }) => {
+  test('tap a paw, put Xiaoju to sleep and wake it by tapping the cat, not the empty cushion', async ({ page }) => {
     const errors = await open(page, 'walk&room=hearth');
     // At the desk the head should be in frame and clear of the walker in the centre.
     const [x,y] = await page.evaluate(() => (window as any).screenPosition('小橘 · 头'));
@@ -589,8 +589,13 @@ test.describe('touch in the study', () => {
     expect(Math.abs(y)).toBeLessThan(.55);
     await page.locator('#letter').tap();
     await page.getByRole('button', {name:'陪小橘'}).tap();
+    const paw = () => page.evaluate(() => (window as any).screenPosition('小橘 · 前爪')[1]);
+    const resting = await paw();
+    await page.touchscreen.tap(165,520);
+    await expect.poll(paw).toBeGreaterThan(resting+.08);
     const rest = page.getByRole('button', {name:'打个盹'});
     await rest.tap();
+    await expect.poll(paw).toBeLessThan(resting+.02);
     await page.touchscreen.tap(18,80);
     await expect(page.getByRole('button', {name:'叫醒它'})).toBeVisible();
     await page.touchscreen.tap(195,422);

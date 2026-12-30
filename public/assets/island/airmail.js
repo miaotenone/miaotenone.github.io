@@ -289,7 +289,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     endStroke();petMode=mode;driver.estate.act(mode,point);
     tease.setAttribute('aria-pressed',mode==='play');
     nap.textContent=mode==='nap'?'叫醒它':'打个盹';
-    lookout.querySelector('span').textContent={wake:'小橘 · 轻触它的脑袋',pet:'小橘蹭了蹭你的手',play:'拖动羽毛逗小橘',nap:'小橘睡着了'}[mode];
+    lookout.querySelector('span').textContent={wake:'小橘 · 摸摸脸，点点前爪',pet:'小橘蹭了蹭你的手',paw:'小橘和你碰了碰爪',play:'拖动羽毛逗小橘',nap:'小橘睡着了'}[mode];
   }
   pet.onclick=()=>greet('pet');
   tease.onclick=()=>greet(petMode==='play'?'wake':'play');
@@ -302,6 +302,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     if(!point)return;
     if(playing)return driver.estate.act('lure',point);
     if(!start)return driver.estate.act('pet',point);
+    if(point.paw&&petMode!=='nap')return greet('paw',point);
     greet('pet',point);
     stroke=e.pointerId;sea.setPointerCapture(stroke);
   }

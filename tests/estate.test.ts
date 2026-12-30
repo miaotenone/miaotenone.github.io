@@ -290,7 +290,7 @@ test('reversing a stroke lets Xiaoju lean across instead of snapping to the othe
   assert.ok(Math.abs(head.position.x)<.005, 'still leaning after the stroke');
 });
 
-test('only the sleeping cat can be stroked, not the empty cushion or the put-away feather', () => {
+function visitXiaoju() {
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
   const world = Function(['coast','estate','estate-rides','xiaoju','manor','estate-world'].map(script).join('\n')+'\nreturn estateWorld')();
   const scene = new T.Scene(), estate = world(T,scene);
@@ -307,6 +307,33 @@ test('only the sleeping cat can be stroked, not the empty cushion or the put-awa
     assert.ok(Math.abs(x)<1 && Math.abs(y)<1);
     return estate.pointCat(camera,x,y,false);
   };
+  return { T, scene, estate, update, centre, pick };
+}
+
+test('tapping a visible paw lifts that paw alone, then it comes back down on the cushion', () => {
+  const { T, scene, estate, update, pick } = visitXiaoju();
+  const paws = ['小橘 · 前爪','小橘 · 左前爪'].map(name => scene.getObjectByName(name));
+  const head = scene.getObjectByName('小橘 · 头');
+  let t = 0;
+  function frames(n:number) {
+    for (let f=0;f<n;f++) update(t+=1/60);
+  }
+  frames(30);
+  assert.ok(!pick(head.getWorldPosition(new T.Vector3())).paw);
+  for (const i of [0,1]) {
+    const paw = paws[i], other = paws[1-i], rest = paw.position.y;
+    estate.act('paw',pick(paw.getWorldPosition(new T.Vector3())));
+    frames(19);
+    assert.ok(paw.position.y>rest+.095, `${paw.name} stayed on the cushion`);
+    assert.ok(Math.abs(other.position.y-rest)<.01, 'both paws lifted');
+    if (i===1) estate.act('nap');
+    frames(80);
+    assert.ok(Math.abs(paw.position.y-rest)<.01, 'paw did not settle');
+  }
+});
+
+test('only the sleeping cat can be stroked, not the empty cushion or the put-away feather', () => {
+  const { T, scene, estate, update, centre, pick } = visitXiaoju();
   const lure = new T.Vector3(-.32,.46,.336);
   estate.act('play');
   estate.act('lure',lure);

@@ -132,9 +132,13 @@ function estateWorld(T,scene){
   function pointCat(camera,x,y,playing){
     if(!visiting||!house?.kitten)return;
     const picker=new T.Raycaster();picker.setFromCamera({x,y},camera);
-    if(!playing&&!picker.intersectObject(house.kitten,true).length)return;
-    // The toy moves on a plane just in front of the paws, including on touch.
     const {ray}=picker,center=house.kitten.getWorldPosition(new T.Vector3());
+    if(!playing){
+      const hit=picker.intersectObject(house.kitten,true).find(h=>h.object.visible);
+      if(hit)return {x:hit.point.x-center.x,paw:hit.object.userData.paw};
+      return;
+    }
+    // The toy moves on a plane just in front of the paws, including on touch.
     return ray.at((center.z+.336-ray.origin.z)/ray.direction.z,new T.Vector3()).sub(center);
   }
   function watch(camera,kind,guide,zoom){
