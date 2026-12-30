@@ -28,6 +28,24 @@ test('the Orange Isle approach joins the headland without filling the north brid
   for (const x of [64,105,127]) assert.ok(outer.land(x,-81));
 });
 
+test('walkers and cars pass around both ends of the Orange Isle pedestal', () => {
+  const {atStone,land} = lake();
+  for (const radius of [.74,1.025]) {
+    for (const side of [-1,1]) {
+      const z = side<0 ? -114 : -132;
+      const body = {x:114+side*41.5,z};
+      assert.ok(land(body.x+side*2,z));
+      assert.equal(atStone(body.x+side*2,z,radius),false);
+      assert.equal(atStone(body.x,z,radius,body),true);
+      assert.ok(Math.abs(body.x-(114+side*(41.5+radius)))<.001);
+      assert.equal(body.z,z);
+    }
+    for (const z of [-140,-130,-121,-112]) assert.ok(atStone(114,z,radius));
+    for (let x=64;x<=130;x+=.25) assert.ok(!atStone(x,-81,radius));
+    for (const [x,z] of [[130,-85],[126,-97],[120,-102],[130,-103]]) assert.ok(!atStone(x,z,radius));
+  }
+});
+
 test('D coastline encloses the manor and tapers towards both ends', () => {
   const {outline, land} = coast();
   const xs = outline.map(([x]:number[]) => x), zs = outline.map(([,z]:number[]) => z);

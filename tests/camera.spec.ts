@@ -24,6 +24,7 @@ async function open(page: Page, query = 'walk') {
         printLight = (...opts) => { scene = opts[1]; eye = opts[2]; return light(...opts); };
         const driver = drive(...args);
         window.exploration = driver;
+        window.islandScene = scene;
         window.screenPosition = name => scene.getObjectByName(name).getWorldPosition(new THREE.Vector3()).project(eye).toArray();
         window.snapshot = () => {
           const { x,y,z,yaw,form,view } = driver.state;
@@ -104,6 +105,57 @@ test('an explicit dawn and lens override a tab save, while Back keeps the last f
   await page.goBack();
   await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
   expect(await pose()).toMatchObject({period: 4, view: 2});
+  expect(errors).toEqual([]);
+});
+
+test('the static monument stays grounded at human scale with and without its detailed mesh', async ({page}) => {
+  test.setTimeout(240000 * renderBudget);
+  const measure = () => page.evaluate(() => {
+    const {THREE, islandScene:scene} = window as any;
+    const stone = scene.getObjectByName('青年毛泽东艺术雕塑');
+    const base = scene.getObjectByName('橘子洲头 · 基座');
+    const tablet = scene.getObjectByName('橘子洲头 · 题字');
+    const eye = new THREE.Vector3(130,1.58,-85);
+    const line = new THREE.Raycaster(eye,tablet.position.clone().sub(eye).normalize());
+    const box = new THREE.Box3().setFromObject(stone,true);
+    const bottom = box.min.y;
+    if (base) box.expandByObject(base,true);
+    return {top:box.max.y, extentX:box.max.x-box.min.x, extentZ:box.max.z-box.min.z,
+      grounded:!!base && bottom<=new THREE.Box3().setFromObject(base).max.y && box.min.y<=0,
+      readable:line.intersectObjects([tablet,base,stone],false)[0]?.object===tablet,
+      pose:stone.matrixWorld.toArray(), scale:stone.scale.toArray(), visible:stone.visible && base?.visible};
+  });
+  const errors = await open(page,'walk&stop=orange');
+  await page.waitForFunction(() => (window as any).islandScene.getObjectByName('青年毛泽东艺术雕塑').material.map != null);
+  const detailed = await measure();
+  expect(detailed.top).toBeCloseTo(32,0);
+  expect(detailed.extentX).toBeCloseTo(83,0);
+  expect(detailed.extentZ).toBeCloseTo(41,0);
+  expect(detailed.grounded && detailed.visible).toBe(true);
+  expect(detailed.readable).toBe(true);
+  expect(detailed.scale[0]).toBeCloseTo(detailed.scale[1]);
+  expect(detailed.scale[1]).toBeCloseTo(detailed.scale[2]);
+  const poses = await page.evaluate(() => {
+    const d = (window as any).exploration, original = d.snapshot();
+    const inside = {x:114,z:-121,yaw:0};
+    const drive = {x:127,z:-81,yaw:1.57};
+    return [d.restore({...original,...inside}),d.restore({...original,van:inside}),
+      d.restore({...original,x:130,z:-85}),d.restore({...original,...drive,van:drive,form:'car'})];
+  });
+  expect(poses).toEqual([false,false,true,true]);
+  await page.keyboard.press('c');
+  await expect.poll(async () => (await snapshot(page)).form).toBe('fish');
+  // A malformed download exercises the real loader's fallback without a network error.
+  await page.route('**/orange-isle.glb', route => route.fulfill({body:'{}'}));
+  await page.reload();
+  await expect(page.locator('#location')).toHaveText('橘子洲头',{timeout:90000});
+  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/);
+  await frames(page);
+  const fallback = await measure();
+  expect(fallback.pose).toEqual(detailed.pose);
+  expect(fallback.top).toBeCloseTo(32,0);
+  expect(fallback.visible && fallback.grounded).toBe(true);
+  expect(fallback.readable).toBe(true);
   expect(errors).toEqual([]);
 });
 

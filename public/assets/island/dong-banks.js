@@ -98,7 +98,7 @@ function paintBanks(T,k,{bank,coast,islands,road,deck,strokes}){
 
 // A static riverside monument. Local +Z is the face; the locks sweep back
 // into the granite hillside. Bake the carved surfaces into one indexed mesh.
-function youthMonument(T,k){
+function youthMonument(T,k,plinth){
   // Use the same footprint while the detailed model loads or is offline.
   const {sin,cos,PI,abs,exp,pow}=Math,points=[],colors=[],indices=[];
   const stone=new T.Color(0xb8b4ac),V=T.Vector3;
@@ -173,19 +173,57 @@ function youthMonument(T,k){
       float fleck=fract(dot(fract(floor(cutStone*92.)*.1031),vec3(31.73,17.17,29.03)));
       diffuseColor.rgb*=.92+.16*fleck-.18*(1.-smoothstep(.0,.72,min(edge.x,edge.y)));`);
   };
+  // Both meshes share one transform. The GLB extends below its local ground;
+  // use its above-ground height rather than stretching the carved face to fit.
+  const height=8.0494;
+  geometry.computeBoundingBox();
+  const ratio=height/geometry.boundingBox.max.y;
+  geometry.scale(ratio,ratio,ratio);
   const statue=new T.Mesh(geometry,granite);
-  statue.name='青年毛泽东艺术雕塑';statue.rotation.y=-.64;statue.position.set(135.8,0,-91.6);statue.castShadow=statue.receiveShadow=true;k.yard.add(statue);
+  statue.name='青年毛泽东艺术雕塑';statue.rotation.y=plinth.yaw;
+  statue.position.set(plinth.x,plinth.y,plinth.z);statue.scale.setScalar((32-plinth.y)/height);
+  statue.castShadow=statue.receiveShadow=true;k.yard.add(statue);
   if(k.monument)k.monument.mesh=statue;
-  for(let x=-7.5;x<=7.5;x+=1.5){
-    const p=new V(x,0,-.25).applyQuaternion(statue.quaternion).add(statue.position);
-    k.solid.push([p.x,p.z,Math.abs(x)>6?1.75:2.65]);
+}
+
+function graniteCourses(T,k,{x,z,y,outline}){
+  const shape=new T.Shape(outline.map(([u,v])=>new T.Vector2(u,-v)));
+  const slab=new T.ExtrudeGeometry(shape,{depth:1,bevelEnabled:false});
+  slab.rotateX(-Math.PI/2);
+  const courses=[[1,-.08,.28,0x847572],[.992,.28,.42,0xb49e8d],[.978,.42,y-.26,0x766967],
+    [.987,y-.26,y-.09,0xb49a85],[.956,y-.09,y+.24,0x93847d]];
+  const base=new T.InstancedMesh(slab,k.stoneMat,courses.length);
+  base.name='橘子洲头 · 基座';base.receiveShadow=base.castShadow=true;
+  courses.forEach(([scale,bottom,top,color],i)=>{
+    base.setMatrixAt(i,new T.Matrix4().makeScale(scale,top-bottom,scale).setPosition(x,bottom,z));
+    base.setColorAt(i,new T.Color(color));
+  });
+  k.yard.add(base);
+  // Stagger the joints around the shoulder of the stone. The tablet sits on
+  // the south-east face, clear of the path and the space below the carving.
+  for(const [i,[u,v]] of outline.entries()){
+    const [a,b]=outline[(i+1)%outline.length],dx=a-u,dz=b-v;
+    // Clockwise plan: point the front (+Z) of each panel out of the base.
+    const length=Math.hypot(dx,dz),angle=Math.atan2(dz,-dx);
+    const cx=x+.978*u,cz=z+.978*v;
+    for(let row=0;row<2;row++){
+      const n=Math.ceil(length/3.6)+row,width=.978*length/n;
+      for(let j=0;j<n;j++){
+        const t=.978*(j+.5)/n;
+        k.box(cx+dx*t,.9+row*.96,cz+dz*t,width-.024,.94,.12,[0xa89285,0x9e8e86,0xb49e90][(i+j+row)%3],angle,0,0,k.stoneMat);
+      }
+    }
+    if(v===10&&b===20.5){
+      const tablet=k.sign(cx+dx*.489+.09*Math.sin(angle),1.38,cz+dz*.489+.09*Math.cos(angle),9.6,1.78,angle,'橘 子 洲 头','#ddceb7','#8d241c',.25);
+      tablet.name='橘子洲头 · 题字';
+    }
   }
 }
 
-function orangeGrove(T,k){
-  const {box,ball,rock,beam,xyz,span,pick,solid,sign,river}=k;
+function orangeGrove(T,k,{plinth}){
+  const {ball,beam,xyz,span,pick,solid}=k;
   const {sin,cos}=Math;
-  for(const [x,z] of [[112,-93],[112,-89],[118,-98],[116,-95],[126,-98],[130,-96],[134,-98],[141,-94],[143,-79],[136,-77],[123,-76],[110,-86],[109,-83]]){
+  for(const [x,z] of [[112,-93],[112,-89],[118,-98],[116,-95],[139,-100],[142,-104],[134,-98],[141,-94],[143,-79],[136,-77],[123,-76],[110,-86],[103,-96]]){
     const h=span(1.4,2);solid.push([x,z,.29]);
     beam(xyz(x,0,z),xyz(x+.18,h,z),.24,0x54432c);
     for(let i=0;i<8;i++){
@@ -199,12 +237,9 @@ function orangeGrove(T,k){
       }
     }
   }
-  for(const [x,z] of [[121,-96],[137,-94],[140,-79],[116,-89]])k.willow(x,z,5.1);
-  for(let i=0;i<3;i++)box(135,.11+i*.17,-91,3.8-i*.45,.19,6-i*.45,0x898982,0,0,0,k.stoneMat);
-  youthMonument(T,k);
-  box(132.8,.68,-89.55,4.56,1.36,.58,0x87786d,-.78,0,0,k.stoneMat);
-  sign(132.54,.72,-89.29,4.22,1.07,-.78,'橘 子 洲 头','#ded0b7','#a02617',.32);
-  for(const i of [-1,0,1])solid.push([132.8+i*1.05,-89.55+i*1.05,.84]);
+  for(const [x,z] of [[114,-100],[137,-94],[151,-117],[116,-89]])k.willow(x,z,5.1);
+  graniteCourses(T,k,plinth);
+  youthMonument(T,k,plinth);
   for(const [x,z,a] of [[162,-82,.4],[167,-103,-.4],[176,-89,.28],[155,-69,.3]])k.sail(x,z,.96,a,0xae3921);
   // Painted swallow kite, two trailing silk ribbons and the taut line.
   const g=k.canvas(512);g.translate(256,256);

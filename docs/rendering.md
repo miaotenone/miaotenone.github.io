@@ -24,7 +24,9 @@
 
 使用仓库内的 Three.js r160。模型和纹理由本站提供，风场和光效由项目代码生成。角色 GLB 保留原网格和动画，头部贴图按原分辨率重新压缩后，模型从 3,718,956 字节减至 2,665,632 字节。
 
-橘子洲头的《毛泽东青年艺术雕塑》（黎明、胡建国）使用 `orange-isle.glb`。这是根据实景照片制作的缩比例模型，并非现场扫描。纹理改编自 Huangdan2060 的[正面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110303.jpg)和[侧面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110306.jpg)照片，经过裁剪、投影、混合和调色，按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 署名。模型的 `near` 和 `far` 网格共用一张内嵌纹理，由场景按距离切换。加载失败时使用原有几何体。[素材署名与许可](../public/assets/island/orange-isle-LICENSE.txt)
+橘子洲头的《毛泽东青年艺术雕塑》（黎明、胡建国）使用 `orange-isle.glb`。雕塑和基座合计东西长 83 米、南北宽 41 米、高 32 米，朝向东南，尺寸参考[岳麓山风景名胜区管理局的介绍](http://www.yuelu.gov.cn/zjxq/xqsj/202506/t20250630_11901612.html)。雕塑按地上高度等比缩放，基座外沿与步行、行车和停车共用同一条轮廓。造型依据实景照片近似还原，并非现场扫描。
+
+纹理改编自 Huangdan2060 的[正面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110303.jpg)和[侧面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110306.jpg)照片，经过裁剪、投影、混合和调色，按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 署名。模型的 `near` 和 `far` 网格共用一张内嵌纹理，由场景按距离切换。加载失败时使用同一位置、朝向和高度的简化模型。[素材署名与许可](../public/assets/island/orange-isle-LICENSE.txt)
 
 - 橘子洲头：`print-light.js` 用多层山脊、雾带和云层遮蔽日轮，远景在水线下翻转并扰动；`cove.js` 用相同太阳方向计算近水高光。
 - 徽州水巷：`dong-banks.js` 生成圆筒瓦和瓦口，`villages.js` 用矿物纹理模拟烧制色差、受潮墙脚与石板接缝。路面积水重用江面简化倒影，近距离和画面边缘会有投影误差。

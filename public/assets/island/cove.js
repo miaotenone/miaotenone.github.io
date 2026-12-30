@@ -201,7 +201,7 @@ function makeCove(T,scene,sun,mountains={value:null},monument,terrain=islandGrou
     g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle';g.font=`bold ${H*.64}px KaiTi, STKaiti, serif`;g.fillText(text,306,H*.53,520);
     g.fillStyle='#b4412b';g.fillRect(583,H*.51,26,32);g.fillStyle='#f9e8c2';g.font='23px KaiTi, serif';g.fillText('鱼',596,H*.51+17);
     const map=image(g),s=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshLambertMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:emission}));
-    s.position.set(x,y,z);s.rotation.y=angle;yard.add(s);
+    s.position.set(x,y,z);s.rotation.y=angle;yard.add(s);return s;
   }
   const {path,size,L,ppm}=islandGround;
   const main=x=>12.2+1.2*cos(.39*x)-1.4*sin(.55*x);

@@ -362,9 +362,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   function clearSpot(kind,center,bearing,distance,sideOnly=false){
     for(const k of sideOnly?[0,1,-1,2,-2]:[0,8,4,-4,2,-2,6,-6,1,-1,3,-3,5,-5,7,-7]){
       const angle=bearing+k*PI/8,x=center.x+sin(angle)*distance,z=center.z+cos(angle)*distance;
-      if(allowed(x,z)&&!outer.railing(x,z,railRadius(kind))&&!isle?.solid.some(([u,v,r])=>hypot(x-u,z-v)<r+1.05)&&
+      if(allowed(x,z)&&!outer.railing(x,z,railRadius(kind))&&!outer.atStone(x,z,1.05)&&!isle?.solid.some(([u,v,r])=>hypot(x-u,z-v)<r+1.05)&&
         (nearLake(x,z)||islandCoast.road(x,z))&&
-        !outer.islands.some(o=>abs(x-o.x)<6.05&&abs(z-o.house)<4.58))return {x,z};
+        !buildings.some(o=>abs(x-o.x)<6.05&&abs(z-o.house)<4.58))return {x,z};
     }
   }
   function ride(){
@@ -512,7 +512,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       if(kind==='orca')return surface===-1;
       // Walkers can stop in the shallows, but landings and return banks must be dry.
       if(surface!==1&&!(wading&&surface===0))return false;
-      if(buildings.some(o=>abs(x-o.x)<4.84&&abs(z-o.house)<3.38))return false;
+      if(outer.atStone(x,z,bodyRadius(kind)-.01)||buildings.some(o=>abs(x-o.x)<4.84&&abs(z-o.house)<3.38))return false;
       return abs(x-isle.studio.x)>=4.33||abs(z-isle.studio.z)>=3.1;
     }
     if(kind==='orca')return level===0&&!allowed(x,z);
@@ -702,6 +702,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     }
   }
   const held=k=>keys.has(k)||presses.has(k);
+  const bodyRadius=kind=>kind==='car'?1.025:.74;
   const northernStops=outer.islands.filter(o=>o.north),buildings=outer.islands.filter(o=>!o.outdoor);
   function repel(x,z,r){
     const s=state;
@@ -795,8 +796,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       const along=clamp((s.x-p.x)*ux+(s.z-p.z)*uz,-1.04,1.04);
       repel(p.x+along*ux,p.z+along*uz,1.44);
     }
-    const bodyRadius=s.form==='car'?1.025:.74;
-    resolveSolids(s,bodyRadius,repel);
+    const radius=bodyRadius(s.form);
+    resolveSolids(s,radius,repel);
+    outer.atStone(s.x,s.z,radius,s);
     outer.railing(s.x,s.z,railRadius(s.form),repel);
     for(const o of buildings)if(abs(s.x-o.x)<6&&abs(s.z-o.house)<4.6)repel(clamp(s.x,o.x-4.84,o.x+4.84),clamp(s.z,o.house-3.38,o.house+3.38),1.13);
     if(isle&&nearLake(s.x,s.z)){

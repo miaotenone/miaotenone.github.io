@@ -2,12 +2,15 @@
 function outerIsles(T){
   const {sin,cos,PI,min,max,abs,sqrt,hypot}=Math;
   const bounds={west:-171,east:171,north:-166,south:166};
+  // Convex plan of the lowest granite course, clockwise on the north-up map.
+  const plinth={x:114,z:-123,y:2.6,yaw:.42,outline:[[-41.5,7],[-34,1],[-17,-10],[4,-19],[12,-20.5],[26,-20.5],
+    [34,-18],[41.5,-11],[41.5,-7],[34,0],[17,10],[-7,20.5],[-27,20.5],[-36,17],[-41.5,11]]};
   const islands=[
     {id:'cafe',x:-89,z:88,w:20,h:19,house:87,label:'渔村茶寮'},
     {id:'work',x:0,z:109,w:19,h:21,house:108,label:'潮汐画坊'},
     {id:'camp',x:89,z:88,w:20,h:19,house:87,label:'松林观星台'},
     {id:'former',x:-84,z:-4,w:20,h:18,house:-5,label:'故居'},
-    {id:'orange',x:126,z:-88,w:25,h:16,house:-89,label:'橘子洲头',outdoor:true,headland:{x:114,z:-122,w:55,h:38}},
+    {id:'orange',x:126,z:-88,w:25,h:16,house:-89,label:'橘子洲头',outdoor:true,headland:{x:114,z:-122,w:55,h:38},plinth},
     {id:'granary',x:-107,z:-88,w:36,h:23,house:-89,label:'丰收粮仓',north:true},
     {id:'sunrise',x:-43,z:-88,w:26,h:22,house:-89,label:'旭日金楼',north:true},
     {id:'opera',x:42,z:-88,w:26,h:22,house:-89,label:'红绸戏台',north:true},
@@ -51,6 +54,22 @@ function outerIsles(T){
       repel(u,v,r);
     }
     return false;
+  }
+  // Use the same padded edges for motion, parking, dismounts and saved poses.
+  const edges=plinth.outline.map(([x,z],i,points)=>{
+    const [u,v]=points[(i+1)%points.length],length=hypot(u-x,v-z);
+    return {x:plinth.x+x,z:plinth.z+z,nx:(v-z)/length,nz:(x-u)/length};
+  });
+  function atStone(x,z,r,body){
+    if(abs(x-plinth.x)>41.5+r||abs(z-plinth.z)>20.5+r)return false;
+    let edge,depth=Infinity;
+    for(const e of edges){
+      const overlap=r-(x-e.x)*e.nx-(z-e.z)*e.nz;
+      if(overlap<=0)return false;
+      if(overlap<depth){edge=e;depth=overlap}
+    }
+    if(body){body.x+=edge.nx*depth;body.z+=edge.nz*depth}
+    return true;
   }
   roads.push(line(2.8,14,2.8,66));
   for(const path of routes)for(let i=1;i<path.length;i++)roads.push(line(...path[i-1],...path[i]));
@@ -364,5 +383,5 @@ function outerIsles(T){
     update.fly=t=>k.fly?.(t);return update;
   }
   // The survey is serializable; the live facade meshes belong to the scene.
-  return Object.defineProperty({strokes,bank,islands,loop,northLoop,routes,spans,bounds,road,deck,land,groundHeight,region,railing,build},'buildings',{value:buildings});
+  return Object.defineProperty({strokes,bank,islands,loop,northLoop,routes,spans,bounds,road,deck,land,groundHeight,region,railing,atStone,build},'buildings',{value:buildings});
 }
