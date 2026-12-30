@@ -9,6 +9,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   const estate=estateWorld(T,scene),outer=outerIsles(T),parcels=[],dark={value:0};
   const {bounds}=islandCoast;
   const nearLake=(x,z,pad=0)=>abs(x)<=180+pad&&abs(z)<=170+pad;
+  // The west bridge belongs to the mainland, even above the lake bed.
+  const lakeFloor=(x,z)=>nearLake(x,z)&&!islandCoast.land(x,z);
   // Missing lake geometry is unknown, distinct from open water (-1).
   const terrain=(x,z)=>islandCoast.land(x,z)?1:nearLake(x,z)?isle?.surface(x,z):-1;
   const allowed=(x,z)=>terrain(x,z)===1;
@@ -490,8 +492,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   // All other saved positions must be usable by the corresponding body.
   const at=(p,q)=>p.x===q.x&&p.z===q.z;
   async function resume(saved){
-    const needsLake=(p,home)=>p&&!at(p,home)&&nearLake(p.x,p.z);
-    if(nearLake(saved.x,saved.z)||needsLake(saved.bank,coast)||needsLake(saved.van,berth))await lake();
+    const needsLake=(p,home)=>p&&!at(p,home)&&lakeFloor(p.x,p.z);
+    if(lakeFloor(saved.x,saved.z)||needsLake(saved.bank,coast)||needsLake(saved.van,berth))await lake();
     return !signal.aborted&&restore(saved);
   }
   function safePose({x,z},kind,level,gate,wading=false){
@@ -500,13 +502,13 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       if(kind==='orca'||level>8.4||islandEstate.floor(x-estate.origin,z,level,gate)!==level)return false;
       return kind==='fish'||level===0&&islandCoast.road(x,z);
     }
-    if(nearLake(x,z)){
+    if(outer.railing(x,z,kind==='car'?1.2:.82))return false;
+    if(lakeFloor(x,z)){
       if(!isle||level!==0)return false;
       const surface=terrain(x,z);
       if(kind==='orca')return surface===-1;
       // Walkers can stop in the shallows, but landings and return banks must be dry.
       if(surface!==1&&!(wading&&surface===0))return false;
-      if(outer.railing(x,z,kind==='car'?1.2:.82))return false;
       if(buildings.some(o=>abs(x-o.x)<4.84&&abs(z-o.house)<3.38))return false;
       return abs(x-isle.studio.x)>=4.33||abs(z-isle.studio.z)>=3.1;
     }
@@ -686,7 +688,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       const a=Math.atan2(-stick.u,-stick.v)+viewDir()-s.yaw;
       turn=clamp(Math.atan2(sin(a),cos(a))*2,-1,1);throttle=clamp((dist-8)/42,0,1)*(.14+.86*max(0,cos(a)));
     }
-    const grass=nearLake(s.x,s.z)&&isle?isle.path(s.x,s.z)>.11:!islandCoast.road(s.x,s.z),boost=keys.has('shift');
+    const grass=isle&&lakeFloor(s.x,s.z)?isle.path(s.x,s.z)>.11:!islandCoast.road(s.x,s.z),boost=keys.has('shift');
     const before=s.speed;
     let dx,dz;
     if(foot){
@@ -953,7 +955,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     if(first){
       // Follow the resolved foot height, including jumps, without animation bob.
       angle=want+s.dx;
-      camera.position.copy(person.position);camera.position.y+=1.52+(nearLake(s.x,s.z)&&isle?isle.groundHeight(s.x,s.z):0);
+      camera.position.copy(person.position);camera.position.y+=1.52+(isle&&lakeFloor(s.x,s.z)?isle.groundHeight(s.x,s.z):0);
       camera.rotation.set(firstPitch,angle,0,'YXZ');
     }else{
       offset.set(sin(angle)*cos(tilt),sin(tilt),cos(angle)*cos(tilt)).multiplyScalar(range);

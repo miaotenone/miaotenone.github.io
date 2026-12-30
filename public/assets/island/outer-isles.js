@@ -32,11 +32,12 @@ function outerIsles(T){
   const railOffset=2.68;
   // A finite capsule on each side leaves the bridge mouths open. The same
   // segments keep the dismount search and the physics step off the railings.
-  const rails=[];
-  for(const [x,z,u,v] of spans){
+  const rails=[],link=islandCoast.westBridge;
+  const approach=[link.railStart,link.z,link.railEnd,link.z,link.railOffset];
+  for(const [x,z,u,v,offset=railOffset] of [...spans,approach]){
     const dx=u-x,dz=v-z,n=dx*dx+dz*dz;
     for(const s of [-1,1]){
-      const d=s*railOffset/sqrt(n);
+      const d=s*offset/sqrt(n);
       rails.push({x:x+d*dz,z:z-d*dx,dx,dz,n});
     }
   }

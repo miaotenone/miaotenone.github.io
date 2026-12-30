@@ -225,10 +225,10 @@ test('a van waits on the west bridge for missing ground and drives on after retr
   const failed = page.waitForEvent('requestfailed', req => req.url().endsWith('/cove.js'));
   await page.evaluate(() => {
     const d = (window as any).exploration;
-    const approach = {x: -181, z: -81, yaw: -Math.PI / 2};
+    const approach = {x: -124.05, z: -81, yaw: -Math.PI / 2};
     if (!d.restore({...d.snapshot(), ...approach, form: 'car', van: approach})) throw Error('invalid approach');
-    // Advance to the last plank and drive east towards the granary.
-    Object.assign(d.state, {x: -124.05, speed: 7});
+    // Drive east from the last plank towards the granary.
+    d.state.speed = 7;
     d.key('w', true);
   });
   await failed;
@@ -242,6 +242,28 @@ test('a van waits on the west bridge for missing ground and drives on after retr
   await page.keyboard.up('w');
   expect((await snapshot(page)).form).toBe('car');
   expect(errors.filter(error => !error.includes('net::ERR_FAILED'))).toEqual([]);
+});
+
+test('the west bridge supports first-person eye height and stops walkers at its rails', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=terraces');
+  expect(await page.evaluate(() => {
+    const d = (window as any).exploration;
+    return d.restore({...d.snapshot(), x: -159, z: -83.1, view: 1, mode: 'first', yaw: 0, trackYaw: 0, dx: 0});
+  })).toBe(true);
+  await frames(page);
+  expect.soft((await snapshot(page)).eye[1]).toBeCloseTo(1.58);
+  await page.keyboard.down('w');
+  await page.waitForFunction(() => (window as any).exploration.state.z < -83.14);
+  await frames(page);
+  await page.keyboard.up('w');
+  const edge = await snapshot(page);
+  expect.soft(edge.position[2]).toBeGreaterThan(-83.2);
+  expect.soft(edge.form).toBe('fish');
+  expect(await page.evaluate(() => {
+    const d = (window as any).exploration, saved = d.snapshot();
+    return [-84, -78].map(z => d.restore({...saved, z}));
+  })).toEqual([false, false]);
+  expect(errors).toEqual([]);
 });
 
 test('a lake stop without a dry landing cannot displace the walker or the parked car', async ({ page }) => {

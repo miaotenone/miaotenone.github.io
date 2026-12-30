@@ -50,13 +50,15 @@ const islandCoast=(()=>{
     }
     return [...out,loop?points[0]:points[n-1]];
   }
+  const westBridge={west:-180,east:-124,z:-81,half:3.25,railStart:-179,railEnd:-139,railOffset:3};
   const roads=[
     curve([[-764,-75],[-756,-284],[-701,-549],[-541,-680],[-292,-621],[-76,-511],
       [117,-363],[231,-194],[259,10],[219,204],[88,385],[-139,537],[-338,639],
       [-566,663],[-711,537],[-756,303],[-764,75]],true),
     [[-764,-75],[-576,-75],[-576,75],[-764,75]],
     [[-670,71],[-670,75],...curve([[-670,102],[-620,126],[-533,106],[-454,37],
-      [-385,15],[-284,-64],[-219,-81]]),[-180,-81],[-139,-81],[-124,-81]],
+      [-385,15],[-284,-64],[-219,westBridge.z]]),
+      ...[westBridge.west,westBridge.railEnd,westBridge.east].map(x=>[x,westBridge.z])],
     curve([[-576,-75],[-537,-184],[-395,-244],[-202,-220],[-76,-253],[117,-363]]),
     curve([[-620,126],[-529,275],[-349,319],[-202,257],[-53,236],[88,385]])
   ];
@@ -64,7 +66,7 @@ const islandCoast=(()=>{
   // Both loops meet the western lane, with two links over the eastern plains.
   roads.push(curve([[259,10],[806,-131],[1740,105],[2600,215],[4300,-170],project([259,10])]),
     curve([[-292,-621],[-65,-1960],[834,-3000],project([-292,-621])]));
-  const widths=[4.3,3.6,2.6,3.25,1.9,1.9,3.5,3.5];
+  const widths=[4.3,3.6,2.6,westBridge.half,1.9,1.9,3.5,3.5];
   const cell=(i,j)=>i*1024+j;
   roads.forEach((path,k)=>path.slice(1).forEach(([u,v],i)=>{
     const [x,z]=path[i],dx=u-x,dz=v-z,len=dx*dx+dz*dz;
@@ -73,7 +75,7 @@ const islandCoast=(()=>{
       for(let b=floor((min(z,v)-16)/32);b<=floor((max(z,v)+16)/32);b++)index(lanes,cell(a,b),segment);
   }));
   function road(x,z,pad=0){
-    if(lake(x,z) && x>-124+pad)return false;
+    if(lake(x,z))return x<=westBridge.east+pad&&abs(z-westBridge.z)<=westBridge.half+pad;
     for(const s of lanes.get(cell(floor(x/32),floor(z/32)))||[]){
       const a=x-s.x,b=z-s.z,t=clamp((a*s.dx+b*s.dz)/s.len);
       if((a-t*s.dx)**2+(b-t*s.dz)**2<=(s.w+pad)**2)return true;
@@ -208,9 +210,10 @@ const islandCoast=(()=>{
       ribbon(path,widths[i],y,0xb29972);
       ribbon(path,widths[i]-.46,y+.003,i<3?0xdac49d:0xc9b287);
     });
-    const bridge=tile(-150,-81);
-    for(let x=-180;x<-124;x++){
-      quad(bridge,[x,.052,-84.25],[x,.052,-77.75],[x+.96,.052,-77.75],[x+.96,.052,-84.25],
+    const {west,east,z:mid,half,railStart,railEnd,railOffset}=westBridge;
+    const bridge=tile((west+east)/2,mid),railSides=[mid-railOffset,mid+railOffset];
+    for(let x=west;x<east;x++){
+      quad(bridge,[x,.052,mid-half],[x,.052,mid+half],[x+.96,.052,mid+half],[x+.96,.052,mid-half],
         rand()<.5?0xb68b62:0xc09870);
     }
 
@@ -231,13 +234,13 @@ const islandCoast=(()=>{
     function stem(batch,x,z,y,r,h,tint,n=5){
       join(batch,section(x,z,y,r,r,n,0),section(x,z,y+h,r*.78,r*.78,n,0),tint);
     }
-    for(let x=-179;x<-138;x+=5)for(const z of [-84,-78]){
+    for(let x=railStart;x<=railEnd;x+=5)for(const z of railSides){
       stem(bridge,x,z,-1,.19,1.96,0x79553e);
       stem(bridge,x,z,.96,.24,.1,0xd8ae77);
     }
-    for(const z of [-84,-78]){
-      const rail=mesh(new T.BoxGeometry(40,.14,.15),new T.MeshLambertMaterial({color:0x906345}),'Bridge rail');
-      rail.position.set(-159,.79,z);
+    for(const z of railSides){
+      const rail=mesh(new T.BoxGeometry(railEnd-railStart,.14,.15),new T.MeshLambertMaterial({color:0x906345}),'Bridge rail');
+      rail.position.set((railStart+railEnd)/2,.79,z);
     }
     // A narrow sand shelf, a dark undercut and a pale tide line.
     const edge=outline.map(([x,z])=>[x,.018,z]);
@@ -351,5 +354,5 @@ const islandCoast=(()=>{
     };
     return group;
   }
-  return {outline,roads,bounds,land,road,elevation,build};
+  return {outline,roads,bounds,westBridge,land,road,elevation,build};
 })();
