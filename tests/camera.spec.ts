@@ -567,8 +567,77 @@ test('play with Xiaoju from the desk and the cushion without losing the walking 
   expect(errors).toEqual([]);
 });
 
+async function catHead(page: Page) {
+  return page.evaluate(() => {
+    const [u,v] = (window as any).screenPosition('小橘 · 头');
+    const x = Math.round((1+u)*innerWidth/2), y = Math.round((1-v)*innerHeight/2);
+    if (document.elementFromPoint(x,y)?.id !== 'sea') throw Error(`Cat off canvas at ${x},${y}`);
+    return { x, y };
+  });
+}
+
+test('tap the visible cat with the mouse in first person, but not on a drag or in photography', async ({ page }) => {
+  await page.setViewportSize({width:980,height:578});
+  const errors = await open(page, 'walk&stop=hearth');
+  await page.keyboard.press('i');
+  await frames(page);
+  const before = await snapshot(page), {x,y} = await catHead(page);
+  const pet = page.locator('#petCat');
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x-70,y);
+  await frames(page);
+  expect((await snapshot(page)).rotation).not.toEqual(before.rotation);
+  await page.mouse.move(x,y);
+  await frames(page);
+  await page.mouse.up();
+  await expect(pet).toBeHidden();
+  await page.locator('#photo').click();
+  await page.mouse.click(x,y);
+  await expect(pet).toBeHidden();
+  await page.getByRole('button', {name:'退出摄影'}).click();
+  await frames(page);
+  await expect(page.locator('#letter')).toContainText('书桌');
+  await page.mouse.click(x,y);
+  await expect(pet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await frames(page);
+  expect(await snapshot(page)).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
 test.describe('touch in the study', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('tap the visible cat beside the desk and return to the same morning walk', async ({ page }) => {
+    const errors = await open(page, 'walk&stop=hearth&time=dawn');
+    const before = await snapshot(page), {x,y} = await catHead(page);
+    const pet = page.locator('#petCat');
+    await page.touchscreen.tap(x,y-80);
+    await expect(pet).toBeHidden();
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x,y}]});
+    await session.send('Input.dispatchTouchEvent', {type:'touchCancel', touchPoints:[]});
+    await expect(pet).toBeHidden();
+    await page.touchscreen.tap(x,y);
+    await expect(pet).toBeVisible();
+    await expect(page.locator('#hour')).toContainText('清晨');
+    await expect(page.locator('audio')).toHaveJSProperty('paused',true);
+    await page.locator('#endWatch').tap();
+    await frames(page);
+    expect(await snapshot(page)).toEqual(before);
+    await expect(page.locator('#letter')).toContainText('书桌');
+    // Orbit until the keeper stands between the lens and the cat.
+    await page.mouse.move(135,320);
+    await page.mouse.down();
+    await page.mouse.move(219,320);
+    await page.mouse.up();
+    await frames(page);
+    const covered = await catHead(page);
+    await page.touchscreen.tap(covered.x,covered.y);
+    await expect(pet).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test('Xiaoju follows one stroke across both cheeks only when it starts on the cat', async ({ page }) => {
     const errors = await open(page, 'walk&room=hearth');
     await page.locator('#letter').tap();

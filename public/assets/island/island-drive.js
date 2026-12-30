@@ -427,7 +427,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     if(i===1&&state.form==='fish')trackYaw=state.yaw;
     state.view=i;state.dx=state.dy=0;state.zoom=1;hud.view(i);refresh=true;
   }
-  function halt(){keys.clear();presses.clear();stick=null;drag=null;state.speed=0;drift=steer=jumpBuffer=0;hud.joystick(null)}
+  function halt(){keys.clear();presses.clear();stick=null;drag=null;catTap=null;state.speed=0;drift=steer=jumpBuffer=0;hud.joystick(null)}
   const firstPerson=()=>state.mode==='first'&&state.form==='fish'&&state.view!==2&&!boarding&&!change;
   function syncWalkerVisibility(){
     if(state.form==='fish'&&!boarding&&!change)person.visible=fishShadow.visible=!firstPerson();
@@ -618,15 +618,31 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     keys.add(k);state.tour=0;hud.used();
   }
   const viewDir=()=>angle;
+  // A tap is provisional: let the same finger walk or orbit if it moves.
+  let catTap=null;
+  function cancelTap(){catTap=null}
+  function onCat(e){
+    return !photo&&!observing&&!state.paused&&state.view!==2&&hud.canVisit&&
+      estate.canPet(state,camera,2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight,person);
+  }
+  const withinTap=e=>hypot(e.clientX-catTap.x,e.clientY-catTap.y)<=8;
+  // A second finger may land on another control, outside the canvas.
+  window.addEventListener('pointerdown',cancelTap,{capture:true,signal});
+  window.addEventListener('keydown',cancelTap,{signal});
   function begin(e){
     if(state.paused||observing||e.button!==0)return;
+    if(e.isPrimary&&!stick&&!drag&&onCat(e))catTap={id:e.pointerId,x:e.clientX,y:e.clientY};
     const touch=e.pointerType!=='mouse';
     if(touch&&!stick&&(!(photo||firstPerson())||e.clientX<innerWidth/2)){
-      stick={id:e.pointerId,x:e.clientX,y:e.clientY,u:0,v:0};hud.joystick(stick);
+      stick={id:e.pointerId,x:e.clientX,y:e.clientY,u:0,v:0};if(!catTap)hud.joystick(stick);
     }else drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:photo?.yaw??state.dx,pitch:photo?.pitch??(firstPerson()?firstPitch:state.dy)};
     canvas.setPointerCapture(e.pointerId);
   }
   function move(e){
+    if(catTap?.id===e.pointerId){
+      if(withinTap(e))return;
+      cancelTap();
+    }
     if(state.paused)return;
     if(stick&&stick.id===e.pointerId){
       stick.u=e.clientX-stick.x;stick.v=e.clientY-stick.y;hud.joystick(stick);
@@ -646,8 +662,14 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   function release(e){
     if(stick?.id===e.pointerId){stick=null;hud.joystick(null)}
     if(drag?.id===e.pointerId)drag=null;
+    if(catTap?.id===e.pointerId){
+      const visit=e.type==='pointerup'&&e.button===0&&withinTap(e)&&onCat(e);
+      cancelTap();
+      if(visit)hud.visitCat();
+    }
   }
-  canvas.onpointerdown=begin;canvas.onpointermove=move;canvas.onlostpointercapture=release;
+  canvas.onpointerdown=begin;canvas.onpointermove=move;
+  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=release;
   canvas.onwheel=e=>{e.preventDefault();if(photo||observing||state.paused)return;state.zoom=clamp(state.zoom*exp(e.deltaY*.00093),.61,1.59)};
   canvas.ondblclick=e=>{if(photo||observing||state.paused)return;view(state.view)};
   // Static obstacles, expanded by the largest body. Preserve insertion order:
@@ -1037,7 +1059,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   function start(){raf=requestAnimationFrame(frame)}
   function dispose(){
     controller.abort();cancelAnimationFrame(raf);clearInterval(clock);halt();
-    canvas.onpointerup=canvas.onpointerdown=canvas.onpointermove=null;
+    canvas.onpointerup=canvas.onpointercancel=canvas.onpointerdown=canvas.onpointermove=null;
     canvas.onlostpointercapture=canvas.onwheel=canvas.ondblclick=null;
     avatar?.dispose();walker.dispose();
     light.renderer.dispose();light.renderer.forceContextLoss();

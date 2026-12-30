@@ -129,6 +129,21 @@ function estateWorld(T,scene){
   // its focal plane, with a separate, switchable tracing of the asterism.
   const scope=furniture.find(f=>f.id==='scope'),perch=furniture.find(f=>f.id==='cat');
   let dipper,trace,visiting=false;
+  function canPet(s,camera,x,y,person){
+    if(s.form!=='fish'||s.area!=='hearth'||!house?.kitten||hypot(s.x-origin-perch.x,s.z-perch.z)>=3.4)return false;
+    const picker=new T.Raycaster();picker.setFromCamera({x,y},camera);
+    const hit=picker.intersectObject(house.kitten,true).find(h=>h.object.visible);
+    if(!hit)return false;
+    // Only a real hit needs an occlusion check. The walker (including a
+    // custom outfit) can be in front of the cat, as can the desk or seat.
+    picker.near=camera.near;picker.far=hit.distance-.0001;
+    const blockers=[];
+    function check(mesh){
+      if(!blockers.length&&mesh.isMesh&&mesh!==hit.object)picker.intersectObject(mesh,false,blockers);
+    }
+    person.traverseVisible(check);house.root.traverseVisible(check);
+    return !blockers.length;
+  }
   function pointCat(camera,x,y,playing){
     if(!visiting||!house?.kitten)return;
     const picker=new T.Raycaster();picker.setFromCamera({x,y},camera);
@@ -177,6 +192,6 @@ function estateWorld(T,scene){
     }
     camera.updateMatrixWorld();
   }
-  return {origin,stops,inside,ground,address,action,gate,toggle,station,toggleRide,clearance,update,build,watch,pointCat,
+  return {origin,stops,inside,ground,address,action,gate,toggle,station,toggleRide,clearance,update,build,watch,canPet,pointCat,
     get open(){return open},restoreGate(value){open=value===true;angle=open?PI/2:0},act(id,point){return house?.act(id,point)}};
 }

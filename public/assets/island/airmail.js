@@ -385,6 +385,8 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   addEventListener('keyup',e=>{if(controls[e.code])driver?.key(controls[e.code],false)},{signal});
   const hud={notify,day:newHour,view:select,seal,used(){if(!$('#hints').classList.contains('used'))$('#hints').classList.add('used')},
     get reading(){return !writing.hidden||reader.open||friend.visible()||!!document.getElementById('riverside-reader')?.open},
+    get canVisit(){return ready&&!hiding&&!body.classList.contains('crossing')},
+    visitCat(){observe('cat')},
     changed(form){notify({car:'坐稳啦，出发！',fish:'在岸上散步',orca:'变成虎鲸啦！跳起来试试。'}[form])},
     shallows(){notify('再往岸上走两步，就能叫车啦。')},
     blocked(){notify('这里太挤了，换个宽敞的地方吧。')},
