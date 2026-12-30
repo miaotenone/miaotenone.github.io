@@ -114,6 +114,22 @@ test('all mapped landings are clear on the requested floor', () => {
   for (const { x, z, y, label } of Object.values(stops) as any[]) assert.equal(floor(x, z, y), y, label);
 });
 
+test('the hall arrival frames the tea table on a phone and leaves room to walk towards it', () => {
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const { stops, floor, fittings, room } = survey();
+  const { x, z, yaw } = stops.hall;
+  const table = fittings.find((f:any) => f.id === 'low' && room(f.x, f.z) === 'hall');
+  const eye = new T.PerspectiveCamera(80, 390/844, .06, 100);
+  eye.position.set(x, 1.58, z);
+  eye.rotation.y = yaw;
+  eye.updateMatrixWorld();
+  const pot = new T.Vector3(table.x - .22, .65, table.z).project(eye);
+  assert.ok(Math.max(Math.abs(pot.x), Math.abs(pot.y), Math.abs(pot.z)) < 1, 'teapot out of frame');
+  for (let i = 0; i <= 30; i++) {
+    assert.equal(floor(x - i/10*Math.sin(yaw), z - i/10*Math.cos(yaw), 0), 0, `blocked after ${i/10}m`);
+  }
+});
+
 test('furniture stops the walker where the room is furnished, without stealing interactions', () => {
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
   const estate = survey();

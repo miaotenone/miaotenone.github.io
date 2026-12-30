@@ -42,7 +42,7 @@ const islandEstate=(()=>{
   const stationary=furniture.filter(f=>f.id!=='cat'&&f.id!=='lamp');
   const stop=(label,x,z,yaw=0,y=0)=>({label,x,z,yaw,y});
   const stops={
-    home:stop('大鱼之家',0,74),hall:stop('天井正厅',0,42),hearth:stop('主书房',23,2.2,-.34),
+    home:stop('大鱼之家',0,74),hall:stop('天井正厅',2,41.5,-.49),hearth:stop('主书房',23,2.2,-.34),
     library:stop('藏书楼 · 二层',-23,0,-Math.PI/2,upper),shelf:stop('藏书楼 · 一层',-23,0,-Math.PI/2),
     cafe:stop('临水茶室',-29,34),work:stop('水上画舫',-67.2,1.25,1.02),camp:stop('观星阁',-29,-36),
     loft:stop('卧室',-5,-35.8),pier:stop('观潮水榭',-66,32,Math.PI/2),
