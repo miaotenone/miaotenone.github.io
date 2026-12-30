@@ -2,7 +2,8 @@
 function makeXiaoju(T){
   const {sin,cos,PI,abs,min,max,exp}=Math,{clamp,lerp,smoothstep}=T.MathUtils;
   const root=new T.Group(),coat=new T.MeshLambertMaterial({vertexColors:true});
-  root.name='小橘';
+  // Raycast just the animal. Three also intersects hidden props like the lure.
+  const kitten=new T.Group();kitten.name='小橘';root.add(kitten);
   const sides=[-1,1],ginger=0xf29a42,honey=0xffb755,mark=0xb95725,cream=0xffefcf,
     peach=0xf09282,brown=0x582e29,ink=0x211921;
 
@@ -55,7 +56,7 @@ function makeXiaoju(T){
         abs(s)<.09?0xe8b778:s<0?0x245251:0x477d73,.46+.54*edge];
     });
   });
-  const body=piece(root,()=>{
+  const body=piece(kitten,()=>{
     skin(32,48,(t,u,v)=>{
       const a=PI*(t-.5),h=sin(a),r=cos(a)*(1-.19*h);
       const bib=v>.54-.12*h+.065*cos(25*h),stripe=cos(16*h+v*2.3)>.45&&v<.18-.28*h;
@@ -66,20 +67,20 @@ function makeXiaoju(T){
       oval(cream,k*.14,.037,.074,.055,.036,.075);
     }
   });
-  const tail=piece(root,()=>{
+  const tail=piece(kitten,()=>{
     sweep(t=>t>.87?cream:sin(31*t)>.2?mark:ginger,
       t=>.048*(1-.12*t)*Math.sqrt(min(1,(1-t)*19)),
       [[0,0,0],[.126,.009,.05],[.21,.035,.188],[.239,.074,.321],[.196,.098,.405],[.122,.076,.428]],72,16);
   });
   tail.position.set(.092,.046,-.184);
 
-  const legs=sides.map(()=>piece(root,()=>{
+  const legs=sides.map(()=>piece(kitten,()=>{
     skin(24,20,(t,u,v)=>{
       const r=(.048+.019*sin(PI*t))*Math.sqrt(min(1,(1-t)*5));
       return [u*r,t,v*r+.019*sin(PI*t),t<.22?cream:t>.47&&t<.62?mark:ginger];
     });
   }));
-  const paws=sides.map(k=>piece(root,()=>{
+  const paws=sides.map(k=>piece(kitten,()=>{
     // The ankle is the pivot. When the paw turns up, the pads face forward.
     oval(cream,0,0,.012,.056,.044,.066);
     oval(peach,0,-.041,.011,.025,.007,.021);
@@ -89,7 +90,7 @@ function makeXiaoju(T){
     }
   },k<0?'小橘 · 前爪':'小橘 · 左前爪'));
 
-  const head=piece(root,()=>{
+  const head=piece(kitten,()=>{
     // Broad cheekbones, tapered chin and a white blaze between the eyes.
     skin(80,128,(t,u,v)=>{
       const a=PI*(t-.5),r=cos(a),h=sin(a),x=abs(u)*r;
@@ -201,5 +202,5 @@ function makeXiaoju(T){
       leg.scale.y=axis.length();leg.quaternion.setFromUnitVectors(up,axis.normalize());
     }
   }
-  return {root,act,update};
+  return {root,kitten,act,update};
 }

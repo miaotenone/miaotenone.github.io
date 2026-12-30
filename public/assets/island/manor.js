@@ -782,5 +782,5 @@ function makeManor(T,estate){
       cat.update(t,dt,walkerX-perch.x,walkerZ-perch.z);
     }
   }
-  return {root,update,act,get kitten(){return cat?.root}};
+  return {root,update,act,get kitten(){return cat?.kitten}};
 }

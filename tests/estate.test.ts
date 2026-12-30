@@ -195,6 +195,34 @@ test('Xiaoju looks at the walker, leans into a stroke, bats at the lure and sett
   assert.ok(pos(head).distanceTo(idle)<.025 && pos(paw).distanceTo(rest)<.025);
 });
 
+test('only the sleeping cat can be stroked, not the empty cushion or the put-away feather', () => {
+  const T = runInNewContext(`${script('three.min')}\nTHREE`);
+  const world = Function(['coast','estate','estate-rides','xiaoju','manor','estate-world'].map(script).join('\n')+'\nreturn estateWorld')();
+  const scene = new T.Scene(), estate = world(T,scene);
+  const camera = new T.PerspectiveCamera(47,390/844,.06,60);
+  estate.watch(camera,'cat');
+  const update = (t:number) => {
+    estate.update({x:estate.origin+23,z:2.2,level:0,t,night:0,form:'fish',yaw:0,speed:0},camera.position,.05);
+    scene.updateMatrixWorld();
+  };
+  update(0);
+  const centre = scene.getObjectByName('小橘').getWorldPosition(new T.Vector3());
+  const pick = (v:any) => {
+    const {x,y} = v.project(camera);
+    assert.ok(Math.abs(x)<1 && Math.abs(y)<1);
+    return estate.pointCat(camera,x,y,false);
+  };
+  const lure = new T.Vector3(-.32,.46,.336);
+  estate.act('play');
+  estate.act('lure',lure);
+  update(.5);
+  estate.act('nap');
+  update(2);
+  assert.ok(pick(scene.getObjectByName('小橘 · 头').getWorldPosition(new T.Vector3())));
+  assert.ok(!pick(centre.clone().add(lure)), 'the hidden feather wakes Xiaoju');
+  assert.ok(!pick(centre.clone().add(new T.Vector3(-.34,0,.24))), 'empty silk wakes Xiaoju');
+});
+
 test('the opening frustum excludes library furniture behind the fog but still sees the gate', () => {
   const T = runInNewContext(`${script('three.min')}\nTHREE`);
   const estate = survey();
