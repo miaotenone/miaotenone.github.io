@@ -24,6 +24,7 @@ export function recordDeck({ icon, onSpin = () => {} }) {
       <i class="record"><i></i></i><span><small>海岛电台 ${icon('chevron-down', 12)}</small><strong></strong></span>
     </button><button id="play" title="播放" aria-label="播放">${icon('play', 17)}</button>
   </div><div id="queue" hidden>
+    <p class="deck-cue">原声 · 东方红</p>
     <div class="timeline"><time></time><input type="range" id="seek" min="0" step="0.1" aria-label="播放进度"><time></time></div>
     <div class="transport"><button id="previousTrack" aria-label="上一个音源" title="上一个音源">${icon('skip', 16)}</button><button id="nextTrack" aria-label="下一个音源" title="下一个音源">${icon('skip', 16)}</button>
       <button id="mute" title="静音" aria-label="静音">${icon('sound', 15)}</button><input id="volume" type="range" aria-label="电台音量" min="0" max="1" value="${volume}" step=".01"></div>

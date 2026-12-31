@@ -26,7 +26,7 @@
   color: var(--text);
   padding: 16px;
   border-radius: 23px;
-  box-shadow: 0 12px 70px #1721344d;
+  box-shadow: 0 12px 70px #0000004d;
   user-select: text;
   overflow: auto;
   overscroll-behavior: contain;
@@ -101,7 +101,7 @@
   margin-left: auto;
 }
 #care svg {
-  color: #ed7853;
+  color: #b65a3d;
 }
 #fishLog {
   min-height: 68px;
@@ -171,7 +171,7 @@
   outline: 1px solid var(--accent);
 }
 .blogging .pond-top img {
-  background: #dce9ff;
+  background: #e6e0d2;
   border-radius: 50%;
   width: 45px;
   aspect-ratio: 1;
@@ -279,7 +279,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  filter: drop-shadow(0 4px 3px #18265322);
+  filter: drop-shadow(0 4px 3px #00000022);
 }
 .whale-figure img {
   height: 75%;
@@ -306,8 +306,8 @@
   top: var(--panel-top, 12px);
   bottom: auto;
   box-shadow:
-    0 12px 48px #17213430,
-    0 2px 7px #1721340d;
+    0 12px 48px #00000030,
+    0 2px 7px #0000000d;
   border: 1px solid var(--hair);
 }
 .blogging #companion:not(.dragging):has([aria-expanded='false']) :is(.reader-actions, .whale-note) {
@@ -334,10 +334,10 @@
   border-radius: 50%;
   background: var(--card);
   color: var(--accent);
-  box-shadow: 0 3px 10px #23345324;
+  box-shadow: 0 3px 10px #00000024;
 }
 .reader-actions #pat {
-  color: #da655e;
+  color: #b65a3d;
 }
 .reader-actions button:hover {
   background: var(--accent);
@@ -352,7 +352,7 @@
   padding: 10px 14px;
   margin-bottom: 48px;
   background: color-mix(in srgb, var(--card) 95%, transparent);
-  box-shadow: 0 4px 20px #1629561a;
+  box-shadow: 0 4px 20px #0000001a;
   border-radius: 16px 16px 4px 16px;
   pointer-events: none;
   font-size: 13px;
