@@ -458,6 +458,27 @@ test('the moon pond darkens at night instead of showing the ocean below it', asy
   expect(errors).toEqual([]);
 });
 
+test('the stone crossing and its rippled reflection catch warm light after dark', async ({ page }) => {
+  await page.setViewportSize({width:680,height:400});
+  const errors = await open(page, 'walk&stop=home');
+  await nightView(page, -676, 0, -Math.PI/2);
+  // Paving beside the first pair ahead, below the railing.
+  const [red, , blue] = await meanColor(page, 393, 333, 48, 32);
+  expect.soft(red, 'light on the stone').toBeGreaterThan(blue);
+  // At eye height the reflected lantern falls about 90px below the horizon.
+  const reflection = () => meanColor(page, 403, 276, 20, 28);
+  for (const [z,yaw] of [[14.18,0],[-14.18,Math.PI]]) {
+    await nightView(page, -670, z, yaw);
+    const night = await reflection();
+    expect.soft(night[0], `lamp reflected from bank ${z}`).toBeGreaterThan(night[2]);
+  }
+  await page.evaluate(() => (window as any).exploration.day(2));
+  await frames(page);
+  const noon = await reflection();
+  expect(noon[0]).toBeLessThan(noon[2]);
+  expect(errors).toEqual([]);
+});
+
 test('the bridge windows look warm in both directions while the stone stays moonlit', async ({ page }) => {
   const errors = await open(page, 'walk&stop=home');
   for (const yaw of [-Math.PI/2, Math.PI/2]) {

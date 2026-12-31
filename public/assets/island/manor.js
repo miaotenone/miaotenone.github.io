@@ -327,11 +327,37 @@ function makeManor(T,estate){
   waterMap.wrapS=waterMap.wrapT=T.RepeatWrapping;waterMap.colorSpace=T.SRGBColorSpace;
   waterMap.generateMipmaps=true;waterMap.minFilter=T.LinearMipmapLinearFilter;waterMap.magFilter=T.LinearFilter;waterMap.needsUpdate=true;
   const water=new T.MeshPhongMaterial({map:waterMap,specular:0x8da6a3,shininess:48});
+  // Two pairs per half-span, mirrored about both axes. Share their positions
+  // with the pond alone: the boat channel and tide gauge have no bridge.
+  const lampsX=[3,12],railZ=1.94,lampY=1.21,waterY=-.45,pond=water.clone();
+  pond.onBeforeCompile=shader=>{
+    const posts=new T.Vector4(...lampsX,railZ,lampY-waterY);
+    Object.assign(shader.uniforms,{posts:{value:posts},courtX:{value:estate.origin},dimmer});
+    shader.fragmentShader=`uniform vec4 posts;
+      uniform float courtX, dimmer;
+    `+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      if(dimmer>0.){
+        // Continue the sightline to the virtual lamps below the water. Blur
+        // along the line of sight and break the glint with the moving ripples.
+        vec3 eye=vViewPosition*mat3(viewMatrix);
+        vec2 surface=cameraPosition.xz-eye.xz-vec2(courtX,0.);
+        vec2 image=surface-eye.xz*(posts.w/max(.05,eye.y));
+        float x=abs(image.x)<.5*(posts.x+posts.y)?posts.x:posts.y;
+        vec2 delta=image-vec2(sign(image.x)*x,sign(surface.y)*posts.z);
+        float reach=length(eye.xz);
+        vec2 axis=eye.xz/max(.01,reach);
+        float ripple=clamp(8.*(diffuseColor.g-.15),-1.,1.);
+        vec2 blur=vec2(dot(delta,vec2(-axis.y,axis.x))+.16*ripple,dot(delta,axis));
+        blur/=vec2(.19,.3)+min(reach,14.)*vec2(.022,.31);
+        float glint=exp(-dot(blur,blur))*(.04+.83*smoothstep(-.16,.45,ripple));
+        totalEmissiveRadiance+=vec3(1.,.43,.12)*glint*dimmer;
+      }`);
+  };
   let gauge,highTide=false;
   for(const [x,z,w,d] of [[0,0,30,26],[-66,0,26,50],[-81.5,34.5,17,17]]){
     const geo=new T.PlaneGeometry(w,d),uv=geo.attributes.uv;
     for(let i=0;i<4;i++)uv.setXY(i,uv.getX(i)*w/11,uv.getY(i)*d/8);
-    const pool=new T.Mesh(geo,water);pool.rotation.x=-half;pool.position.set(x,-.45,z);pool.receiveShadow=true;root.add(pool);
+    const pool=new T.Mesh(geo,x===0?pond:water);pool.rotation.x=-half;pool.position.set(x,waterY,z);pool.receiveShadow=true;root.add(pool);
     if(z){gauge=pool;pool.position.y=-.73}
     for(const k of both){
       for(let i=0;i<w;i++)box(pick(slabs),x-w/2+i+.5,-.4,z+k*d/2,.99,.84,.34);
@@ -348,12 +374,20 @@ function makeManor(T,estate){
   for(let i=0;i<=17;i++)box(i%5===0?0xc34b32:paper,-80.88,.91-i*.1,32.35,.024,.048,i%5===0?.31:.17);
   floor(0,0,32,4,.032,false);
   for(const k of both){
+    const z=k*railZ;
     for(let i=-5;i<=5;i++){
-      box(stone,i*3,.35,k*1.94,.29,1.2,.29);box(0xb9b5a7,i*3,.98,k*1.94,.37,.12,.37);
-      orb(stone,i*3,1.14,k*1.94,.27,.26,.27);
-      if(i<5)for(let j=1;j<6;j++)box(stone,3*i+j*.5,.39,k*1.94,.1,.55,.135);
+      const x=i*3;
+      box(stone,x,.35,z,.29,1.2,.29);box(0xb9b5a7,x,.98,z,.37,.12,.37);
+      if(lampsX.includes(Math.abs(x))){
+        bounce(x,lampY,z,3.25);
+        box(paper,x,lampY,z,.28,.34,.28,0,0,0,glow);
+        for(const u of both)for(const v of both)box(beam,x+.14*u,lampY,z+.14*v,.03,.34,.03);
+        box(ink,x,1.41,z,.46,.06,.46);box(stone,x,1.46,z,.32,.05,.32);
+        orb(stone,x,1.53,z,.1,.1,.1);
+      }else orb(stone,x,1.14,z,.27,.26,.27);
+      if(i<5)for(let j=1;j<6;j++)box(stone,x+j*.5,.39,z,.1,.55,.135);
     }
-    for(const y of [.1,.68])box(0xbab9ac,0,y,k*1.94,30,.17,.2);
+    for(const y of [.1,.68])box(0xbab9ac,0,y,z,30,.17,.2);
   }
   for(const [cx,cz,dx,dz] of [[9,8,5,4],[-10,-7,4,4],[-11,10,3,2],[12,-10,2,2],[-55,17,1.8,5]]){
     for(let i=0;i<35;i++){
