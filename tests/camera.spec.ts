@@ -479,6 +479,27 @@ test('the stone crossing and its rippled reflection catch warm light after dark'
   expect(errors).toEqual([]);
 });
 
+test('the moon pond stays dark behind the bridge and between the reflected lamps', async ({ page }) => {
+  await page.setViewportSize({width:680,height:400});
+  const errors = await open(page,'walk&stop=home');
+  await page.keyboard.press('h');
+  await nightView(page,-670,14.18,0);
+  await page.evaluate(() => (window as any).exploration.view(2));
+  await frames(page);
+  // From above the south bank, the exposed water beyond the north rail
+  // must stay blue, even in line with a lantern on the other side.
+  const far = await meanColor(page,367,72,5,5);
+  expect.soft(far[0], 'far water').toBeLessThan(far[2] - 15);
+  // An odd width puts the camera, the plain middle post and the patch of
+  // water directly below them on the same pixel centre.
+  await page.setViewportSize({width:825,height:600});
+  await page.evaluate(() => (window as any).exploration.view(0));
+  await frames(page);
+  const centre = await meanColor(page,412,401,1,64);
+  expect.soft(centre[0], 'water below the middle post').toBeLessThan(centre[2] - 15);
+  expect(errors).toEqual([]);
+});
+
 test('the bridge windows look warm in both directions while the stone stays moonlit', async ({ page }) => {
   const errors = await open(page, 'walk&stop=home');
   for (const yaw of [-Math.PI/2, Math.PI/2]) {

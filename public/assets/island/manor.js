@@ -343,7 +343,11 @@ function makeManor(T,estate){
         vec2 surface=cameraPosition.xz-eye.xz-vec2(courtX,0.);
         vec2 image=surface-eye.xz*(posts.w/max(.05,eye.y));
         float x=abs(image.x)<.5*(posts.x+posts.y)?posts.x:posts.y;
-        vec2 delta=image-vec2(sign(image.x)*x,sign(surface.y)*posts.z);
+        // Only the rail on the camera's side of the crossing can reflect onto
+        // water the camera can see across the bridge; the far pool stays dark.
+        // The centre line falls between the paired lamps, never on a lamp at 0.
+        float side=clamp(cameraPosition.z/.8,-1.,1.);
+        vec2 delta=image-vec2((image.x<0.?-1.:1.)*x,side*posts.z);
         float reach=length(eye.xz);
         vec2 axis=eye.xz/max(.01,reach);
         float ripple=clamp(8.*(diffuseColor.g-.15),-1.,1.);
