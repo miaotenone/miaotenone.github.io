@@ -11,7 +11,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
   const estate=estateWorld(T,scene,environment),outer=outerIsles();
   const sea=scene.getObjectByName('Sea');
   const {bounds,land,beach}=islandCoast;
-  const allowed=(x,z)=>land(x,z)||beach(x,z)>=sea.position.y;
+  const allowed=(x,z,waterline=sea.position.y)=>land(x,z)||beach(x,z)>=waterline;
   scene.add(van.root);
   // Terrain and silhouettes exist before the first frame. Only skip updates
   // once even the nearest edge of a site is beyond the clear-weather horizon.
@@ -415,9 +415,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     state.weather=Object.hasOwn(forecasts,id)?id:'live';
     day(state.period);
   }
-  function day(period){
+  function day(period,d=new Date(),sample=environment.sample(d)){
     state.period=period;
-    const d=new Date(),sample=environment.sample(d);
     const sky=forecasts[state.weather]??sample;
     sea.position.y=sample.tide.gauge;
     state.hour=[sample.sun.hour,6.43,12.25,17.84,23][period];
@@ -500,10 +499,10 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     return {version:4,weather:state.weather,x,z,yaw,form,view,dx,dy,zoom,period,mode:photo?.mode??state.mode,
       level:state.level,gate:estate.open,trackYaw,firstPitch,hasWalked,bank:{...lastBank},van:{x:car.position.x,z:car.position.z,yaw:car.rotation.y}};
   }
-  function safePose({x,z,yaw},kind,level,gate){
+  function safePose({x,z,yaw},kind,level,gate,waterline){
     if(kind==='boat'||kind==='bike')return level===0&&estateRides.canRide(kind,x-estate.origin,z);
-    if(kind==='orca')return level===0&&!allowed(x,z);
-    if(!allowed(x,z)||outer.atStone(x,z,bodyRadius(kind)-.01))return false;
+    if(kind==='orca')return level===0&&!allowed(x,z,waterline);
+    if(!allowed(x,z,waterline)||outer.atStone(x,z,bodyRadius(kind)-.01))return false;
     const shape=kind==='car'?carShape(yaw):null;
     if(shape&&(!islandCoast.road(x,z)||level!==0))return false;
     if(estate.inside(x,z))return islandEstate.floor(x-estate.origin,z,level,gate)===level;
@@ -545,21 +544,32 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
       saved=relocate(saved);
     }
     if(!pose(saved)||!pose(saved.bank)||!pose(saved.van))return false;
-    const {yaw,form:kind,view:lens,dx,dy,zoom,period,mode}=saved;
+    const {yaw,view:lens,dx,dy,zoom,period,mode}=saved;
+    let {form:kind,level}=saved;
     if(!['car','fish','orca','boat','bike'].includes(kind)||!['first','follow'].includes(mode)||
        ![0,1,2].includes(lens)||![0,1,2,3,4].includes(period)||typeof saved.hasWalked!=='boolean'||
        !within(dx,-1e6,1e6)||!within(dy,-.34,.68)||!within(zoom,.61,1.59)||
        !within(saved.trackYaw,-1e6,1e6)||!within(saved.firstPitch,-1.4,1.4))return false;
-    const level=saved.level;
-    const gate=saved.gate===true;
-    if(!Number.isFinite(level)||level<-.73)return false;
+    const gate=saved.gate===true,lowTide=-.73,highTide=-.12;
+    if(!Number.isFinite(level)||level<lowTide)return false;
     const position=kind==='fish'?returnPoint(saved,level,gate):saved;
     const bank=returnPoint(saved.bank,0,gate);
-    if(!safePose(position,kind,level,gate)||!safePose(bank,'fish',ground(bank.x,bank.z),gate)||
-       !safePose(saved.van,'car',0,gate))return false;
+    // Validate against the same tide day() will render, even between sea updates.
+    const now=new Date(),sample=environment.sample(now),waterline=sample.tide.gauge;
+    const exposed=allowed(position.x,position.z,waterline);
+    // Only reconcile a pose that was possible here at the other tide extreme.
+    if(kind==='fish'&&!exposed){
+      if(!safePose(position,kind,level,gate,lowTide))return false;
+      kind='orca';level=0;
+    }else if(kind==='orca'&&exposed){
+      if(!safePose(position,kind,level,gate,highTide))return false;
+      kind='fish';level=ground(position.x,position.z);
+    }
+    if(!safePose(position,kind,level,gate,waterline)||!safePose(bank,'fish',ground(bank.x,bank.z),gate,waterline)||
+       !safePose(saved.van,'car',0,gate,waterline))return false;
     estate.restoreGate(gate);
     state.weather=Object.hasOwn(forecasts,saved.weather)?saved.weather:'live';
-    reset();park(saved.van);form(kind,true);view(lens);day(period);setMode(mode);
+    reset();park(saved.van);form(kind,true);view(lens);day(period,now,sample);setMode(mode);
     Object.assign(state,{x:position.x,z:position.z,yaw,dx,dy,zoom,level});
     trackYaw=saved.trackYaw;firstPitch=saved.firstPitch;hasWalked=saved.hasWalked;
     lastBank={x:bank.x,z:bank.z,yaw:bank.yaw};
@@ -836,7 +846,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     }else if(!wet&&s.form==='orca'){
       const p=car.position;
       const bank=hypot(s.x-p.x,s.z-p.z)>2.5?s:clearSpot('fish',p,Math.atan2(s.x-p.x,s.z-p.z),2.8);
-      if(bank){s.x=bank.x;s.z=bank.z;form('fish');jumping=3.1}
+      if(bank){s.x=bank.x;s.z=bank.z;s.level=ground(s.x,s.z);form('fish');jumping=3.1}
     }
     // A head-on hit is absorbed instead of bounced. Reversing the speed here
     // made the van vibrate against the obstacle forever: every frame the

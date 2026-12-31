@@ -91,7 +91,7 @@ test('the terrace landing looks down across the water surfaces and keeps the far
   expect(view).toBeGreaterThan(19);
 });
 
-test('a walker descends the exposed beach at low tide and starts swimming at the advancing waterline',async({page})=>{
+test('a walker starts swimming with the rising tide and lands on the sand as soon as it recedes',async({page})=>{
   const result=await page.evaluate(()=>{
     const {trip,world,stepTrip}=window as any;
     const sea=world.getObjectByName('Sea');
@@ -100,18 +100,70 @@ test('a walker descends the exposed beach at low tide and starts swimming at the
     trip.state.x=797;
     stepTrip(.016);
     const low=trip.snapshot();
-    const resume=trip.restore(low);
     sea.position.y=-.12;
     stepTrip(.016);
     const high=trip.snapshot();
-    return {low,resume,high};
+    sea.position.y=-.73;
+    stepTrip(.016);
+    return {low,high,ebb:trip.snapshot()};
   });
   expect(result.low.form).toBe('fish');
   expect(result.low.level).toBeLessThan(-.2);
-  expect(result.resume).toBe(true);
-  expect(result.high.form).toBe('orca');
+  expect(result.high).toMatchObject({form:'orca',level:0});
   expect(result.high.bank.x).toBeLessThan(796);
+  expect(result.ebb).toMatchObject({form:'fish',level:result.low.level,bank:result.low.bank});
 });
+
+// The marine fixture has low water at 03:00 and 15:00 and high water at 09:00 Beijing time.
+for(const [start,end,form] of [['03','09','fish'],['09','15','orca']]){
+  test(`an intertidal ${form} save follows the new tide and keeps the last dry bank`,async({page})=>{
+    const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+    const at=(hour:string)=>page.clock.setFixedTime(new Date(`${today}T${hour}:00:00+08:00`));
+    await at(start);
+    const {saved,sand,sameTide}=await page.evaluate(async()=>{
+      const {trip,stepTrip}=window as any;
+      await trip.environment.refresh();
+      trip.travel('beach');
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+      trip.key('w',true);
+      for(let i=0;i<300&&trip.state.x<797;i++)stepTrip(.016);
+      trip.halt();
+      const saved=trip.snapshot();
+      const sameTide=trip.restore(saved)?trip.snapshot():null;
+      return {saved,sand:islandCoast.beach(saved.x,saved.z),sameTide};
+    });
+    expect(saved.form).toBe(form);
+    expect(saved.bank.x).toBeGreaterThan(790);
+    expect(saved.bank.x).toBeLessThan(796);
+    expect(sand).toBeLessThan(-.2);
+    expect(sand).toBeGreaterThan(-.73);
+    expect(sameTide).toEqual(saved);
+
+    await at(end);
+    const result=await page.evaluate(saved=>{
+      const {trip,stepTrip}=window as any;
+      const resume=()=>{
+        trip.travel('home');
+        return trip.restore(saved)?trip.snapshot():null;
+      };
+      // A history return can precede the next 15-second update of the sea mesh.
+      const beforeRefresh=resume();
+      stepTrip(.016);
+      const next=trip.snapshot();
+      trip.day(saved.period);
+      const invalid=trip.restore({...saved,level:-.05});
+      const afterRefresh=resume();
+      if(afterRefresh?.form==='orca')trip.ride();
+      return {beforeRefresh,afterRefresh,invalid,next,ashore:trip.snapshot()};
+    },saved);
+    const expected={...saved,...(form==='fish'?{form:'orca',level:0}:{form:'fish',level:sand})};
+    expect(result.invalid).toBe(false);
+    expect(result.afterRefresh).toEqual(expected);
+    expect(result.beforeRefresh).toEqual(expected);
+    expect(result.next).toEqual(expected);
+    if(form==='fish')expect(result.ashore).toMatchObject({...saved.bank,form:'fish'});
+  });
+}
 
 test('the seated rider reaches the pedals instead of floating above the saddle',async({page})=>{
   const ride=await page.evaluate(async()=>{
