@@ -192,7 +192,11 @@ function graniteCourses(T,k,{x,z,y,outline}){
   slab.rotateX(-Math.PI/2);
   const courses=[[1,-.08,.28,0x847572],[.992,.28,.42,0xb49e8d],[.978,.42,y-.26,0x766967],
     [.987,y-.26,y-.09,0xb49a85],[.956,y-.09,y+.24,0x93847d]];
-  const base=new T.InstancedMesh(slab,k.stoneMat,courses.length);
+  // Let the follow lens clear the courses and facing together, without
+  // cutting holes in distant outcrops that use the same rock texture.
+  const facing=k.stoneMat.clone();
+  facing.onBeforeCompile=k.stoneMat.onBeforeCompile;facing.userData.cutaway=true;
+  const base=new T.InstancedMesh(slab,facing,courses.length);
   base.name='橘子洲头 · 基座';base.receiveShadow=base.castShadow=true;
   courses.forEach(([scale,bottom,top,color],i)=>{
     base.setMatrixAt(i,new T.Matrix4().makeScale(scale,top-bottom,scale).setPosition(x,bottom,z));
@@ -210,7 +214,7 @@ function graniteCourses(T,k,{x,z,y,outline}){
       const n=Math.ceil(length/3.6)+row,width=.978*length/n;
       for(let j=0;j<n;j++){
         const t=.978*(j+.5)/n;
-        k.box(cx+dx*t,.9+row*.96,cz+dz*t,width-.024,.94,.12,[0xa89285,0x9e8e86,0xb49e90][(i+j+row)%3],angle,0,0,k.stoneMat);
+        k.box(cx+dx*t,.9+row*.96,cz+dz*t,width-.024,.94,.12,[0xa89285,0x9e8e86,0xb49e90][(i+j+row)%3],angle,0,0,facing);
       }
     }
     if(v===10&&b===20.5){

@@ -193,7 +193,7 @@ function makeCove(T,scene,sun,mountains={value:null},monument,terrain=islandGrou
   function batch(geom,m,instances){
     const mesh=new T.InstancedMesh(geom,m,instances.length);
     instances.forEach(([mx,c],i)=>{mesh.setMatrixAt(i,mx);mesh.setColorAt(i,c)});
-    mesh.receiveShadow=m===paint||m===stoneMat||m===bankMat||m===gallery;mesh.castShadow=m===paint||m===gallery;yard.add(mesh);return mesh;
+    mesh.receiveShadow=m===paint||m.map===strata||m===gallery;mesh.castShadow=m===paint||m===gallery;yard.add(mesh);return mesh;
   }
   function sign(x,y,z,w,h,angle,text,bg,ink,emission=.1){
     const g=canvas(640,Math.round(640*h/w)),H=g.canvas.height;

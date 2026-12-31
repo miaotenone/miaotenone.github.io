@@ -25,6 +25,7 @@ async function open(page: Page, query = 'walk') {
         const driver = drive(...args);
         window.exploration = driver;
         window.islandScene = scene;
+        window.walker = args[3].root;
         window.lens = eye;
         window.screenPosition = name => scene.getObjectByName(name).getWorldPosition(new THREE.Vector3()).project(eye).toArray();
         window.snapshot = () => {
@@ -204,6 +205,28 @@ test('walkers stand on the paving at the west end of the stone and the old grove
     await frames(page);
     const {position:[u,,v]} = await snapshot(page);
     expect.soft(Math.hypot(u-x,v-z)).toBeGreaterThan(.9);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('the follow camera can see the walker when looking out from the granite', async ({ page }) => {
+  const errors = await open(page,'walk&stop=orange');
+  await page.keyboard.press('h');
+  for (const [x,z,yaw] of [[95,-101.6,Math.PI],[119.5,-106.9,Math.PI+.4124],[139,-144.4,0]]) {
+    expect(await page.evaluate(([x,z,yaw]) => {
+      const {exploration:d, walker} = window as any;
+      walker.visible = true;
+      return d.restore({...d.snapshot(),x,z,yaw,trackYaw:yaw,period:2,view:1,dx:0,dy:0,zoom:1});
+    },[x,z,yaw])).toBe(true);
+    await frames(page);
+    // The cutaway happens in the shader. Hiding the keeper must change the
+    // pixels around her head even if the lens is behind a solid stone course.
+    const portrait = () => meanColor(page,268,157,24,28);
+    const visible = await portrait();
+    await page.evaluate(() => { (window as any).walker.visible = false; });
+    await frames(page);
+    const hidden = await portrait();
+    expect.soft(Math.hypot(...visible.map((v,i) => v-hidden[i])),`at ${x},${z}`).toBeGreaterThan(16);
   }
   expect(errors).toEqual([]);
 });
