@@ -172,6 +172,42 @@ test('the static monument stays grounded at human scale with and without its det
   expect(errors).toEqual([]);
 });
 
+test('walkers stand on the paving at the west end of the stone and the old grove', async ({ page }) => {
+  const errors = await open(page,'walk&stop=orange');
+  // Check the complete visible scene: a flat terrain tile can still be buried
+  // under scenery from the former waterfront or have a trunk through the lens.
+  for (const [x,z] of [[74,-121],[71,-120.25],[113.83,-100.075]]) {
+    expect(await page.evaluate(([x,z]) => {
+      const d = (window as any).exploration;
+      return d.restore({...d.snapshot(),x,z,mode:'first'});
+    },[x,z])).toBe(true);
+    await frames(page);
+    const view = await page.evaluate(() => {
+      const {THREE:T, lens, islandScene} = window as any, meshes:any[] = [];
+      islandScene.traverseVisible((o:any) => { if (o.isMesh) meshes.push(o); });
+      const eye = lens.position.clone();
+      const down = new T.Raycaster(eye,new T.Vector3(0,-1,0));
+      const across = new T.Raycaster(eye.clone().setX(eye.x-.5),new T.Vector3(1,0,0),0,1);
+      return {eye:eye.toArray(), floor:down.intersectObjects(meshes,false)[0]?.point.y,
+        clear:across.intersectObjects(meshes,false).length===0};
+    });
+    expect.soft(view.eye).toEqual([x,1.58,z]);
+    expect.soft(view.floor,`floor at ${x},${z}`).toBeCloseTo(0,1);
+    expect.soft(view.clear,`eye at ${x},${z}`).toBe(true);
+  }
+  // The relocated willow trunks must have solid footprints on the new bank.
+  for (const [x,z] of [[98,-92],[151,-117]]) {
+    expect(await page.evaluate(([x,z]) => {
+      const d = (window as any).exploration;
+      return d.restore({...d.snapshot(),x:x+.15,z});
+    },[x,z])).toBe(true);
+    await frames(page);
+    const {position:[u,,v]} = await snapshot(page);
+    expect.soft(Math.hypot(u-x,v-z)).toBeGreaterThan(.9);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('a swimmer displaced by the new headland resumes in nearby water with the same bank and lens', async ({ page }) => {
   const errors = await open(page,'walk&stop=orange');
   const result = await page.evaluate(() => {

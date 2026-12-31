@@ -238,7 +238,11 @@ function orangeGrove(T,k,{plinth}){
       }
     }
   }
-  for(const [x,z] of [[114,-100],[137,-94],[151,-117],[116,-89]])k.willow(x,z,5.1);
+  // Keep the two transplanted trunks and their contacts on the new shore.
+  for(const [x,z,moved] of [[98,-92,true],[137,-94],[151,-117,true],[116,-89]]){
+    k.willow(x,z,5.1);
+    if(moved)solid.push([x,z,.37]);
+  }
   graniteCourses(T,k,plinth);
   youthMonument(T,k,plinth);
   for(const [x,z,a] of [[162,-82,.4],[167,-103,-.4],[176,-89,.28],[155,-69,.3]])k.sail(x,z,.96,a,0xae3921);

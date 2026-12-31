@@ -817,9 +817,13 @@ function makeCove(T,scene,sun,mountains={value:null},monument,terrain=islandGrou
   // exactly where the original layout put them.
   let farSeed=9182;const farRand=()=>((farSeed=Math.imul(farSeed,1664525)+1013904223>>>0)/4294967296);
   const farSpan=(a,b)=>a+farRand()*(b-a),farPick=a=>a[floor(farRand()*a.length)];
+  const {headland}=outer.islands.find(o=>o.id==='orange');
   for(let i=0;i<34;i++){
     const x=farSpan(-98,119),z=farSpan(-132,-114),w=farSpan(7,15),h=farSpan(.9,2.6);
-    rock(x,-.4,z,w,h,w*.72,farPick([0x4d5f5e,0x566c67,0x435455]),farRand());
+    const color=farPick([0x4d5f5e,0x566c67,0x435455]),yaw=farRand();
+    // Keep the eastern lip of each shelf off the new paving. Draw both
+    // random values even for omitted shelves to preserve the far shore.
+    if(x+w*.6<headland.x-headland.w)rock(x,-.4,z,w,h,w*.72,color,yaw);
   }
   for(const [x,z,w,h] of [[-40,-119,4.4,7.2],[-27,-116,3.1,4.7],[33,-117,3.8,5.1]])
     rock(x,-.3,z,w,h,w*.8,farPick([0x4a5b5b,0x546865]),farRand());
