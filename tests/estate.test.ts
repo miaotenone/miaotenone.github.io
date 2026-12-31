@@ -161,6 +161,26 @@ test('the follow lens frames a full figure at each house stop, without clipping 
   }
 });
 
+test('pitching the boom clears the sofa, Xiaoju and the hanging tea lamp without blocking the view above or below', () => {
+  const scene=new T.Scene(),world=estateWorld(T,scene),s=walker(-3.34,-12);
+  world.update(s,s,.1);scene.updateMatrixWorld();
+  const root=scene.getObjectByName('大鱼之家');
+  const clipped:string[]=[];
+  for(const [name,{x,z,yaw},pitch] of [
+    ['sofa',stops.loft,-.08],['cat',{x:-3.34,z:-12,yaw:Math.PI},-.13],
+    ['tea lamp',{...stops.cafe,yaw:Math.PI},.49]
+  ] as const){
+    assert.equal(floor(x,z,0),0);
+    const start=new T.Vector3(origin+x,1.35,z);
+    const boom=(p:number)=>new T.Vector3(Math.sin(yaw)*Math.cos(p),Math.sin(p),Math.cos(yaw)*Math.cos(p)).multiplyScalar(5.4);
+    const offset=boom(pitch),hit=ray(root,start.toArray(),offset.toArray(),5.4)[0];
+    assert.ok(hit && hit.distance<3.4,`missing ${name}`);
+    if(world.clearance(start,offset)*5.4>=hit.distance)clipped.push(name);
+    assert.ok(world.clearance(start,boom(.19))*5.4>3.4,`unnecessary pull-in past ${name}`);
+  }
+  assert.deepEqual(clipped,[]);
+});
+
 test('the outdoor telescope sees north and the sunset eyeline reaches the tidal pool', () => {
   const house = makeManor(T,estate), {root} = house;
   root.updateMatrixWorld();

@@ -69,8 +69,19 @@ const islandEstate=(()=>{
       ['flowers',k*5.91,-6.94,.81,.81],['flowers',k*8.05,4.21,.8,.8],['planter',k*8.37,-2.3,.72,2.3],
       ['pathLamp',k*3.08,19,.6,.6],['pathLamp',k*3.08,29,.6,.6]);
   }
+  // Hanging lights have open space underneath, including over the gallery.
+  const lanterns=[];
+  for(const k of [-1,1]){
+    lanterns.push([k*2.42,3.04,gateZ+1.05,.94],[k*2.42,2.83,gateZ-.78,.71]);
+    for(const z of [-1.9,4.97,7.87])lanterns.push([k*6.6,2.5,z,.72]);
+    lanterns.push([k*2.99,2.53,-5.68,.76]);
+  }
+  for(const [x,z] of [[-4.8,-14.3],[4.1,-14.63],[-14.96,-1.84],[-16.3,5.29],[14.48,-.9],[12,5.71],[16.33,5.51]]){
+    lanterns.push([x,2.76,z,.73,true]);
+  }
   const heights={bed:2.94,books:3.3,bookcase:2.34,paint:2.24,cabinet:2.54,teaShelf:2.54,flowers:2.15,
-    lamp:1.45,desk:1.55,window:1.65,reading:1.66,pathLamp:1.86,scope:2.1,table:1.72};
+    lamp:1.45,desk:1.55,window:1.65,reading:1.66,pathLamp:1.86,scope:2.1,table:1.72,
+    settle:1.174,windowSeat:1.174,cat:1.24,tea:1.2,vinyl:1,low:1.11,chest:2.29,stool:.54,bench:.54,planter:.85};
   const pieces=list=>list.map(([id,x,z,w,d])=>({id,x,z,w,d,y:0,h:heights[id]}));
   const active=pieces(furniture),fixed=pieces(fittings),solids=active.concat(fixed);
   const stationary=active.filter(f=>f.id!=='cat'&&f.id!=='lamp');
@@ -119,6 +130,6 @@ const islandEstate=(()=>{
       if(room(u,v)===id&&floor(u,v,y,open)===y)return {x:u,z:v};
     }
   }
-  return {origin,gateZ,opening,lintel,buildings,shelters,walls,posts,trees,pools,water,decks,paths,
+  return {origin,gateZ,opening,lintel,buildings,shelters,walls,posts,trees,pools,water,decks,paths,lanterns,
     furniture:active,fittings:fixed,stops,contains,room,terrace,sweep,floor,nearby};
 })();

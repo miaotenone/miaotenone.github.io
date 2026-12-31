@@ -273,8 +273,6 @@ function makeManor(T,estate,environment){
     box(lime,6.96*j,1.135,gateZ,8.08,2.27,.35);box(stone,6.96*j,.23,gateZ,8.08,.46,.46);
     box(ink,6.96*j,2.29,gateZ,8.24,.15,.73);
     for(let i=0;i<33;i++)rod(tile,j*(3+i*.25),2.4,gateZ,.139,.76,.139,half);
-    lantern(j*2.42,3.04,gateZ+1.05,.94);
-    lantern(j*2.42,2.83,gateZ-.78,.71);
   }
   box(wood,0,(lintel+4.27)/2,gateZ,4.38,4.27-lintel,.45);
   function walk(x,z,w,d){floor(x,z,w,d,.014,false)}
@@ -305,8 +303,6 @@ function makeManor(T,estate,environment){
       rod(tile,k*7.68,3.7,1.56+i*.26,.125,3.23,.125,0,0,half+k*.22);
       box(cedar,k*7.68,3.45,1.56+i*.26,3.14,.11,.092,0,0,k*.22);
     }
-    for(const z of [-1.9,4.97,7.87])lantern(k*6.6,2.5,z,.72);
-    lantern(k*2.99,2.53,-5.68,.76);
   }
   for(const path of estate.paths)for(let i=1;i<path.length;i++){
     const [x,z]=path[i-1],[u,v]=path[i],dx=u-x,dz=v-z,len=hypot(dx,dz),a=Math.atan2(dx,dz);
@@ -662,8 +658,10 @@ function makeManor(T,estate,environment){
     blind(k*5.38,3.38,-17.72,5.65);
     for(const x of [-14.5,14.5])blind(x+k*2.75,2.91,-4.72,3.72);
   }
-  for(const [x,z] of [[-4.8,-14.3],[4.1,-14.63],[-14.96,-1.84],[-16.3,5.29],[14.48,-.9],[12,5.71],[16.33,5.51]]){
-    rod(beam,x,3.6,z,.026,1.92,.026);lantern(x,2.76,z,.73);
+  for(const [x,y,z,s,indoor] of estate.lanterns){
+    parent=indoor?interior:root;
+    if(indoor)rod(beam,x,3.6,z,.026,1.92,.026);
+    lantern(x,y,z,s);
   }
   for(const {id,x,z,w,d,y} of estate.furniture){
     parent=estate.room(x,z)?interior:root;

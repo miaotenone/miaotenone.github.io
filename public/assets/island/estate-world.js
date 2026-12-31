@@ -96,8 +96,12 @@ function estateWorld(T,scene,environment){
     s.x=origin+stand.x;s.z=stand.z;s.yaw=stand.kind==='boat'?0:-PI/2;
     return stand.kind;
   }
-  // The boom can pass over low seats, but not through a full-height case.
-  const tall=islandEstate.fittings.concat(furniture).filter(f=>f.h>1.35);
+  // A pitched boom can dip below the pivot or rise above a lamp's tassel.
+  const fixtures=islandEstate.fittings.concat(furniture);
+  for(const [x,y,z,s,indoor] of islandEstate.lanterns){
+    fixtures.push({x,z,y:y-.705*s,w:.63*s,d:.63*s,h:1.115*s},
+      {x,z,y:y+.41*s,w:.036,d:.036,h:indoor?4.56-y-.41*s:.415*s});
+  }
   function clearance(center,offset){
     const x=center.x-origin,z=center.z,length=offset.length();
     if(!contains(x,z)||!length)return 1;
@@ -105,8 +109,8 @@ function estateWorld(T,scene,environment){
     let reach=length;
     for(let d=.16;d<reach;d+=.12){
       const k=d/length,u=x+offset.x*k,v=z+offset.z*k,h=center.y+offset.y*k;
-      for(const f of tall){
-        if(h>=f.y&&h<f.y+f.h+.16&&abs(u-f.x)<f.w/2+.16&&abs(v-f.z)<f.d/2+.16)return max(.05,(d-.13)/length);
+      for(const f of fixtures){
+        if(h>f.y-.16&&h<f.y+f.h+.16&&abs(u-f.x)<f.w/2+.16&&abs(v-f.z)<f.d/2+.16)return max(.05,(d-.13)/length);
       }
       for(const [a,b] of posts)if(h<3.5&&(u-a)**2+(v-b)**2<.32**2)return max(.05,(d-.13)/length);
       // Test the swinging panel in its hinge frame, not just the target pose.
