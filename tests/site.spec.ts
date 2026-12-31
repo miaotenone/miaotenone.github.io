@@ -123,7 +123,7 @@ test('documentation deep links and reading preferences persist', async ({ page, 
   await expect(page.locator('article p').last()).toHaveCSS('font-size', '16px');
   await page.keyboard.press('/');
   await page.getByRole('searchbox').fill('橘子洲头');
-  await expect(page.getByRole('dialog').getByRole('link', { name: /江上放纸鸢/ })).toHaveAttribute(
+  await expect(page.getByRole('dialog').getByRole('link', { name: /^橘子洲头/ })).toHaveAttribute(
     'href',
     new URL('island/?walk&stop=orange', baseURL).pathname + '?walk&stop=orange',
   );
