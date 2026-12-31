@@ -216,7 +216,18 @@ const islandCoast=(()=>{
     grass.magFilter=T.LinearFilter;
     grass.minFilter=T.LinearMipmapLinearFilter;
     grass.needsUpdate=true;
-    mesh(lawn,new T.MeshLambertMaterial({map:grass}),'Meadow').receiveShadow=true;
+    const meadow=new T.MeshLambertMaterial({map:grass});
+    meadow.onBeforeCompile=s=>{
+      s.uniforms.grain={value:grain};
+      s.fragmentShader='uniform sampler2D grain;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        vec2 ground=vMapUv*64.;
+        vec3 patchy=texture2D(grain,ground*.009).rgb-.5;
+        vec3 tuft=texture2D(grain,ground*vec2(.37,.22)).rgb-.5;
+        float dry=smoothstep(.08,.53,patchy.x+.23*patchy.y+.24*tuft.z);
+        diffuseColor.rgb*=mix(vec3(.82,.96,.82),vec3(1.36,1.02,.72),dry);
+        diffuseColor.rgb*=.96+.19*patchy.y+.34*patchy.z+.14*tuft.y+.55*tuft.z;`);
+    };
+    mesh(lawn,meadow,'Meadow').receiveShadow=true;
 
     // Static, spatial batches: a grove or an entire headland costs one draw.
     function tile(x,z){
@@ -279,9 +290,6 @@ const islandCoast=(()=>{
         quad(batch,p,upper[i],upper[j],lower[j],tint);
         if(walkable){slope(p,upper[i],upper[j]);slope(upper[j],lower[j],p)}
       });
-    }
-    function stem(batch,x,z,y,r,h,tint,n=5){
-      join(batch,section(x,z,y,r,r,n,0),section(x,z,y+h,r*.78,r*.78,n,0),tint);
     }
     // A gently shelving intertidal strip. Its intersection with the moving
     // sea leaves a dark wet margin that widens on the ebb.
@@ -432,16 +440,30 @@ const islandCoast=(()=>{
       const grove={xyz:[],rgb:[],uv:[]};
       for(const [x,z,r,h,bamboo,pine] of planting){
         const y=elevation(x,z);
-        stem(grove,x,z,y-.35,r,h*.89+.35,bamboo?0x738248:0x614837);
-        while(grove.uv.length<grove.xyz.length/3*2)grove.uv.push(.5,.5);
+        const lean=bamboo?.035:.102,dx=(rand()-.5)*lean*h,dz=(rand()-.5)*lean*h;
+        const bark=bamboo?0x738248:0x614837;
+        join(grove,section(x,z,y-.35,r,r,5,0),section(x+dx,z+dz,y+h*.84,r*.46,r*.46,5,0),bark);
         const tint=broad[floor(rand()*broad.length)],count=bamboo?3:5;
-        for(let j=0;j<count;j++){
-          const t=j*2.4+h,f=j/(count-1),spread=(1-f)*(pine?.065:.13)*h;
-          const w=bamboo?1.36:h*(pine?.31-.18*f:.27-.05*f);
-          const tone=bamboo?0x78954b:pine?[0x295644,0x396348,0x456c45,0x517756,0x557e56][j]:tint;
-          crown(grove,x+cos(t)*spread,z+sin(t)*spread,y+h*(.42+.45*f),w,h*(bamboo?.25:pine?.29:.36),tone);
+        const breadth=.8+rand()*.52,base=.31+.18*rand();
+        if(!bamboo&&!pine)for(let j=0;j<3;j++){
+          const a=j*2.4+h;
+          join(grove,section(x+dx*.37,z+dz*.37,y+h*.32,r*.51,r*.51,3,a),
+            section(x+dx+cos(a)*h*.19,z+dz+sin(a)*h*.19,y+h*(.57+.09*j),r*.24,r*.24,3,a),bark);
         }
-        if(rand()<.62)crown(grove,x+.6,z+.4,y+.4,1.45,1.12,0x697e4d);
+        while(grove.uv.length<grove.xyz.length/3*2)grove.uv.push(.5,.5);
+        for(let j=0;j<count;j++){
+          const t=j*2.4+h,f=j/(count-1),spread=(1-f)*(pine?.105:.26)*h*breadth;
+          const w=bamboo?1.36:h*breadth*(pine?.34-.21*f:.26-.02*f);
+          const tone=bamboo?0x78954b:pine?[0x295644,0x396348,0x456c45,0x517756,0x557e56][j]:tint;
+          const level=pine?base+(.91-base)*f:.13+base+(.72-base)*f;
+          crown(grove,x+dx+cos(t)*spread,z+dz+sin(t)*spread,y+h*level,w,h*(bamboo?.26:pine?.23:.33),tone);
+        }
+        const thicket=rand()<.48?3:1;
+        for(let j=0;j<thicket;j++){
+          const a=h+j*2.3,d=rand()*2.6,u=x+d*cos(a),v=z+d*sin(a);
+          const height=.46+rand()*.94;
+          crown(grove,u,v,elevation(u,v)+height*.31,.72+rand()*.99,height,j?0x6d8542:0x4e693c);
+        }
       }
       const tree=bake(grove,'Grove',foliage);tree.castShadow=tree.receiveShadow=true;
       return tree;

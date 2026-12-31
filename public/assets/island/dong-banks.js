@@ -194,6 +194,22 @@ async function orangeGrove(T,k,loadMonument){
       for(const d of [-1,0,1])solid.push([x+d*sin(yaw),z+d*cos(yaw),.56]);
     }
   }
+  // The low evergreen border follows the two shoulders. Pull it back on
+  // either side of the tablet so the whole inscription is visible at eye level.
+  for(let i=8;i<=13;i++){
+    const [x,z]=plinth.outline[i],[a,b]=plinth.outline[i+1];
+    const length=Math.hypot(a-x,b-z),yaw=Math.atan2(b-z,x-a);
+    for(let j=.5;j<length;j++){
+      if(i===10&&Math.abs(j-length/2)<7.3)continue;
+      const u=x-j*cos(yaw)+sin(yaw),v=z+j*sin(yaw)+cos(yaw);
+      const h=.98+.23*cos(.48*u)+span(-.16,.16);
+      solid.push([u,v,.96]);
+      box(u,.12,v,1.03,.23,1.95,0x817766,yaw);
+      box(u+.96*sin(yaw),.23,v+.96*cos(yaw),.992,.36,.18,0xbeb4a3,yaw);
+      puff(u,h*.54,v,2.2,h*1.34,2,pick([0x416c33,0x355328,0x567338]));
+      for(let n=0;n<3;n++)puff(u+span(-.38,.38),h*.93,v+span(-.4,.4),1.26,.73,1.4,pick([0x527931,0x60873e,0x456832]));
+    }
+  }
   if(!loadMonument)return;
   let watching=false,upgrade;
   k.focus=distance=>{

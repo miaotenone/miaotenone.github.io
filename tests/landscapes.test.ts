@@ -99,6 +99,22 @@ test('Orange Isle: the 32 m carving stays in place through a late upgrade and an
   assert.ok(Math.abs(new T.Box3().setFromObject(offline.root,true).max.y-32)<.01);
 });
 
+test('Orange Isle has planted banks along both shoulders with an unobstructed view of the inscription',async()=>{
+  const site=create('orange');
+  await site.ready;
+  const low=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0),0,3);
+  for(const [x,z] of [[-16,21.5],[23,7.6]]){
+    low.ray.origin.set(x,3,z);
+    const h=low.intersectObject(site.root,true)[0]?.point.y;
+    assert.ok(h>.5 && h<2.5,`bare paving at ${x},${z}`);
+    assert.ok(clearance(site,x,z)<.7);
+  }
+  const tablet=site.root.getObjectByName('橘子洲头 · 题字');
+  const eye=new T.Vector3(16,1.58,38);
+  const sight=new T.Raycaster(eye,tablet.position.clone().sub(eye).normalize());
+  assert.equal(sight.intersectObject(site.root,true)[0].object.name,tablet.name);
+});
+
 test('Shaoshan: the courtyard opens between two inhabited wings and the lotus pools exclude walkers', () => {
   inscriptions.length=0;
   const site = create('former');

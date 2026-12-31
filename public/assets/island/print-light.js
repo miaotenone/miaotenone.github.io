@@ -372,20 +372,24 @@ function printLight(T,scene,camera,canvas,signal){
         // Two scales of wind-sheared cloud, anchored to the panorama. The
         // domain bends with elevation; fine curls drift past the slower layer.
         vec2 p=vec2(atan(d.x,d.z),y);
-        vec2 q=d.xz*(5.8/max(.24,y+.18))+vec2(wind,.23*wind);
-        q.y+=1.38*(wash(q*vec2(.74,.30))-.5)+.36*(wash(q*vec2(2.,.88))-.5);
-        q.x+=1.7*wash(vec2(side*12.,y*23.+wind));
-        float vapor=.41*wash(q)+.29*wash(q*2.27+vec2(.37*wind,2.73))+.185*wash(q*4.75)+.115*wash(q*10.5);
+        vec2 q=d.xz*(4.6/max(.21,y+.16))+vec2(wind,.23*wind);
+        q+=.39*vec2(wash(q*.71),wash(q.yx*.58))-.2;
+        mat2 turn=mat2(.8,.6,-.6,.8);
+        float vapor=.45*wash(q)+.27*wash(turn*q*2.13+vec2(.37*wind,2.73))+.17*wash(q*4.75)+.11*wash(turn*q*10.5);
         if(ultra>.5)vapor+=.036*(wash(q*19.8)-.5);
-        float veil=smoothstep(.57-.38*cloudCover,.82-.29*cloudCover,vapor)*smoothstep(.014,.105,y)*(1.-.71*exp(-r*13.));
+        float veil=smoothstep(.54-.35*cloudCover,.86-.33*cloudCover,vapor)*smoothstep(.014,.105,y)*(1.-.71*exp(-r*13.));
         float gilded=1.-smoothstep(.495,.707,vapor);
         vec3 cloud=mix(vec3(1.08,1.11,1.06),mix(vec3(.41,.105,.086),vec3(1.72,.77,.188),gilded),fire);
         cloud=mix(cloud,vec3(.083,.128,.197),moon);
         float deck=smoothstep(.55,.95,cloudCover)*smoothstep(-.01,.23,y);
         c=mix(c,cloud,clamp(veil*(.69-.35*moon)+deck*.45,0.,1.));
         c+=vec3(1.,.50,.13)*fire*(.17+.71*east)*veil*gilded;
-        vec2 stars=p*83.;float key=speck(floor(stars));
-        c+=vec3(.93,.96,1.)*moon*starVisibility*(1.-veil)*smoothstep(.89,.994,key)*smoothstep(.04,.17,y)*(1.-smoothstep(.014,.11,length(fract(stars)-.5)));
+        // Stereographic coordinates preserve round points at the zenith.
+        vec2 stars=d.xz*(144./max(.5,1.+y)),cell=floor(stars);
+        vec2 center=.19+.62*vec2(speck(cell+2.1),speck(cell-4.3));
+        float key=speck(cell),radiusPx=max(.072,length(fwidth(stars))*.48);
+        float point=1.-smoothstep(.014,radiusPx,length(fract(stars)-center));
+        c+=vec3(.93,.96,1.)*moon*starVisibility*(1.-veil)*smoothstep(.89,.994,key)*smoothstep(.04,.17,y)*point;
         c+=vec3(.62,.19,.07)*afterglow*exp(-abs(y-.08)*7.)*(1.-.75*moon);
         c=mix(mist,c,smoothstep(-.008,.053,y));
 
