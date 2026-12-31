@@ -732,8 +732,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
   function ground(x,z){
     const sand=beach(x,z);
     if(Number.isFinite(sand))return min(0,sand);
-    for(const {root:{position:p},floor,radius} of raised){
-      if(abs(x-p.x)<radius&&abs(z-p.z)<radius)return floor(x-p.x,z-p.z);
+    for(const {root:{position:p},floor} of raised){
+      const level=floor(x-p.x,z-p.z);
+      if(level!==undefined)return level; // null blocks the path; zero is a valid tread.
     }
     return islandCoast.elevation(x,z);
   }

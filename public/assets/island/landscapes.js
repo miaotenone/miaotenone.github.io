@@ -204,7 +204,7 @@ function pagodaHill(T,k){
   // the balusters and the summit pavement are passable on the wooded hill.
   k.floor=(x,z)=>{
     const r=hypot(x,z);
-    if(r>foot+.74)return 0;
+    if(r>foot+.74)return; // Outside the hill, defer to the coastal terrain.
     if(r<9.6)return summit;
     if(abs(x)>1.7||z<0)return null;
     const i=max(0,min(steps,Math.round((z-landing)/tread)));

@@ -70,6 +70,31 @@ test('visitors can climb the pagoda stairs, resume on a tread and stop at the to
   expect(result.z).toBeLessThan(-470);
 });
 
+test('walking and resuming northwest of the pagoda stay on the neighbouring ridge',async({page})=>{
+  const crossing=await page.evaluate(async()=>{
+    const {trip,stepTrip,world,THREE}=window as any;
+    const tiles:any[]=[];
+    world.traverse((mesh:any)=>{if(mesh.name==='Coast tile')tiles.push(mesh)});
+    const ray=new THREE.Raycaster(new THREE.Vector3(-588,80,-570),new THREE.Vector3(0,-1,0));
+    const surface=()=>ray.intersectObjects(tiles)[0].point.y;
+    const west=surface(),yaw=-Math.PI/2;
+    if(!trip.restore({...trip.snapshot(),x:-588,z:-570,yaw,trackYaw:yaw,view:1,mode:'first',level:west}))throw Error('west slope');
+    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+    trip.key('w',true);
+    for(let i=0;i<60;i++)stepTrip(1/64);
+    trip.key('w',false);
+    const saved=trip.snapshot();
+    ray.ray.origin.set(saved.x,80,saved.z);
+    const east=surface();
+    return {west,east,x:saved.x,level:saved.level,resumed:trip.restore({...saved,level:east}),buried:trip.restore({...saved,level:0})};
+  });
+  expect(crossing.west).toBeCloseTo(19.58,1);
+  expect(crossing.x).toBeGreaterThan(-586);
+  expect(crossing.level).toBeCloseTo(crossing.east,2);
+  expect(crossing.resumed).toBe(true);
+  expect(crossing.buried).toBe(false);
+});
+
 test('the terrace landing looks down across the water surfaces and keeps the farmer rows in view',async({page})=>{
   const view=await page.evaluate(async()=>{
     const {trip,eye,world}=window as any;
