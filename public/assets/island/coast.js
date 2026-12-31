@@ -272,10 +272,23 @@ const islandCoast=(()=>{
       ribbon(path,widths[i],y,0xa59a7b);
       ribbon(path,widths[i]-.46,y+.003,i?0x928e7e:0x797a73);
     });
-    for(const o of sites){
-      const end=ring.reduce((best,p)=>hypot(p[0]-o.x-o.dx,p[1]-o.z-o.dz)<hypot(best[0]-o.x-o.dx,best[1]-o.z-o.dz)?p:best);
-      ribbon([[o.x+o.dx,o.z+o.dz],end],1.43,.017,0xc8b99d);
-    }
+    // Continue the material and width of each forecourt down to the road.
+    // Survey plants in the same frame: metres along the walk and to its side.
+    const walks=sites.map(o=>{
+      const x=o.x+o.dx,z=o.z+o.dz;
+      const [u,v]=ring.reduce((best,p)=>hypot(p[0]-x,p[1]-z)<hypot(best[0]-x,best[1]-z)?p:best);
+      const length=hypot(x-u,z-v),dx=(x-u)/length,dz=(z-v)/length;
+      const [width,tint,bend,margin]={orange:[2.35,0xbeb6a8,0,62],terraces:[1.1,0xb69a69,1.8,22],
+        former:[1.86,0xb6a488,-.57,29],pagoda:[2.1,0xbbae96,0,54]}[o.id];
+      function point(d,r=0){
+        const t=clamp(d/length);
+        const offset=r+bend*sin(PI*t)*sin(2*PI*t);
+        return [u+d*dx-offset*dz,v+d*dz+offset*dx];
+      }
+      const path=Array.from({length:25},(_,i)=>point(length*i/24));
+      ribbon(path,width,o.id==='terraces'?.021:.017,tint);
+      return {id:o.id,point,width,depth:v-o.z-margin};
+    });
 
     // Stacked irregular sections give each ridge, crown and stem a continuous silhouette.
     function section(x,z,y,rx,rz,n,phase,rough=0){
@@ -340,6 +353,25 @@ const islandCoast=(()=>{
         base=top;
       }
     }
+    // Shallow grass-topped bunds fan out from the farm track. Each fades
+    // into grade at the ends and supports feet on the actual triangles.
+    const field=walks.find(w=>w.id==='terraces');
+    const bankLine=(i,r)=>12+10*i+2.5*sin(r*.17+i*.73)+1.6*cos(.39*r+i);
+    for(const side of [-1,1])for(let i=0;i<5;i++){
+      let last;
+      for(let j=0;j<=70;j++){
+        const r=side*(3.3+j),d=bankLine(i,r),h=.18*clamp(min(j,70-j)/4);
+        const row=[[-.69,-.03],[-.21,h],[.18,h],[.62,-.03]].map(([q,y])=>{
+          const [x,z]=field.point(d+q,r);return [x,y,z];
+        });
+        if(last)for(let k=0;k<3;k++){
+          const a=last[k],b=row[k],c=row[k+1],e=last[k+1];
+          quad(tile(a[0],a[2]),a,b,c,e,[0x817241,0x939843,0x657b34][k]);
+          slope(a,b,c);slope(c,e,a);
+        }
+        last=row;
+      }
+    }
     const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true});
     material.onBeforeCompile=s=>{
       Object.assign(s.uniforms,{grain:{value:grain},phase,tide:{get value(){return sea.position.y}}});
@@ -357,6 +389,8 @@ const islandCoast=(()=>{
             line+=step(world.y,.033)*(1.-smoothstep(.045,.078,track))*(1.-smoothstep(2.8,3.,mod(lane.y,8.)));
             diffuseColor.rgb*=.92+.38*grit.b+.14*smoothstep(0.,.56,abs(abs(track-1.85)-.82));
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.73,.56),fade*line*(.78+.4*grit.b));
+          }else if(world.y>.019){
+            diffuseColor.rgb*=.83+.37*grit.r+.15*smoothstep(.84,.95,abs(lane.x));
           }else{
             vec2 joint=abs(fract(vec2(lane.x/.715+.5*mod(floor(lane.y/.48),2.),lane.y/.48))-.5);
             diffuseColor.rgb*=1.-.29*fade*smoothstep(.47,.5,max(joint.x,joint.y));
@@ -375,7 +409,7 @@ const islandCoast=(()=>{
       s.vertexShader='uniform float wind,time;varying float leaf;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
         leaf=step(.01,abs(uv.x-.5));
         float gust=sin(position.z*.19+time*1.7)+.43*sin(position.x*.78+time*3.1);
-        transformed.x+=leaf*gust*.056*wind;
+        transformed.x+=max(leaf,step(.99,uv.y))*gust*.056*wind;
         transformed.z+=leaf*.036*wind*sin(time*2.7+position.x*.67);`);
       s.fragmentShader='varying float leaf;\n'+s.fragmentShader.replace('#include <map_fragment>',`
         vec4 spray=texture2D(map,vMapUv);
@@ -433,12 +467,42 @@ const islandCoast=(()=>{
         }
       }
     }
+    // Leave windows through the woodland, especially across the lower
+    // paddies. Keep taller growth off the road, paths and existing plantings.
+    const grasses=new Map();
+    seed=37592;
+    for(const {id,point,width,depth} of walks)for(const side of [-1,1]){
+      const bamboo=id==='former',pine=id==='pagoda',farm=id==='terraces';
+      const limit=farm?92:pine?49:36;
+      // From the bend east of the entrance the face lies across this verge.
+      const setback=farm||id==='orange'&&side>0?24:9;
+      for(let r=setback;r<limit;r+=4+rand()*7){
+        const d=9+rand()*(depth-11);
+        for(let i=0;i<(bamboo?9:4);i++){
+          const [x,z]=point(d+(rand()-.5)*6,side*(r+rand()*5));
+          if(road(x,z,4))continue;
+          const radius=bamboo?.074:pine?.21:.16,h=(pine?5:bamboo?4:2.9)+rand()*(pine?5:3);
+          trunks.push([x,z,radius]);
+          index(seeds,cell(floor(x/size),floor(z/size)),[x,z,radius,h,bamboo,pine]);
+        }
+      }
+      for(let i=0;i<depth*7;i++){
+        const r=side*(width+.48+rand()**2*limit);
+        const d=farm&&abs(r)>3.3&&abs(r)<73?bankLine(i%5,r)+rand()-.5:5.8+rand()*(depth-6);
+        const [x,z]=point(d,r);
+        // Keep a shortcut straight across the bends in the earthen track.
+        if(road(x,z,1.2)||farm&&abs(x-field.point(0)[0])<1.55)continue;
+        const h=(farm?.25:.16)+rand()*.38;
+        index(grasses,cell(floor(x/size),floor(z/size)),[x,z,h,farm]);
+      }
+    }
     function plant(a,b){
       const planting=seeds.get(cell(a,b));
-      if(!planting)return null;
+      const verge=grasses.get(cell(a,b));
+      if(!planting&&!verge)return null;
       seed=Math.imul(a,73856093)^Math.imul(b,19349663)^4133;
       const grove={xyz:[],rgb:[],uv:[]};
-      for(const [x,z,r,h,bamboo,pine] of planting){
+      for(const [x,z,r,h,bamboo,pine] of planting||[]){
         const y=elevation(x,z);
         const lean=bamboo?.035:.102,dx=(rand()-.5)*lean*h,dz=(rand()-.5)*lean*h;
         const bark=bamboo?0x738248:0x614837;
@@ -463,6 +527,17 @@ const islandCoast=(()=>{
           const a=h+j*2.3,d=rand()*2.6,u=x+d*cos(a),v=z+d*sin(a);
           const height=.46+rand()*.94;
           crown(grove,u,v,elevation(u,v)+height*.31,.72+rand()*.99,height,j?0x6d8542:0x4e693c);
+        }
+      }
+      for(const [x,z,h,farm] of verge||[]){
+        const y=elevation(x,z),tone=farm?0x98a444:0x597635;
+        if(rand()<.35)crown(grove,x,z,y+.18*h,.43,h*.85,tone);
+        for(let i=0;i<16;i++){
+          const t=i*2.4+x,u=.23*sin(t),v=.23*cos(t),k=rand(),w=.08+.13*rand();
+          const X=x+k*u,Z=z+k*v;
+          tri(grove,[X-w*v,y-.08,Z+w*u],[X+w*v,y-.08,Z-w*u],
+            [X+u,y+h*(1.2-k*.68),Z+v],i%3?tone:farm?0xc4b958:0x94a74f);
+          grove.uv.push(.5,.5,.5,.5,.5,1);
         }
       }
       const tree=bake(grove,'Grove',foliage);tree.castShadow=tree.receiveShadow=true;

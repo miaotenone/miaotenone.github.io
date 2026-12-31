@@ -73,6 +73,55 @@ test('the public beach is clear of trunks and the pine line has passable gaps be
   }
 });
 
+test('the four walks have planted shoulders but keep clear sightlines and a walkable centre from the lane',()=>{
+  const T=runInNewContext(`${source('three.min')}\nTHREE`);
+  const world=coast.build(T);
+  // Surveyed road junctions and photo landings, in metres.
+  for(const [x,z,u,v] of [[152.424,-567.152,161,-607],[495,170,495,112],[-350,619,-349,575],[-485,-393,-485,-417]]){
+    world.populate(x,z,120);
+    const trees=world.children.filter((m:any)=>m.name==='Grove');
+    const len=Math.hypot(u-x,v-z),dx=(u-x)/len,dz=(v-z)/len;
+    const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(dx,0,dz),0,len);
+    for(const offset of [-.85,0,.85])for(const h of [.24,1.45,2.1]){
+      ray.ray.origin.set(x-dz*offset,h,z+dx*offset);
+      assert.equal(ray.intersectObjects(trees).length,0,`blocked approach from ${x},${z}`);
+    }
+    const down=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0),0,18);
+    for(const side of [-1,1]){
+      const trunks=coast.trunks.filter(([a,b]:number[])=>{
+        const along=(a-x)*dx+(b-z)*dz,across=side*((b-z)*dx-(a-x)*dz);
+        return along>0 && along<len && across>0 && across<30;
+      });
+      assert.ok(trunks.length,`bare verge on side ${side} of ${x},${z}`);
+      for(const [a,b,r] of trunks){
+        assert.ok(!coast.road(a,b,r+1) && Math.abs((b-z)*dx-(a-x)*dz)>r+1.5);
+        down.ray.origin.set(a,18,b);
+        assert.ok(down.intersectObjects(trees).length,`invisible trunk at ${a},${b}`);
+      }
+      const low=new T.Raycaster(new T.Vector3(),new T.Vector3(-side*dz,0,side*dx),1.4,8);
+      let growth=0;
+      for(let i=6;i<len-4;i++){
+        low.ray.origin.set(x+i*dx,.17,z+i*dz);
+        if(low.intersectObjects(trees).length)growth++;
+      }
+      assert.ok(growth>=4,`bare path edge on side ${side} of ${x},${z}`);
+    }
+  }
+});
+
+test('the road bend facing Orange Isle has a clear view of the inscription and face',()=>{
+  const T=runInNewContext(`${source('three.min')}\nTHREE`);
+  const world=coast.build(T);
+  world.populate(173,-565,120);
+  const trees=world.children.filter((m:any)=>m.name==='Grove');
+  const eye=new T.Vector3(173,1.45,-565);
+  for(const [x,y,z] of [[150,1.38,-630],[139,22,-645],[145,22,-645],[151,22,-645]]){
+    const delta=new T.Vector3(x,y,z).sub(eye),length=delta.length();
+    const hits=new T.Raycaster(eye,delta.normalize(),0,length).intersectObjects(trees);
+    assert.ok(!hits.length,`obscured at ${hits[0]?.point.toArray()}`);
+  }
+});
+
 test('the open sea reaches the beach but never floods the courtyard, boat pond or tide staff',()=>{
   const T=runInNewContext(`${source('three.min')}\nTHREE`);
   const world=coast.build(T),sea=world.getObjectByName('Sea');
