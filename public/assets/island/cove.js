@@ -1466,7 +1466,7 @@ function makeCove(T,scene,sun,mountains={value:null},monument,terrain=islandGrou
   const standard=riverStandards(T,{yard,canvas,box,pole,ball,beam,xyz,shine,time});
   standard(-10.1,.58,4.8,-1,.14);standard(-.2,-1,4.78,1,.14);
   solid.push([-10.1,.58,.32],[-.2,-1,.32]);
-  const updateOuter=outer.build({yard,monument,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,preserve,stoneMat,sector,standard,willow,ginkgo,bamboo,blackPine,river,gallery,mineral,time});
+  const updateOuter=outer.build({yard,monument,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,preserve,stoneMat,sector,standard,willow,ginkgo,bamboo,blackPine,river,gallery,mineral,time,boxGeometry:geometries.box,poleGeometry:geometries.pole,ballGeometry:geometries.ball,rockGeometry:geometries.rock});
   let monumentCell=monument&&sectors.find(cell=>cell.part===monument.mesh);
   // 三潭印月 and 迎客松. The bay keeps the famous West Lake mark: three stone
   // lantern pagodas standing in the water, each a plinth, a drum with five lit

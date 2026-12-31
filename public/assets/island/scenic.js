@@ -1,11 +1,46 @@
 // Three small scenic isles share the outer lake: a Guilin karst garden,
-// a listening bamboo grove and a shallow wetland. They are visited from the
-// map or the road, and like Orange Isle they carry no enterable building.
+// a listening bamboo grove and a shallow wetland. They are reached by quick
+// travel from the map or search, and like Orange Isle carry no enterable
+// building. Landmark towers, pavilion, pools and signs are named scene
+// children; the remaining planting and rocks stay in the shared instance
+// batches for the same culling and LOD as the older isles.
 function scenicGarden(T,k,o){
-  const {house,id}=o,{x,z}=o,{box,ball,rock,pole,beam,xyz,span,pick,grid,solid,canvas,grassPos,grassCol,grassTip,blade,sign,stoneMat,blackPine,willow,ginkgo,bamboo}=k;
-  const {sin,cos,PI,abs}=Math;
+  const {house,id}=o,{x,z}=o,{box,ball,rock,pole,beam,xyz,span,pick,grid,solid,blade,sign,stoneMat,willow,bamboo,
+    boxGeometry,poleGeometry,ballGeometry,rockGeometry}=k;
+  const {sin,cos,PI}=Math;
   const group=new T.Group();group.name=o.label;group.position.set(x,0,house);
-  const parts={rocks:0,bamboo:0,reeds:0,water:0,structures:0,tallest:0};
+  const materials=new Map();
+  function material(color,stone=false){
+    const key=(stone?'s':'p')+color;
+    if(!materials.has(key)){
+      if(stone){const m=stoneMat.clone();m.color.setHex(color);materials.set(key,m);}
+      else materials.set(key,new T.MeshLambertMaterial({color}));
+    }
+    return materials.get(key);
+  }
+  // Direct named parts stay in the island's local group; `wx/wz` are world
+  // coordinates so the placement reads the same as the batched helpers.
+  function direct(parent,geometry,color,wx,wy,wz,w,h,d,ry=0,rx=0,rz=0,stone=false,cast=true){
+    const mesh=new T.Mesh(geometry,material(color,stone));
+    mesh.position.set(wx-x,wy,wz-house);
+    mesh.rotation.set(rx,ry,rz,'YXZ');
+    mesh.scale.set(w,h,d);
+    mesh.castShadow=cast;mesh.receiveShadow=true;
+    parent.add(mesh);return mesh;
+  }
+  const dbox=(parent,...a)=>direct(parent,boxGeometry,...a);
+  const dpole=(parent,...a)=>direct(parent,poleGeometry,...a);
+  const dball=(parent,...a)=>direct(parent,ballGeometry,...a);
+  const drock=(parent,wx,wy,wz,w,h,d,color,ry=0,rx=0,rz=0)=>
+    direct(parent,rockGeometry,color,wx,wy,wz,w,h,d,ry,rx,rz,true,false);
+  function attachSign(mesh,text,parent=group){
+    const lx=mesh.position.x-x,lz=mesh.position.z-house,clean=text.replace(/\s+/g,'');
+    mesh.parent?.remove(mesh);
+    mesh.position.set(lx,mesh.position.y,lz);
+    mesh.name='题字·'+clean;
+    mesh.userData={scenicIsland:id,scenicSign:clean};
+    parent.add(mesh);return mesh;
+  }
   const palette={
     limestone:[0x61786e,0x70877b,0x7e9384,0x566e65],
     moss:[0x5c7b58,0x6c8a63,0x4f7054],
@@ -21,17 +56,17 @@ function scenicGarden(T,k,o){
       const a=i*PI*2/count+.17*sin(i*2.7),r=.96+.08*grid(i,o.x);
       const dx=Math.cos(a)*rx*r,dz=Math.sin(a)*rz*r;
       const w=size*(.52+.42*grid(i,7)),h=.22+.36*grid(i,11),d=size*(.48+.38*grid(i,13));
-      rock(cx+dx,.06+dz*0,cz+dz,w,h,d,pick(palette.limestone),a,.06*sin(i),.05*cos(i),stoneMat);
-      parts.rocks++;
+      rock(cx+dx,.06,cz+dz,w,h,d,pick(palette.limestone),a,.06*sin(i),.05*cos(i),stoneMat);
     }
   }
-  function water(cx,cz,rx,rz){
+  function water(cx,cz,rx,rz,name){
     // A shallow mirror in the limestone garden / wetland. A pair of flattened
     // cylinders gives the pale edge and deeper teal centre in the same stone
     // palette as the estate pond.
-    pole(cx,.018,cz,rx*2,.036,rz*2,0x63867f);
-    pole(cx,.042,cz,rx*2-.5,.022,rz*2-.42,0x84a9a0);
-    parts.water++;
+    const pool=new T.Group();pool.name=name;group.add(pool);
+    dpole(pool,cx,.018,cz,rx*2,.036,rz*2,0x63867f);
+    dpole(pool,cx,.042,cz,rx*2-.5,.022,rz*2-.42,0x84a9a0);
+    return pool;
   }
   function reedClump(cx,cz,count,scale=1){
     for(let i=0;i<count;i++){
@@ -39,7 +74,6 @@ function scenicGarden(T,k,o){
       const h=span(.62,1.18)*scale;
       const root=xyz(cx+dx,0,cz+dz),tip=xyz(cx+dx+span(-.16,.16),h,cz+dz+span(-.16,.16));
       blade(root,tip,.035+.022*grid(i,3),palette.reed[i%palette.reed.length]);
-      parts.reeds++;
     }
   }
   function postSign(cx,cz,text,w=2.35){
@@ -53,21 +87,22 @@ function scenicGarden(T,k,o){
     box(mx,1.72,mz,.14,2.0,.13,palette.timber);
     box(mx,1.76,mz+.075,w+.22,.78,.1,palette.timberDark);
     box(mx,1.76,mz+.145,w,.62,.05,0x2c403c);
-    sign(mx,1.76,mz+.18,w-.08,.5,0,text,'#1f3836','#efd9a6',.26);
+    attachSign(sign(mx,1.76,mz+.18,w-.08,.5,0,text,'#1f3836','#efd9a6',.26),text);
   }
   function pavilion(cx,cz,label){
     const w=1.56,h=2.86;
+    const pav=new T.Group();pav.name='听竹亭';group.add(pav);
     for(const sx of [-1,1])for(const sz of [-1,1]){
       const px=cx+sx*w,pz=cz+sz*w;
-      pole(px,h/2,pz,.19,h,.19,palette.timber);
-      pole(px,.17,pz,.31,.18,.31,palette.stone);
-      pole(px,h-.11,pz,.24,.12,.24,palette.timberDark);
+      dpole(pav,px,h/2,pz,.19,h,.19,palette.timber);
+      dpole(pav,px,.17,pz,.31,.18,.31,palette.stone);
+      dpole(pav,px,h-.11,pz,.24,.12,.24,palette.timberDark);
       solid.push([px,pz,.24]);
     }
     for(const y of [2.25,2.72]){
       for(const s of [-1,1]){
-        box(cx+s*w,y,cz,.14,.15,w*2+.3,palette.timber);
-        box(cx,y,cz+s*w,w*2+.3,.15,.14,palette.timber);
+        dbox(pav,cx+s*w,y,cz,.14,.15,w*2+.3,palette.timber);
+        dbox(pav,cx,y,cz+s*w,w*2+.3,.15,.14,palette.timber);
       }
     }
     // A four-sided pitched tile roof: each panel rises from the eave beam to
@@ -75,43 +110,43 @@ function scenicGarden(T,k,o){
     // 攒尖 roof. Sloped faces read as a pavilion from every approach side.
     const run=w+.57,rise=1.05,length=Math.hypot(run,rise),angle=Math.atan2(rise,run),mid=rise/2;
     const y=2.73+mid;
-    box(cx,y,cz+run/2,w*2+run,.15,length,palette.tile,0,angle,0,stoneMat);
-    box(cx,y,cz-run/2,w*2+run,.15,length,palette.tile,0,-angle,0,stoneMat);
-    box(cx+run/2,y,cz,length,.15,w*2+run,palette.tile,0,0,-angle,stoneMat);
-    box(cx-run/2,y,cz,length,.15,w*2+run,palette.tile,0,0,angle,stoneMat);
-    box(cx,2.73+rise+.03,cz,.72,.14,.72,0x475750);
-    box(cx,3.21,cz,.26,.36,.26,palette.brass);
-    ball(cx,3.48,cz,.22,.26,.22,palette.brass);
-    box(cx,2.13,cz+w+.07,1.7,.55,.08,0x2b403b);
-    sign(cx,2.13,cz+w+.125,1.6,.44,0,label,'#1f3836','#efd9a6',.2);
-    parts.structures++;
+    dbox(pav,cx,y,cz+run/2,w*2+run,.15,length,palette.tile,0,angle,0,true);
+    dbox(pav,cx,y,cz-run/2,w*2+run,.15,length,palette.tile,0,-angle,0,true);
+    dbox(pav,cx+run/2,y,cz,length,.15,w*2+run,palette.tile,0,0,-angle,true);
+    dbox(pav,cx-run/2,y,cz,length,.15,w*2+run,palette.tile,0,0,angle,true);
+    dbox(pav,cx,2.73+rise+.03,cz,.72,.14,.72,0x475750);
+    dbox(pav,cx,3.21,cz,.26,.36,.26,palette.brass);
+    dball(pav,cx,3.48,cz,.22,.26,.22,palette.brass);
+    dbox(pav,cx,2.13,cz+w+.07,1.7,.55,.08,0x2b403b);
+    attachSign(sign(cx,2.13,cz+w+.125,1.6,.44,0,label,'#1f3836','#efd9a6',.2),label,pav);
   }
-  function karstPeak(cx,cz,h,w,seed){
+  function karstPeak(cx,cz,h,w,seed,parent){
+    const peak=new T.Group();peak.name='峰'+seed;parent.add(peak);
     const tiers=4;
     let y=0;
     for(let i=0;i<tiers;i++){
       const f=i/(tiers-1),tw=w*(1-.55*f),th=h*[.40,.29,.20,.13][i];
       const yy=y+th*.5;
-      rock(cx+Math.sin(seed*2+i*1.7)*w*.16,yy,cz+Math.cos(seed+i*2.1)*w*.09,tw,th,tw*.86,
-        palette.limestone[(seed+i)%palette.limestone.length],seed+i*.9,.06*Math.sin(seed+i),.08*Math.cos(seed*1.3+i),stoneMat);
+      drock(peak,cx+Math.sin(seed*2+i*1.7)*w*.16,yy,cz+Math.cos(seed+i*2.1)*w*.09,tw,th,tw*.86,
+        palette.limestone[(seed+i)%palette.limestone.length],seed+i*.9,.06*Math.sin(seed+i),.08*Math.cos(seed*1.3+i));
       y+=th*.92;
     }
     // Mossy crown and a small shoulder so the tower reads as limestone rather
     // than a grey cone.
-    ball(cx,y+.15,cz,w*.24,.34,w*.24,palette.moss[seed%palette.moss.length]);
-    rock(cx+w*.38,y*.42,cz+w*.1,w*.42,h*.28,w*.38,palette.limestone[(seed+2)%4],seed,.02,0,stoneMat);
-    parts.rocks+=2;parts.tallest=Math.max(parts.tallest,h);
+    dball(peak,cx,y+.15,cz,w*.24,.34,w*.24,palette.moss[seed%palette.moss.length]);
+    drock(peak,cx+w*.38,y*.42,cz+w*.1,w*.42,h*.28,w*.38,palette.limestone[(seed+2)%4],seed,.02,0);
   }
   if(id==='karst'){
     // 桂林山水: four narrow limestone towers behind a mirror pool, a bamboo
     // raft and a small waterfall. Park is at local (+1,+7).
     const [px,pz]=at(-1.1,-1.6);
-    water(px,pz,4.55,2.95);
+    water(px,pz,4.55,2.95,'镜池');
     rockRing(px,pz,4.8,3.15,18,.92);
-    const peaks=[[-5.5,-5.2,6.4,2.35],[-2.4,-5.6,8.4,2.65],[1.5,-5.5,7.3,2.5],[4.8,-5.0,5.5,2.1]];
-    for(let i=0;i<peaks.length;i++){
-      const [dx,dz,h,w]=peaks[i],p=at(dx,dz);
-      karstPeak(p[0],p[1],h,w,i+1);
+    const peaks=new T.Group();peaks.name='桂林山峰';group.add(peaks);
+    const towers=[[-5.5,-5.2,6.4,2.35],[-2.4,-5.6,8.4,2.65],[1.5,-5.5,7.3,2.5],[4.8,-5.0,5.5,2.1]];
+    for(let i=0;i<towers.length;i++){
+      const [dx,dz,h,w]=towers[i],p=at(dx,dz);
+      karstPeak(p[0],p[1],h,w,i+1,peaks);
       solid.push([p[0],p[1],1.18]);
     }
     // The pale fall drops from the second tower into the pool.
@@ -133,13 +168,12 @@ function scenicGarden(T,k,o){
     for(const s of [-1,1]){solid.push([px+s*1.85,pz,1.05])}
     solid.push([px,pz,1.15]);
     for(const [dx,dz,s] of [[-7.6,-.7,5.6],[6.6,-2.4,5.0]]){
-      const p=at(dx,dz);bamboo(p[0],p[1],s);parts.bamboo++;solid.push([p[0],p[1],.56]);
+      const p=at(dx,dz);bamboo(p[0],p[1],s);solid.push([p[0],p[1],.56]);
     }
     for(const [dx,dz] of [[-6.4,1.2],[6.2,2.1],[-3.4,3.4],[3.3,3.2]]){
       const p=at(dx,dz);ball(p[0],.3,p[1],.86,.62,.78,palette.moss[Math.abs(dx|0)%3]);
     }
     postSign(5.3,3.1,'桂 林 山 水');
-    parts.cloudRain=true;
   }
   if(id==='bamboo'){
     // 竹海: a listening pavilion enclosed on three sides by tall bamboo, with
@@ -153,14 +187,14 @@ function scenicGarden(T,k,o){
       [-7.0,4.8,5.2],[7.1,4.6,5.0]
     ];
     for(const [dx,dz,s] of clumps){
-      const p=at(dx,dz);bamboo(p[0],p[1],s);parts.bamboo+=2;parts.tallest=Math.max(parts.tallest,s);
+      const p=at(dx,dz);bamboo(p[0],p[1],s);
       solid.push([p[0],p[1],.58]);
     }
     for(const [dx,dz,s] of [[-3.8,3.5,.7],[3.9,3.8,.8],[-2.3,-4.2,.6],[2.5,-4.5,.64]]){
       const p=at(dx,dz);ball(p[0],.36,p[1],s*1.5,.7,s*1.25,palette.moss[Math.abs(dx|0)%3]);
     }
     for(const [dx,dz] of [[-5.9,-2.8],[5.9,-2.6],[-3.3,1.7],[3.5,1.9]]){
-      const p=at(dx,dz);rock(p[0],.22,p[1],.74,.58,.66,palette.limestone[Math.abs(dz|0)%4],dx,0,0,stoneMat);parts.rocks++;
+      const p=at(dx,dz);rock(p[0],.22,p[1],.74,.58,.66,palette.limestone[Math.abs(dz|0)%4],dx,0,0,stoneMat);
     }
     postSign(4.7,3.4,'竹 海');
   }
@@ -168,7 +202,7 @@ function scenicGarden(T,k,o){
     // 湿地: two shallow pools flank a low boardwalk and a viewing deck, with
     // reeds, willows and two resident egrets.
     const [ax,az]=at(-4.5,-1.9),[bx,bz]=at(4.4,-3.1);
-    water(ax,az,2.85,1.95);water(bx,bz,2.35,1.7);
+    water(ax,az,2.85,1.95,'浅池一');water(bx,bz,2.35,1.7,'浅池二');
     rockRing(ax,az,3.02,2.13,12,.72);rockRing(bx,bz,2.52,1.88,10,.66);
     for(const dx of [-5.65,-3.35])solid.push([x+dx,az,1.02]);
     for(const dx of [3.55,5.25])solid.push([x+dx,bz,1.0]);
@@ -199,7 +233,7 @@ function scenicGarden(T,k,o){
     ];
     for(const [dx,dz] of reedSpots){const p=at(dx,dz);reedClump(p[0],p[1],5,.88);}
     for(const [dx,dz,s] of [[-7.0,.9,5.6],[6.9,.8,5.1]]){
-      const p=at(dx,dz);willow(p[0],p[1],s);parts.tallest=Math.max(parts.tallest,s);solid.push([p[0],p[1],.6]);
+      const p=at(dx,dz);willow(p[0],p[1],s);solid.push([p[0],p[1],.6]);
     }
     // Two egrets stand at the quiet edge of the western pool.
     for(const [dx,dz,s] of [[-6.0,-3.35,.8],[-2.4,-1.05,.68]]){
@@ -212,7 +246,6 @@ function scenicGarden(T,k,o){
     }
     postSign(4.9,3.5,'湿 地');
   }
-  // Keep a compact record for the scene checker without exporting a debug API.
-  group.userData={id,parts};
+  group.userData={id};
   return group;
 }
