@@ -69,10 +69,12 @@ function scenicGarden(T,k,o){
   }
   const reedPos=[],reedCol=[];
   function reedClump(cx,cz,count,scale=1){
+    const ox=cx-x,oz=cz-house;
     for(let i=0;i<count;i++){
       const a=i*2.41+grid(i,o.z)*2,dx=Math.cos(a)*span(.12,.42)*scale,dz=Math.sin(a)*span(.12,.42)*scale;
       const h=span(.62,1.18)*scale;
-      const tx=span(-.16,.16),tz=span(-.16,.16),w=.035+.022*grid(i,3),lx=dx,ly=0,lz=dz,rx=dx+tx,ry=h,rz=dz+tz;
+      const tx=span(-.16,.16),tz=span(-.16,.16),w=.035+.022*grid(i,3),
+        lx=ox+dx,ly=0,lz=oz+dz,rx=lx+tx,ry=h,rz=lz+tz;
       const ang=Math.atan2(rx-lx,rz-lz),px=Math.cos(ang)*w*.59,pz=-Math.sin(ang)*w*.59;
       const mx=lx*.61+rx*.39,my=ly*.61+ry*.39+w,mz=lz*.61+rz*.39;
       reedPos.push(lx,ly,lz,mx-px,my,mz-pz,mx+px,my,mz+pz,mx+px,my,mz+pz,mx-px,my,mz-pz,rx,ry,rz);

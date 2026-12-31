@@ -207,6 +207,7 @@ test('Guilin, bamboo sea and wetland isles stay dry, clear and reachable', async
   const karstArea = geometry.karst.pool.size[0] * geometry.karst.pool.size[2];
   expect(karstArea, 'Guilin pool must cover a real footprint').toBeGreaterThan(35);
   expect(geometry.karst.blades, 'Guilin needs planted bamboo and reeds').toBeGreaterThan(100);
+  expect(geometry.karst.tallBlades, 'Guilin needs its tall bamboo clumps').toBeGreaterThan(100);
 
   expect(geometry.bamboo.signs.map((s: any) => s.text).sort()).toEqual(['听竹亭', '竹海']);
   expect(geometry.bamboo.signs.find((s: any) => s.text === '听竹亭').parent).toBe('听竹亭');
@@ -226,6 +227,16 @@ test('Guilin, bamboo sea and wetland isles stay dry, clear and reachable', async
   expect(geometry.wetland.reeds.length).toBe(1);
   expect(geometry.wetland.reeds[0].vertices, 'wetland reeds need real blade geometry').toBeGreaterThan(300);
   expect(geometry.wetland.reeds[0].size[1], 'wetland reeds must stand above the water').toBeGreaterThan(.5);
+  expect(geometry.wetland.reeds[0].size[0], 'wetland reeds must be spread around both pools, not collapsed at the origin').toBeGreaterThan(10);
+  expect(geometry.wetland.reeds[0].size[2], 'wetland reeds must run along the banks in depth').toBeGreaterThan(6);
+  const reedCenter = [
+    (geometry.wetland.reeds[0].min[0] + geometry.wetland.reeds[0].max[0]) / 2,
+    (geometry.wetland.reeds[0].min[2] + geometry.wetland.reeds[0].max[2]) / 2,
+  ];
+  const wetland = survey.find((isle: any) => isle.id === 'wetland');
+  expect(Math.abs(reedCenter[0] - wetland.position[0]), 'reed belt must centre on the wetland').toBeLessThan(1);
+  expect(Math.abs(reedCenter[1] - wetland.position[2]), 'reed belt must centre on the wetland').toBeLessThan(1);
+  expect(geometry.wetland.reeds[0].min[1], 'reed roots must sit at water level').toBeLessThan(.2);
 
   // Arriving at each stop through the real driver must not expose an interior door.
   for (const isle of survey) {
