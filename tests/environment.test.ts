@@ -313,3 +313,26 @@ test('disposing the environment aborts requests in flight and stops notifying', 
   const offline = await env.refresh();
   assert.equal(offline.source, 'offline');
 });
+
+test('disposing during a scheduled refresh keeps the last live reading cached', async () => {
+  const islandEnvironment = load();
+  const storage = memoryStorage();
+  let now = new Date('2026-12-31T17:50:00+08:00');
+  let pending = false;
+  const env = islandEnvironment({
+    now: () => now, storage, autoRefresh: false,
+    fetchImpl: (url: string, options: { signal: AbortSignal }) => {
+      if (!pending) return url.includes('marine-api') ? jsonResponse(tideFixture()) : jsonResponse(weatherFixture());
+      return new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+    },
+  });
+  await env.refresh();
+  assert.equal(env.source, 'live');
+  now = new Date('2026-12-31T18:05:00+08:00');
+  pending = true;
+  const refresh = env.refresh();
+  env.dispose();
+  await refresh;
+  assert.equal(env.source, 'live');
+  assert.ok(storage.getItem('dirj-environment:v1'));
+});
