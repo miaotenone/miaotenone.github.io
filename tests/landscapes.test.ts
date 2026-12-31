@@ -1,0 +1,138 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+
+const asset = (file:string) => new URL(`../public/assets/island/${file}`, import.meta.url);
+const T = runInNewContext(`${readFileSync(asset('three.min.js'), 'utf8')}\nTHREE`);
+// Text rasterisation is the only browser operation; transforms, triangulation,
+// bounds and ray tests run on the island's actual version of Three.
+const document = {createElement: () => ({getContext: () => ({
+  fillRect() {}, strokeRect() {}, fillText() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+  createLinearGradient: () => ({addColorStop() {}}), createRadialGradient: () => ({addColorStop() {}}),
+})})};
+const scripts = ['former','dong-banks','north-court','landscapes'].map(file => asset(`${file}.js`));
+const portrait = runInNewContext(scripts.map(file => readFileSync(file,'utf8')).join('\n') +
+  '\n globalThis.islandPortrait', {document, window:{}});
+
+function create(id:string, load?:()=>Promise<unknown>) {
+  assert.equal(typeof portrait, 'function', 'missing standalone islandPortrait entry point');
+  const site = portrait(T,id,load);
+  assert.ok(site.root.isGroup && site.root.position.length()===0);
+  site.update(12, .4);
+  site.root.updateMatrixWorld(true);
+  return site;
+}
+
+function clearance(site:any, x:number, z:number) {
+  let nearest=Infinity;
+  for (const [u,v,r] of site.solid) nearest=Math.min(nearest,Math.hypot(x-u,z-v)-r);
+  return nearest;
+}
+
+function checkWater(site:any, water:any) {
+  const position = water.geometry.attributes.position;
+  for (let j=0;j<position.count;j++) {
+    const x=position.getX(j), z=position.getZ(j);
+    assert.ok(clearance(site,x,z)<.5,`walkable water at ${x},${z}`);
+  }
+}
+
+for (const [id, x, z, width, back, front] of [
+  ['orange',16,38,62,-62,62], ['former',1,12,40,-40,40],
+  ['pagoda',0,65,70,-70,70], ['terraces',0,24,120,-105,30],
+] as const) {
+  test(`${id}: local scenery fits the plot and the photo stop is accessible from the south`, async () => {
+    const site = create(id);
+    await site.ready;
+    const {min,max} = new T.Box3().setFromObject(site.root);
+    assert.ok(min.x>=-width && max.x<=width && min.z>=back && max.z<=front, `${min.toArray()} to ${max.toArray()}`);
+    assert.ok(site.solid.length>0);
+    for (const [u,v,r] of site.solid) assert.ok(Math.abs(u)+r<=width && v-r>=back && v+r<=front && r>0, `${u},${v},${r}`);
+    for (let step=z;step<=front;step++) assert.ok(clearance(site,x,step)>1.5, `blocked approach at ${x},${step}`);
+    const headroom = new T.Raycaster(new T.Vector3(x,.16,z),new T.Vector3(0,1,0),0,2.5);
+    assert.equal(headroom.intersectObject(site.root,true).length,0);
+  });
+}
+
+test('Orange Isle: the 32 m carving stays in place through a late upgrade and an offline visit', async () => {
+  const {promise,resolve} = Promise.withResolvers<unknown>();
+  const site = create('orange',()=>promise);
+  const statue = site.root.getObjectByName('青年毛泽东艺术雕塑');
+  const height = () => new T.Box3().setFromObject(statue,true).max.y;
+  assert.ok(Math.abs(height()-32)<.01 && Math.abs(statue.rotation.y-.42)<1e-6);
+  assert.ok(new T.Box3().setFromObject(site.root.getObjectByName('橘子洲头 · 基座')).getSize(new T.Vector3()).x>=83);
+  // Use the real GLB position data without a network request or an image decoder.
+  const glb = readFileSync(asset('orange-isle.glb'));
+  const end = 20+glb.readUInt32LE(12), data = JSON.parse(glb.toString('utf8',20,end));
+  const accessor = data.accessors[data.meshes[0].primitives[0].attributes.POSITION];
+  const offset = end+8+(data.bufferViews[accessor.bufferView].byteOffset||0)+(accessor.byteOffset||0);
+  const positions = new Float32Array(glb.buffer,glb.byteOffset+offset,accessor.count*3);
+  const geo = new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(positions,3));
+  const near = new T.Mesh(geo,new T.MeshStandardMaterial());
+  site.root.position.set(-120,0,88);
+  resolve({near,far:near});
+  await site.ready;
+  site.root.updateMatrixWorld(true);
+  assert.equal(statue.geometry,geo);
+  assert.ok(Math.abs(height()-32)<.01 && statue.getWorldPosition(new T.Vector3()).x===-120);
+  const offline = create('orange',async()=>{throw Error('offline')});
+  await offline.ready;
+  assert.ok(Math.abs(new T.Box3().setFromObject(offline.root,true).max.y-32)<.01);
+});
+
+test('Shaoshan: the courtyard opens between two inhabited wings and the lotus pools exclude walkers', () => {
+  const site = create('former');
+  const house = new T.Box3().setFromObject(site.root.getObjectByName('故居'),true).getSize(new T.Vector3());
+  assert.ok(house.x*house.z>=550 && house.x*house.z<700 && house.y>4 && house.y<8);
+  assert.ok(clearance(site,0,0)>1.5);
+  for (const [x,z] of [[-10,0],[10,0],[0,-8],[-10,16],[13,16]]) assert.ok(clearance(site,x,z)<0);
+  checkWater(site,site.root.getObjectByName('荷塘'));
+  // Both end walls must close the roof, even at the top of the gable.
+  for (const [x,y] of [[-11.1,5.06],[9.825,4.68]]) for (const dx of [-.08,.08]) {
+    // Sample on both sides of the central triangle seam, not along its edge.
+    const ray = new T.Raycaster(new T.Vector3(x+dx,y,3.4),new T.Vector3(0,0,-1),0,.4);
+    assert.ok(ray.intersectObject(site.root.getObjectByName('故居'),true).length, `open gable at ${x+dx},${y}`);
+  }
+});
+
+test('Ling Shan Temple pagoda: a 44 m octagon stands on a solid wooded hill', () => {
+  const site = create('pagoda');
+  const tower = site.root.getObjectByName('岭山寺塔');
+  const bounds = new T.Box3().setFromObject(tower,true);
+  assert.ok(bounds.min.y>8 && Math.abs(bounds.max.y-bounds.min.y-44)<.02);
+  // A regular octagon with a 4.6 m side has an apothem of 5.55 m.
+  for (let i=0;i<8;i++) {
+    const axis = new T.Vector3(Math.sin(i*Math.PI/4),0,Math.cos(i*Math.PI/4));
+    const start = axis.clone().multiplyScalar(12); start.y=bounds.min.y+5;
+    const face = new T.Raycaster(start,axis.negate()).intersectObject(tower,true)[0];
+    assert.ok(Math.abs(12-face.distance-5.55)<.15);
+  }
+  for (const [x,z] of [[0,0],[15,18],[-22,-5],[0,38]]) assert.ok(clearance(site,x,z)<0);
+});
+
+test('Honghe: dozens of level flooded fields span the mountainside behind an impassable bank', () => {
+  const site = create('terraces');
+  const water = site.root.getObjectByName('梯田水面');
+  const size = new T.Box3().setFromObject(water).getSize(new T.Vector3());
+  assert.ok(size.x>140 && size.z>60 && size.y>22);
+  const levels = new Set<number>();
+  const {index,attributes:{position}} = water.geometry;
+  for (let i=0;i<(index?.count ?? position.count);i+=3) {
+    const y = (j:number) => position.getY(index ? index.getX(j) : j);
+    assert.equal(y(i),y(i+1)); assert.equal(y(i),y(i+2));
+    levels.add(y(i));
+  }
+  assert.ok(levels.size>=24);
+  for (let x=-64;x<=64;x+=4) for (const z of [-48,-25,-10]) assert.ok(clearance(site,x,z)<0,`hole at ${x},${z}`);
+  // From eye level the high bunds conceal the uphill mirrors. Keep a visible
+  // expanse of water right at the foot of the slope, below the viewer.
+  const eye = new T.Vector3(0,1.8,24);
+  for (const x of [-4,0,4]) {
+    const ray = new T.Raycaster(eye,new T.Vector3(x,-1.75,-11).normalize());
+    const hit = ray.intersectObject(water)[0];
+    assert.ok(hit && hit.distance<15, 'no foreground paddy at the photo stop');
+    assert.ok(clearance(site,hit.point.x,hit.point.z)<0);
+  }
+  checkWater(site,water);
+});

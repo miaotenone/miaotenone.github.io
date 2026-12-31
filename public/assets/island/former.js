@@ -1,5 +1,5 @@
 // 上屋场乡居意象。建筑以米为单位，前檐朝 +Z。
-window.formerHouse=function formerHouse(T,k){
+function formerHouse(T,k){
   'use strict';
   const pi=Math.PI, sides=[-1,1], timber=0x603621, dark=0x38231e, cedar=0x955332,
     earth=0xdfb782, stone=0x89847a, tile=0x384049;
@@ -9,7 +9,12 @@ window.formerHouse=function formerHouse(T,k){
   }
   // Batch the joinery in the local frames of the hall, wings and roof planes.
   const cube=new T.BoxGeometry(),batches=new Map();
-  const surface=new T.MeshStandardMaterial({vertexColors:true,roughness:.91});
+  const surface=k.finish('rammedEarth',`
+    vec2 p=vec2(siteP.x+.86*siteP.z,siteP.y+.06*siteP.x);
+    float age=texture2D(grain,p*.018).r*.19+texture2D(grain,p*.14).g*.26;
+    diffuseColor.rgb*=.78+age;
+    diffuseColor.rgb*=.58+.42*smoothstep(.0,.93,siteP.y+age);
+    diffuseColor.rgb*=1.-.22*smoothstep(2.1,2.76,siteP.y);`,{vertexColors:true});
   const point=new T.Vector3(),normal=new T.Vector3(),matrix=new T.Matrix4(),nm=new T.Matrix3();
   function solid(parent,geo,color,x,y,z,w,h,d,rx=0,ry=0,rz=0){
     if(!batches.has(parent))batches.set(parent,{position:[],normal:[],color:[],index:[]});
@@ -29,6 +34,7 @@ window.formerHouse=function formerHouse(T,k){
     solid(p,new T.CylinderGeometry(top,bottom,h,24),c,x,y,z,1,1,1);
   }
   function lattice(p,x,y,z,w,h,n){
+    box(p,0x271f19,x,y,z-.043,w,h,.08);
     for(const s of sides){
       box(p,timber,x+s*w/2,y,z,.075,h+.09,.095);
       box(p,timber,x,y+s*h/2,z,w+.1,.09,.12);
@@ -88,46 +94,74 @@ window.formerHouse=function formerHouse(T,k){
   function shell(p,w,d,h,rise){
     box(p,earth,0,h/2,0,w,h,d);
     box(p,stone,0,.18,0,w+.06,.36,d+.06);
-    for(let i=0;i<24;i++)box(p,earth,0,h+rise*(i+.5)/24,0,w,rise/24+.002,d*(1-i/24));
+    for(const s of sides)for(let j=0;j<2;j++){
+      const n=Math.floor(w/.53);
+      for(let i=0;i<n;i++)box(p,k.pick([0x767267,0x898679,0x888275,0x68635b]),(i+.5)*w/n-w/2,.093+.18*j,s*(d/2+.03),w/n-.018,.165,.06);
+    }
+    // A single, flush triangular gable rather than a stack of stepped slabs.
+    const gable=new T.CylinderGeometry(1,1,1,3,1,false,pi/2);
+    gable.scale(2/3,1,1/Math.sqrt(3));gable.translate(-1/6,0,0);gable.rotateZ(pi/2);
+    solid(p,gable,earth,0,h+rise/2,0,w,rise,d);
     for(const s of sides){
       box(p,timber,0,h-.13,s*d/2,w,.16,.13);
       for(let i=-1;i<=1;i++)box(p,dark,s*(w/2+.005),h+.29,i*.19,.025,.29,.085);
     }
   }
 
-  // Shared hall across the rear of the U plan.
-  const hall=group(0,0,-.98);hall.name='正堂';hall.userData.roof='tile';
-  shell(hall,9.32,4.1,2.91,1.16);roof(hall,10,4.9,2.81,1.43);
-  box(house,0xb8a58a,1.3,.1,1.28,6.79,.2,.85);
-  for(let i=0;i<2;i++)box(house,stone,0,.048+i*.064,2.08-i*.25,2.23-i*.17,.09,.32);
-  for(const x of [-1.45,1.41,4.43]){
-    pot(house,stone,x,.35,1.33,.135,.17,.3);pot(house,timber,x,1.65,1.33,.088,.1,2.39);
-    box(house,cedar,x,2.66,1.33,.34,.12,.17);
+  // 30 × 19 m envelope, ~473 m² built. The house faces north: from the
+  // courtyard the eastern (tile) side is on the viewer's LEFT.
+  const hall=group(-1,0,-10.4);hall.name='正堂';hall.userData.roof='tile';
+  shell(hall,30,10.8,3.42,2.52);roof(hall,31.1,12.55,3.04,2.92);
+  const porch=group(0,0,-6.07);
+  box(porch,0xb8a58a,-.25,.1,1.54,11.8,.2,1.15);
+  for(let i=0;i<2;i++)box(porch,stone,0,.048+i*.064,2.54-i*.29,2.42-i*.17,.09,.32);
+  for(const x of [-5.87,-3.6,-1.44,1.44,3.6,5.29]){
+    pot(porch,stone,x,.35,1.79,.145,.18,.3);pot(porch,timber,x,1.78,1.79,.095,.11,2.73);
+    box(porch,cedar,x,2.87,1.79,.38,.13,.19);
   }
+  box(porch,timber,-.25,2.99,1.79,11.8,.15,.17);
 
   // Two flanking wings turn forward from the hall to form the courtyard U.
   // East wing keeps grey tile; west wing is thatched.
-  const wingZ=1.85, wingX=3.485, wingW=4.3, wingD=2.35;
+  const wingZ=-.9,wingW=8.2;
   for(const s of [-1,1]){
-    const east=s>0, wing=group(s*wingX,0,wingZ);
+    const east=s<0,wingD=east?9.8:8.35,wing=group(east?-11.1:9.825,0,wingZ);
     wing.rotation.y=-s*pi/2;
     wing.name=east?'东厢':'西厢';
     wing.userData.roof=east?'tile':'thatch';
-    shell(wing,wingW,wingD,2.44,.82);
-    if(east)roof(wing,4.86,2.98,2.52,1.12);
-    else thatchRoof(wing,4.86,2.98,2.34,1.0);
-    const outerZ=wingD/2+.012;
-    for(const lx of [-.92,.88]){
-      lattice(wing,lx,1.42,outerZ,.78,.92,5);
-      box(wing,stone,lx,.86,outerZ+.03,.98,.1,.16);
+    const ridge=east?2.52:2.14;
+    // Meet the underside of the overhanging roof at the wall line.
+    const rise=ridge*wingD/(wingD+1.2);
+    shell(wing,wingW,wingD,2.68+ridge-rise,rise);
+    // Extend ridge into the hall's front roof to meet the higher main ridge.
+    const cap=group(-s*2.22,0,0,wing);
+    if(east)roof(cap,13.74,wingD+1.2,2.71,ridge);
+    else thatchRoof(cap,13.74,wingD+1.2,2.71,ridge);
+    for(const side of sides){
+      const windows=group(0,0,side*(wingD/2+.057),wing);
+      if(side<0)windows.rotation.y=pi;
+      for(const lx of [-2.62,2.62]){
+        lattice(windows,lx,1.54,0,.96,1.12,6);
+        box(windows,stone,lx,.91,.03,1.14,.1,.16);
+      }
+      if(side>0){
+        box(windows,dark,0,1.1,0,1.51,2.2,.09);
+        for(let j=-3;j<=3;j++)box(windows,j%2?timber:cedar,j*.19,1.05,.063,.182,2.1,.058);
+        for(const y of [.28,1.7,2.23])box(windows,dark,0,y,.12,1.53,.12,.1);
+      }
+    }
+    const gable=group(0,0,3.26);gable.position.x=wing.position.x;
+    for(const lx of [-1.94,1.94])lattice(gable,lx,1.49,0,1,1.14,7);
+    for(const sign of sides){
+      const slope=Math.atan2(2*ridge,wingD+1.2);
+      box(gable,dark,sign*(wingD+1.2)/4,2.63+ridge/2,.29,Math.hypot(wingD/2+.6,ridge),.16,.19,0,0,-sign*slope);
+      box(gable,timber,sign*(wingD/2-.12),1.54,.001,.135,2.72,.147);
+      box(gable,stone,sign*(wingD/2-.12),.18,.01,.28,.36,.24);
     }
   }
-
-  // Lattice windows on the visible hall front, clear of the doorway and wings.
-  for(const x of [-1.62,1.62]){
-    box(house,dark,x,1.57,1.083,.92,1.19,.045);lattice(house,x,1.57,1.138,.92,1.19,6);
-    box(house,stone,x,.93,1.136,1.14,.105,.24);
-  }
+  const rear=group(0,0,-15.86);rear.rotation.y=pi;
+  for(const sx of sides)for(let i=0;i<4;i++)lattice(rear,sx*(i*3.4+1.86),1.61,0,.95,1.19,6);
+  for(const x of [-4.73,-2.52,2.52,4.52])lattice(porch,x,1.54,1.135,1,1.22,6);
 
   // Warm, readable hall recess. A painted gradient panel and timber reveals
   // replace the old black void; no invented interior or extra text.
@@ -146,26 +180,20 @@ window.formerHouse=function formerHouse(T,k){
   gc.fillStyle='rgba(84,47,25,.44)';gc.fillRect(0,0,256,26);
   const glowMap=new T.CanvasTexture(glowCanvas);glowMap.colorSpace=T.SRGBColorSpace;
   const warm=new T.Mesh(new T.PlaneGeometry(1.8,2.01),new T.MeshBasicMaterial({map:glowMap}));
-  warm.name='堂屋暖光';warm.position.set(0,1.19,1.112);house.add(warm);
+  warm.name='堂屋暖光';warm.position.set(0,1.19,1.112);porch.add(warm);
   for(const s of sides){
-    box(house,0x7a4d2e,s*.965,1.19,1.11,.12,2.1,.16);
-    box(house,stone,s*.84,.075,1.36,.42,.13,.56);
+    box(porch,0x7a4d2e,s*.965,1.19,1.11,.12,2.1,.16);
+    box(porch,stone,s*.84,.075,1.36,.42,.13,.56);
   }
   for(const s of sides){
-    const leaf=group(s*.88,.2,1.1);leaf.rotation.y=s*1.12;
+    const leaf=group(s*.88,.2,1.1,porch);leaf.rotation.y=s*1.48;
     for(let i=0;i<5;i++)box(leaf,i%2?timber:0x71402a,-s*(i+.5)*.166,.98,0,.164,1.96,.07);
     for(const y of [.21,1.06,1.76])box(leaf,dark,-s*.42,y,.048,.82,.084,.042);
     box(leaf,0xc69349,-s*.71,.94,.075,.08,.145,.04);
   }
-  box(house,dark,0,2.21,1.105,2.18,.14,.23);
-  box(house,timber,0,2.48,1.15,1.39,.5,.12);
-  const canvas=document.createElement('canvas');canvas.width=600;canvas.height=200;
-  const c=canvas.getContext('2d');
-  c.fillStyle='#39251c';c.fillRect(0,0,600,200);c.strokeStyle='#bd8c51';c.lineWidth=5;c.strokeRect(8,8,584,184);
-  c.fillStyle='#ffdf95';c.textAlign='center';c.font='bold 153px KaiTi,serif';c.fillText('故 居',300,149);
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
-  const sign=new T.Mesh(new T.PlaneGeometry(1.31,.437),new T.MeshBasicMaterial({map}));
-  sign.position.set(0,2.48,1.215);house.add(sign);
+  box(porch,dark,0,2.21,1.105,2.18,.14,.23);
+  box(porch,timber,0,2.57,1.15,2.38,.59,.12);
+  k.sign(0,2.57,-4.848,2.31,.54,0,'毛泽东同志故居','#221817','#ffda83');
   for(const [p,b] of batches){
     const geo=new T.BufferGeometry();
     for(const key of ['position','normal','color'])geo.setAttribute(key,new T.Float32BufferAttribute(b[key],3));
@@ -173,92 +201,97 @@ window.formerHouse=function formerHouse(T,k){
     mesh.castShadow=mesh.receiveShadow=true;p.add(mesh);
   }
   return house;
-};
+}
 
-// The front garden of the former residence: two adjacent lotus ponds and a
-// deliberate bamboo/pine backdrop. All coordinates here are world space.
-window.formerGrounds=function formerGrounds(T,k,o,house){
-  'use strict';
-  const pi=Math.PI, ponds=[[-5.5,6.65],[-10.6,6.65]],a=2.25,b=1.15,rim=1.04;
-  function hash(i,j){let n=(i|0)*374761393+(j|0)*668265263;n=(n^(n>>>13))*1274126177;return ((n^(n>>>16))>>>0)/4294967296}
-  const waterMat=new T.MeshStandardMaterial({color:0x35645f,roughness:.12,metalness:.12});
-  waterMat.customProgramCacheKey=()=>'former-pond';
-  waterMat.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{silt:{value:k.mineral},wind:k.time});
-    s.vertexShader='varying vec3 pondP;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      pondP=(modelMatrix*vec4(transformed,1.)).xyz;`);
-    s.fragmentShader='uniform sampler2D silt;uniform float wind;varying vec3 pondP;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      vec4 ripple=texture2D(silt,pondP.xz*vec2(.11,.29)+wind*.012);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.73,.69),(ripple.r-.4)*.34+.22);
-      diffuseColor.rgb+=vec3(.07,.08,.07)*smoothstep(.62,.82,ripple.g);`);
-  };
-  const rimMat=new T.MeshStandardMaterial({color:0x7d745c,roughness:.94});
-  const pondGroups=ponds.map(([lx,lz],i)=>{
-    const g=new T.Group();g.name=i?'荷塘二':'荷塘一';g.position.set(lx,0,lz);house.add(g);
-    const bankGeo=new T.CircleGeometry(1,48);bankGeo.rotateX(-pi/2);
-    const bank=new T.Mesh(bankGeo,rimMat);
-    bank.scale.set(a*rim,1,b*rim);bank.position.y=.03;bank.receiveShadow=true;g.add(bank);
-    const waterGeo=new T.CircleGeometry(1,48);waterGeo.rotateX(-pi/2);
-    const water=new T.Mesh(waterGeo,waterMat);
-    water.scale.set(a,1,b);water.position.y=.058;water.receiveShadow=true;g.add(water);
-    // Walkers stay out of the ponds; the approach and park poses remain clear.
-    for(const dx of [-.56,.56])k.solid.push([o.x+lx+dx,o.house+lz,1.38]);
-    return g;
-  });
-  // One instanced mesh for leaves and one for the pale lotus flowers.
-  const leafGeo=new T.CircleGeometry(.17,9);leafGeo.rotateX(-pi/2);
-  const leafMat=new T.MeshStandardMaterial({roughness:.72,side:T.DoubleSide});
-  const leaves=[];
-  const flowerGeo=new T.IcosahedronGeometry(.5,1);
-  const flowerMat=new T.MeshStandardMaterial({color:0xf4cdd0,roughness:.55,emissive:0x3a2426,emissiveIntensity:.12});
-  const flowers=[];
-  for(let p=0;p<ponds.length;p++){
-    const [lx,lz]=ponds[p];
-    for(let j=0;j<16;j++){
-      const h1=hash(j+17*p,41),h2=hash(j+29*p,83);
-      const u=(h1*2-1)*.74,v=(h2*2-1)*.68;
-      if(u*u+v*v>1.02)continue;
-      const x=lx+u*a,z=lz+v*b,r=.7+.55*hash(j,7+p);
-      leaves.push({x,z,y:.078,rot:hash(j,3)*6.28,s:r,p});
-      if(j%5===0)flowers.push({x:x+.09,z:z+.04,y:.19,s:.17+.05*hash(j,11),p});
+function formerGrounds(T,k){
+  const {yard,solid,span,pick,beam,rock,puff,tree,box}=k,{sin,cos,PI}=Math;
+  yard.add(formerHouse(T,k));
+  // Overlapping smaller perimeter circles keep the inside corners of the
+  // courtyard usable, without a single bounding disc across the doorway.
+  function walls(left,right,back,front){
+    for(let x=left+1;x<right;x+=2)for(let z=back+1;z<front;z+=2)solid.push([x,z,1.46]);
+  }
+  walls(-16,14,-15.8,-4.4);walls(-16,-6.2,-5,3.2);walls(5.65,14,-5,3.2);
+  const earth=k.finish('courtyard',`
+    vec2 p=siteP.xz;
+    vec2 grainy=texture2D(grain,p*.2).rg;
+    float wear=texture2D(grain,p*.006).b;
+    float hall=smoothstep(-5.,-2.9,p.y);
+    float wall=smoothstep(-.2,1.81,max(p.y-3.26,5.96-abs(p.x+.27)));
+    diffuseColor.rgb*=.51+.29*grainy.r+.27*wear+.37*texture2D(grain,p*.026).r;
+    diffuseColor.rgb*=.56+.44*min(hall,wall);`);
+  box(-1,-.07,-3,32.5,.2,22,0xb9a17c,0,0,0,earth);
+  box(1,-.065,23,4.5,.19,31,0xa48c67);
+  for(let i=0;i<15;i++){
+    box(1,.033,9+i*2,3.75,.034,1.97,pick([0xb6aa90,0xc3b69c,0xc1ab8d]));
+  }
+  // Flat drainage stones under the front eaves, with dark joints against
+  // the light compacted clay, and a narrow vegetable garden to the east.
+  for(let i=0;i<29;i++){
+    const x=-15.6+i*1.03;
+    if(x< -6.03||x>5.54)box(x,.046,3.51,1.01,.061,.44,pick([0x797463,0x8c8270,0x878574]));
+  }
+  for(let j=0;j<6;j++){
+    const x=-18.2-j*.57;
+    box(x,.082,.72,.54,.19,9.2,0x685139);
+    for(let i=0;i<23;i++)puff(x,.32,i*.39-3.65,.61,span(.34,.62),.61,pick([0x758833,0x598d43,0x558137]));
+  }
+  for(let j=0;j<4;j++)solid.push([-19.54,-2.84+2.31*j,1.96]);
+  // Two adjoining ponds beyond the threshing yard. The small lotus pond is
+  // crowded with leaves; leave the larger pool mostly open to the sky.
+  const water=k.surface('荷塘',k.water),rim=k.surface('塘岸');
+  for(const [cx,cz,a,b,plants] of [[-12,16,9,7,329],[15,17,10.5,8,105]]){
+    const mid=water.vertex([cx,.065,cz],0x4a8179);
+    let prev,inside,outside;
+    for(let j=0;j<=96;j++){
+      const t=PI*j/48,r=1+.024*sin(t*5)+.033*cos(3*t);
+      const x=cx+r*a*cos(t),z=cz+r*b*sin(t);
+      const v=water.vertex([x,.065,z],0x284d38),i=rim.vertex([x,.063,z],0x64523b);
+      const o=rim.vertex([x+.61*cos(t),.045,z+.61*sin(t)],0x96855b);
+      if(j){water.quad(mid,mid,v,prev);rim.quad(inside,i,o,outside)}
+      prev=v;inside=i;outside=o;
+      rock(x+.23*cos(t),.072,z+.23*sin(t),span(.62,1.04),span(.19,.42),.65,pick([0x746953,0x877861,0x908475]),-t+PI/2);
+      for(let q=0;q<5;q++){
+        const f=span(.51,.95),u=x+f*cos(t)+span(-.27,.27),v=z+f*sin(t)+span(-.27,.27);
+        puff(u,.11,v,.64,span(.31,.68),.57,pick([0x618329,0x7d9532,0x658641]));
+        if(q%2===0)rock(u,.3,v,.13,.14,.14,pick([0xffdeb2,0xeeb33f,0xe9aa64]));
+      }
+      if(j%4===0)solid.push([x-1.2*cos(t),z-1.2*sin(t),1.72]);
+    }
+    for(const d of [-1,1])solid.push([cx+(a-b)*d,cz,b*.99]);
+    for(let j=0;j<plants;j++){
+      const t=span(0,2*PI),r=span(cx<0?.1:.59,.95),x=cx+r*a*cos(t),z=cz+r*b*sin(t),h=span(.11,.41);
+      beam([x,.06,z],[x+.07,h,z],.02,0x6f8944);
+      rock(x+.07,h,z,.56,.08,.54,pick([0x498352,0x648f3e,0x729b51,0x37683c]),t,span(-.3,.3));
+      if(j%9)continue;
+      beam([x,.06,z],[x,h+.21,z],.018,0x6c8033);
+      for(let l=0;l<8;l++){
+        const q=l*PI/4;
+        rock(x+.069*sin(q),h+.24,z+.069*cos(q),.12,.145,.081,l%2?0xe696a2:0xf8cbd2,q,.72);
+      }
+      rock(x,h+.27,z,.106,.09,.105,0xffc050);
     }
   }
-  const leafMesh=new T.InstancedMesh(leafGeo,leafMat,leaves.length);leafMesh.name='荷叶';
-  const m=new T.Matrix4(),q=new T.Quaternion(),pos=new T.Vector3(),sc=new T.Vector3(),col=new T.Color();
-  leaves.forEach((l,i)=>{
-    q.setFromAxisAngle(new T.Vector3(0,1,0),l.rot);
-    m.compose(pos.set(l.x,l.y,l.z),q,sc.set(l.s,1,l.s));
-    leafMesh.setMatrixAt(i,m);
-    leafMesh.setColorAt(i,col.set(l.p?0x4d7c52:0x568760).multiplyScalar(.82+.28*hash(i,19)));
-  });
-  leafMesh.receiveShadow=true;house.add(leafMesh);
-  const flowerMesh=new T.InstancedMesh(flowerGeo,flowerMat,flowers.length);flowerMesh.name='荷花';
-  flowers.forEach((f,i)=>{
-    m.compose(pos.set(f.x,f.y,f.z),q.identity(),sc.set(f.s,f.s*.72,f.s));
-    flowerMesh.setMatrixAt(i,m);
-    flowerMesh.setColorAt(i,col.set(i%3?0xf3c6cb:0xf7dcd8));
-  });
-  flowerMesh.castShadow=true;house.add(flowerMesh);
-
-  // Planted backdrop stays behind the hall; seeding is isolated so other
-  // islands keep their original deterministic planting sequence.
-  const bambooLocal=[[-6.8,-6.2],[-3.4,-7.2],[.1,-6.3],[3.6,-7.3],[6.9,-6.1]];
-  const pineLocal=[[-8.2,-8.4],[-3,-9],[1.8,-8.8],[7.2,-8.3]];
-  const world=([lx,lz])=>[o.x+lx,o.house+lz];
-  house.userData.backdrop={
-    bamboo:bambooLocal.map(world),
-    pines:pineLocal.map(world),
-  };
-  k.preserve(()=>{
-    bambooLocal.forEach(([lx,lz],i)=>{
-      const x=o.x+lx,z=o.house+lz;
-      k.bamboo(x,z,3.6+.22*i+(i%2?.18:0));
-      k.solid.push([x,z,.52]);
-    });
-    pineLocal.forEach(([lx,lz],i)=>{
-      const x=o.x+lx,z=o.house+lz;
-      k.blackPine(x,z,4.5+.22*i,.12*(i%2?1:-1));
-      k.solid.push([x,z,.46]);
-    });
-  });
-};
+  water.bake();rim.bake();
+  for(let j=0;j<61;j++){
+    const a=-1.87+j*.062,r=span(23,31),x=r*sin(a),z=-r*cos(a);
+    if(Math.abs(x)<19&&z>-18)continue;
+    tree(x,0,z,span(8,15),j%3!==0);solid.push([x,z,.53]);
+  }
+  for(const s of [-1,1])for(let j=0;j<=9;j++){
+    const x=s*span(21,25),z=j*2.4-16;solid.push([x,z,.76]);
+    for(let cane=0;cane<7;cane++){
+      const u=x+span(-.7,.7),v=z+span(-1,1),h=span(5,9),tilt=span(-.8,.8);
+      beam([u,0,v],[u+tilt,h,v],.08,pick([0x657e3c,0x929c46,0x527427]));
+      for(let i=0;i<9;i++){
+        const f=span(.44,1),a=span(0,6.28),X=u+f*tilt,Y=f*h;
+        beam([X,Y,v],[X+sin(a),Y+.49,v+cos(a)],.026,0x56652b);
+        rock(X+sin(a),Y+.49,v+cos(a),.54,.19,1.25,pick([0x53772b,0x89a140,0x628c41]),a,-.21);
+      }
+    }
+    puff(x,.38,z,3.5,1.5,2.9,0x527838);
+  }
+  for(const s of [-1,1])for(let j=0;j<16;j++){
+    const x=s*span(27,33),z=span(6,32);tree(x,0,z,span(5,10));solid.push([x,z,.39]);
+  }
+}

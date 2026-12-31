@@ -1,297 +1,166 @@
-// A shared woven sunrise motif appears on the road standards and in stone inlay.
-function riverStandards(T,{yard,canvas,box,pole,ball,beam,xyz,shine,time}){
-  const {PI,sin,cos}=Math,red=0xab2717,gold=0xd9a644,black=0x243337;
-  const g=canvas(384,768);
-  const silk=g.createLinearGradient(0,0,384,0);
-  for(const [i,c] of [[0,'#98110b'],[.19,'#dc200f'],[.58,'#e3341b'],[.91,'#bb190f'],[1,'#881208']])silk.addColorStop(i,c);
-  g.fillStyle=silk;g.fillRect(0,0,384,768);
-  for(let i=0;i<768;i+=3){g.fillStyle='#eab14a14';g.fillRect(0,i,384,1)}
-  g.strokeStyle=g.fillStyle='#ffd77e';g.lineWidth=5;g.strokeRect(12,12,360,744);
-  g.lineWidth=2;g.strokeRect(22,22,340,724);
-  for(const x of [36,348])for(const y of [39,729]){
-    g.save();g.translate(x,y);g.scale(x>192?-1:1,y>384?-1:1);g.lineWidth=5;
-    g.stroke(new Path2D('M0 86V0H86V25H61V12H22V46H36V33H48V59H14V86Z'));g.restore();
-  }
-  g.save();g.translate(192,325);sunOnWaves(g);
-  for(let j=0;j<3;j++)for(let i=-3;i<=3;i++){
-    g.beginPath();g.arc(i*43+(j%2)*19,266+j*22,18,PI,PI*2);g.stroke();
-  }
-  g.restore();
-  const map=new T.CanvasTexture(g.canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  const silkMat=new T.MeshStandardMaterial({map,side:T.DoubleSide,roughness:.54,metalness:.08,emissiveMap:map,emissive:0x95684a,emissiveIntensity:.5});
-  silkMat.userData.cutaway=true;
-  silkMat.onBeforeCompile=s=>{
-    s.uniforms.clothTime=time;
-    s.vertexShader=`uniform float clothTime;\n`+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      float drop=1.-uv.y,phase=clothTime*2.25+modelMatrix[3].x+5.*uv.y;
-      transformed.x+=drop*(.11+.10*sin(phase));
-      transformed.z+=drop*(.1*sin(phase+uv.x*4.)+.16*cos(phase*.65))+.027*cos(uv.x*19.);
-      transformed.y+=drop*.044*cos(uv.x*12.+phase);`);
-    s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-      diffuseColor.rgb*=.92+.13*sin(vMapUv.x*19.+vMapUv.y*2.);`);
-  };
-  const cloth=new T.PlaneGeometry(1.06,2.12,16,23);cloth.translate(0,-1.06,0);
-  return (x,z,h=4.95,side=1,angle=0)=>{
-    const p=(u,y,v=0)=>xyz(x+u*cos(angle)+v*sin(angle),y,z-u*sin(angle)+v*cos(angle));
-    for(const [y,w,d,c] of [[.12,.82,.24,0x767871],[.34,.61,.27,0xaaa799],[.5,.68,.09,0xe2cfac],[.69,.44,.32,black]])pole(x,y,z,w,d,w,c);
-    pole(x,h/2,z,.156,h,.156,red);
-    for(const y of [.87,.97,h-.67,h-.2,h-.06])pole(x,y,z,.203,.065,.203,gold);
-    ball(x,h+.12,z,.29,.35,.29,gold);pole(x,h+.32,z,.063,.31,.063,gold);
-    beam(p(-.19*side,h-.19),p(1.42*side,h-.19),.088,black,'pole');
-    beam(p(.01,h-.67),p(.51*side,h-.21),.051,gold);
-    const tip=p(1.46*side,h-.19);ball(tip.x,tip.y,tip.z,.165,.165,.165,gold,0,0,0,shine);
-    const sheet=new T.Mesh(cloth,silkMat);sheet.rotation.y=angle;sheet.position.copy(p(.78*side,h-.23,.055));sheet.receiveShadow=true;yard.add(sheet);
-  };
-}
-
-// Woodcut used for both the court standards and the red mainsails.
-function sunOnWaves(g){
-  for(let i=0;i<19;i++){
-    const a=-Math.PI/2+i*Math.PI/18;g.save();g.rotate(a);g.beginPath();g.moveTo(-5,-70);g.lineTo(0,-(i%2?110:139));g.lineTo(5,-70);g.fill();g.restore();
-  }
-  g.beginPath();g.arc(0,0,58,Math.PI,2*Math.PI);g.fill();
-  g.lineWidth=8;g.lineCap='round';
-  for(let i=0;i<4;i++){
-    g.beginPath();g.moveTo(-139,16+22*i);
-    for(let j=0;j<6;j++)g.quadraticCurveTo(-116+j*46,16+22*i+(j%2?-13:13),-93+j*46,16+22*i);
-    g.stroke();
-  }
-  g.lineWidth=4;g.beginPath();g.arc(0,0,150,-.88,Math.PI+.88);g.stroke();
-}
-
-// The carved floor has its own texel density. Keeping it independent of the
-// island canvas lets the radial stone joints meet without rectangular grout.
-function courtSeal(T,canvas,id){
-  const g=canvas(768),turn=Math.PI*2;
-  const [clay,ink,light]=({sunrise:['#bb2e15','#692114','#f8c666'],opera:['#a3261e','#581d22','#f5af4f'],
-    granary:['#bc7930','#733b19','#f1c877'],silk:['#25695c','#114044','#e4ae56']})[id];
-  const circle=(r,color,width)=>{g.beginPath();g.arc(0,0,r,0,turn);g.strokeStyle=color;g.lineWidth=width;g.stroke()};
-  g.translate(384,384);g.fillStyle='#534335';g.fillRect(-384,-384,768,768);
-  circle(326,ink,82);circle(223,clay,164);
-  for(let j=0;j<32;j++){
-    g.save();g.rotate(j*turn/32);
-    const blade=new Path2D('M-14 146 Q1 176 -27 297 L27 297 Q-1 176 14 146 Z');
-    g.fillStyle=j%2?light:clay;g.fill(blade);g.strokeStyle='#562b1a';g.lineWidth=1.6;g.stroke(blade);
-    g.strokeStyle=j%2?'#fff0b2':'#dc8242';g.lineWidth=2;
-    g.stroke(new Path2D('M0 195 L-12 283 L12 283 Z'));
-    // Interlocking 回纹 cut from the brass edge, one joint per sector.
-    g.strokeStyle=light;g.lineWidth=5;g.stroke(new Path2D('M-34 319 H15 V344 H-11 V333 H4 M-34 357 H30 V319 H34'));
-    g.fillStyle='#221f1b';g.fillRect(-1,366,2,16);g.restore();
-  }
-  circle(73,ink,146);
-  for(const r of [376,366,309,301,145,136]){circle(r+2,'#472917',6);circle(r,light,4)}
-  g.scale(.78,.78);g.fillStyle=g.strokeStyle='#ffda83';sunOnWaves(g);
-  const map=new T.CanvasTexture(g.canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
-  return map;
-}
-
-function northernCourt(T,k,o,g,road,coast){
-  const {x,house,id}=o,{box,ball,pole,beam,xyz,lantern,standard,solid,willow,ginkgo,blackPine,bamboo}=k;
-  const {sin,cos,PI,abs}=Math,ink=0x203532,gold=0xd5a046,red=0xb2301d;
-  const sun=id==='sunrise',harvest=id==='granary',theatre=id==='opera';
-  function shadow(a,b,w,h){
-    g.save();g.translate(a,b);g.scale(w,h);const grad=g.createRadialGradient(0,0,0,0,0,1);
-    grad.addColorStop(0,'#172b23c9');grad.addColorStop(1,'#18292400');g.fillStyle=grad;g.fillRect(-1,-1,2,2);g.restore();
-  }
-  for(const s of [-1,1]){
-    const a=x+s*7.11,b=house+3.36;
-    standard(a,b,sun?6.61:5.13,s,-s*.16);solid.push([a,b,.42]);shadow(a,b,1.28,.97);
-    const u=x+s*(harvest?7.35:9.8),v=house-3.65;
-    if(harvest)blackPine(u,v,5.8,-s*.84);
-    else if(sun||theatre)ginkgo(u,v,sun?8.6:6.4);
-    else willow(u,v,6.81);
-    solid.push([u,v,.69]);shadow(u,v,4.43,3.75);
-    const tx=x+s*7,tz=house-7.42;
-    bamboo(tx,tz,6.18);solid.push([tx,tz,.51]);shadow(tx,tz,3.21,2.54);
-    // A pair of incense-coloured stone lanterns on the upper court.
-    for(let j=0;j<3;j++){
-      const px=x+s*(6.06+j*2.09),pz=house+12.42+.35*j;
-      if(road(px,pz)<3.66)continue;
-      pole(px,.12,pz,.67,.24,.67,ink);pole(px,.36,pz,.39,.43,.39,0x887e69);pole(px,.59,pz,.54,.1,.54,gold);
-      lantern(px,.63,pz,.93);solid.push([px,pz,.29]);shadow(px,pz,.97,.66);
+// Honghe Hani: water from the ridge forest is divided across tiny, individually
+// level paddies. Shared contour vertices close the embankments even where the
+// two ends turn sharply downhill. Distances and water elevations are in metres.
+function riceTerraces(T,k){
+  const {sin,cos,PI,abs,max}=Math;
+  const {span,pick,solid,surface,puff,tree}=k;
+  const soil=surface('梯田田埂'),water=surface('梯田水面',k.water);
+  const stems=[],tints=[],crew=[],color=new T.Color();
+  function clump(x,y,z,h,c,lean){
+    color.set(c);
+    for(let i=0;i<3;i++){
+      const a=lean+i*2.1,b=cos(a)*.042,d=sin(a)*.042;
+      stems.push(x-b,y,z-d,x+b,y,z+d,x+d*5,y+h*(i===0?1:.74),z-b*5);
+      for(const f of [.42,.69,1.42])tints.push(color.r*f,color.g*f,color.b*f);
     }
-    if(sun){
-      for(let j=0;j<9;j++){
-        const u=x+s*(8.84+j*1.56),v=house+1.37;
-        if(road(u,v)<3.2)continue;
-        pole(u,.58,v,.36,1.16,.36,0xd1c8ab);pole(u,1.13,v,.42,.145,.42,0x807f72);ball(u,1.32,v,.32,.33,.32,gold);
-        solid.push([u,v,.23]);shadow(u,v,.93,.62);
-        if(j<8&&road(u+1.56*s,v)>3.2){
-          for(const y of [.3,.96])box(u+.78*s,y,v,1.56,.15,.21,0xd6cfba);
-          for(const t of [.38,.78,1.18])pole(u+t*s,.64,v,.148,.66,.148,0xa59c81);
-          if(j%3===0)standard(u,v-.46,4.96,s);
+  }
+  const tiers=33,n=192,heights=[.32];
+  for(let i=1;i<tiers;i++)heights.push(heights[i-1]+span(.44,1.33));
+  // The folds drift both along and across the slope. The distance between
+  // neighbours always stays positive; fields get wider inside the gullies.
+  function contour(i,j){
+    const t=i/tiers,u=j/n,x=(u-.5)*174;
+    const fold=6.1*sin(x*.104+2.6*t)+3.5*sin(x*.213-3.2*t)+1.8*cos(x*.42+4.4*t);
+    const bowl=13*(x/87)**2;
+    return [x,1+bowl+fold-76*t+.86*sin(i*.91+x*.072)+2.7*cos(t*8+x*.08)];
+  }
+  const seeded=[0x8caa45,0x70983c,0x5b8b35,0xaaaf42,0xbe9e40],flooded=[0x5b978d,0x89b8b6,0x6ba8b3,0x8db6bd,0xb3bd99,0x78a096];
+  const crewSites=[[0,91,'plant'],[1,99,'hoe'],[2,84,'plant'],[4,108,'cut'],[7,96,'plant'],[10,115,'hoe'],[12,72,'cut'],[15,100,'plant']];
+  const edge=[[],[]],lines=Array.from({length:tiers+1},(_,i)=>Array.from({length:n+1},(_,j)=>contour(i,j)));
+  // Resolve the narrowest tongues first, then shear the entire valley. Never
+  // allow neighbouring depths to swap, even at the tightest switchbacks.
+  for(let j=0;j<=n;j++)for(let i=0;i<=tiers;i++){
+    const p=lines[i][j];
+    if(i)p[1]=Math.min(p[1],lines[i-1][j][1]-.87);
+    p[0]+=2.3*sin(p[1]*.19)+1.6*cos(p[1]*.097);
+  }
+  function join(strip,prev,row){
+    if(prev)for(let i=1;i<row.length;i++)strip.quad(prev[i-1],row[i-1],row[i],prev[i]);
+    return row;
+  }
+  // The last, widest paddy receives the runoff from the higher fields. A
+  // curved strip of rushes at the foot makes its shoreline legible on foot.
+  let wet,verge;
+  const front=[];
+  for(const [j,[x,z]] of lines[0].entries()){
+    const basin=max(0,1-(x/39)**2),near=z+(17.7+1.11*sin(x*.41)-z)*basin;
+    front.push([x,near]);
+    if(!basin){wet=verge=null;continue}
+    const y=.052;
+    wet=join(water,wet,[water.vertex([x,y,near],0x4b7357),water.vertex([x,y,z+(near-z)*.75],0x69a9a3),
+      water.vertex([x,y,z+(near-z)*.28],0x9dcacc),water.vertex([x,y,z],0x446760)]);
+    verge=join(soil,verge,[soil.vertex([x,y,near],0x584b2b),soil.vertex([x,.17,near+.21],0x989141),
+      soil.vertex([x,-.08,near+.85],0x658032)]);
+    for(let q=0;q<9;q++){
+      const t=span(-.35,.35);
+      clump(x+t,.08,near+.19+t*.25,span(.06,.33),pick([0x90a347,0xb3ae58,0x61973d]),q);
+    }
+    if(abs(x)>7&&j%3===0)puff(x,.18,near+.27,1.46,span(.57,1.17),1.5,0x5d7b34);
+  }
+  for(let i=0;i<tiers;i++){
+    const y=heights[i],lo=i?heights[i-1]:-.12;
+    const worker=crewSites.find(([level])=>level===i);
+    let bank,mirror,crop,field,count=0;
+    for(let j=0;j<=n;j++){
+      const [x,z]=lines[i][j],[u,v]=lines[i+1][j];
+      const at=(f,h=y)=>[x+f*(u-x),h,z+f*(v-z)];
+      const lip=.075+.037*sin(j*.27+i*.71),turf=pick([0x869743,0x8f9541,0x73833a]);
+      // A steep earthen riser with a narrow undulating grass crown. The top
+      // shrinks to a hairline along deep curves instead of a rigid riser.
+      const moss=sin(i*.8+j*.21)+cos(j*.56+i*.47)>.33;
+      bank=join(soil,bank,[soil.vertex(at(0,lo),moss?0x4f682e:0x59472a),soil.vertex(at(.047,y-.14),moss?0x829835:0xa38045,span(.74,1.21)),
+        soil.vertex(at(.08,y+lip),turf),soil.vertex(at(.17,y+lip-.01),0xb0a658),soil.vertex(at(.21),0x777639)]);
+      const start=count--<=0;
+      if(start){
+        count=Math.floor(span(8,26));crop=span()<.35?pick(seeded):null;
+        field=crop||pick(flooded);
+        // Separate parcels within a contour by a small cross-dike.
+        if(j!==0&&j!==n){
+          const dx=u-x,dz=v-z;
+          const [X,Y,Z]=at(.59);
+          k.box(X,Y+.043,Z,.22,.12,.83*Math.hypot(dx,dz),0x8c8a48,Math.atan2(dx,dz));
         }
       }
-    }
-    if(theatre){
-      // Two arcs of suspended silk lanterns fan away from the stage.
-      const end=x+s*15.55;
-      pole(end,2.36,b,.147,4.72,.147,red);solid.push([end,b,.18]);shadow(end,b,.84,.57);
-      let prev=xyz(a,4.72,b);
-      for(let j=1;j<=11;j++){
-        const t=j/11,y=4.72-1.35*sin(t*PI),u=a+(end-a)*t,cur=xyz(u,y,b);
-        beam(prev,cur,.024,ink);prev=cur;if(j===11)break;
-        pole(u,y-.11,b,.046,.22,.046,gold);ball(u,y-.45,b,.54,.61,.54,0xd42310);
-        for(const h of [.17,.74])pole(u,y-h,b,.27,.068,.27,gold);
-        pole(u,y-.89,b,.048,.275,.048,red);
+      const row=[water.vertex(at(.21),field,.68),water.vertex(at(.54),field,1.08),water.vertex(at(1),field,.6)];
+      mirror=join(water,mirror,row);
+      if(j===0||j===n){
+        const side=edge[j===0?0:1];
+        side.push(at(0,lo),at(.08,y+lip),at(.21,y+.1),at(1,y+.1));
       }
-    }
-  }
-  if(harvest)riceTerraces(T,k,o);
-}
-
-function riceTerraces(T,k,o){
-  const {yard,solid,grid,grassPos,grassCol,grassTip}=k,{sin,cos,PI,min,max,abs}=Math;
-  const workers=[],soil={p:[],c:[]},water={p:[],c:[]},colors=new Map();
-  function color(hex){
-    if(!colors.has(hex))colors.set(hex,new T.Color(hex));
-    return colors.get(hex);
-  }
-  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-  function quad(batch,a,b,c,d,y,h,hex){
-    const col=color(hex);
-    for(const [v,height] of [[a,y],[b,y],[c,h],[a,y],[c,h],[d,h]]){
-      batch.p.push(v[0],height,v[1]);batch.c.push(col.r,col.g,col.b);
-    }
-  }
-  // A Hani hillside section: ten narrow mirror paddies climb ~7.6 m behind the
-  // granary and four low paddies step down toward the water. Retaining faces
-  // are waist-to-chest height earth banks, not tall dark slabs.
-  const northStarts=[9,9.3,9.6,9.85,10.1,10.35,10.6,10.85,11.1,11.35,11.6];
-  const northEnds=[26,29,30,30.2,30,29.8,29,26.7,24.3,21.8,19];
-  const northWidths=[1.4,1.5,1.6,1.65,1.65,1.6,1.55,1.45,1.35,1.25];
-  const northHeights=[.62,1.42,2.26,3.12,3.96,4.78,5.58,6.34,7.02,7.64];
-  // The south paddies follow the dry pockets between the north-loop detour
-  // and the shore. Their ends taper with the coast, and the east arm shears
-  // inward as it descends toward the water.
-  const southStarts={'-1':[12,11.8,11,10,8.6],'1':[25.7,21.4,16.6,11.3,6.3]};
-  const southEnds={'-1':[25.4,23.9,21.6,15.4,14.1],'1':[26.5,24.4,21.6,19,13.7]};
-  const southWidths=[1.5,1.55,1.55,1.5];
-  const southHeights=[.48,.94,1.38,1.78];
-  function blade(x,y,z,u,h,v,w,c,bend=0,tip=1){
-    const {r,g,b}=color(c);
-    grassPos.push(x-w,y,z-w*.42,x+w,y,z+w*.42,u,h,v);
-    grassCol.push(r*.57,g*.56,b*.44,r*.85,g*.82,b*.69,r*1.19,r*1.17,b*1.08);
-    grassTip.push(bend,bend,tip);
-  }
-  for(const s of [-1,1])for(const south of [false,true]){
-    const widths=south?southWidths:northWidths,heights=south?southHeights:northHeights,
-      starts=south?southStarts[s]:northStarts,endsArr=south?southEnds[s]:northEnds;
-    const depth=[0];for(let i=0;i<widths.length;i++)depth.push(depth[i]+widths[i]);
-    const baseZ=south?o.house+13.2:o.house+3.3,dirZ=south?1:-1;
-    function contour(i,t){
-      const start=starts[i],u=start+(endsArr[i]-start)*t;
-      const wave=(south?.35:1.12)*(.66*sin(.37*u+s*.9+i*.24)+.34*cos(.62*u-i*.17+s*.5));
-      return [o.x+s*u,baseZ+dirZ*depth[i]+wave];
-    }
-    function bank(a,b,y,base,i){
-      const strip=(lo,hi,c)=>quad(soil,a,b,b,a,lo,hi,c);
-      strip(base,y-.18,i%3?0x6d5741:0x77624b);
-      strip(y-.18,y-.05,0x836e49);
-      strip(y-.05,y+.055,i%2?0x5b6a3e:0x65763f);
-      strip(y+.055,y+.11,0x8b964b);
-      for(let j=0;j<9;j++){
-        const [x,z]=mix(a,b,j/9),q=grid(i,j);
-        blade(x,y+.08,z,x+.14*q-.07,y+.13+.19*q,z+.11,.035,q>.48?0x859138:0x596729);
+      if(j===n)continue;
+      const blades=i<12?4:2;
+      for(let q=0;q<blades;q++){
+        const [X,Y,Z]=at(.095,y+lip-.018);
+        clump(X+span(-.48,.48),Y,Z+span(-.12,.12),span(.09,.26),turf,span(0,6));
       }
-    }
-    for(let i=0;i<widths.length;i++){
-      const y=heights[i],prev=i?heights[i-1]:-.04,green=south||i===1||i===4||i===7;
-      const point=(t,f)=>mix(contour(i,t),contour(i+1,t),f);
-      const length=abs(endsArr[i]-starts[i]),segments=max(1,Math.ceil(length/.52));
-      const job=south?(i===0?'plant':i===2?'cut':null)
-        :i===0?'cut':i===2?'hoe':i===4?'cut':i===6?'plant':i===8?'hoe':null;
-      let farmer;
-      if(job){
-        const ft=south?.48:i===0?.38:i===2?.62:i===4?.43:i===6?.58:i===8?.4:.5;
-        farmer=point(ft,.42);
-        workers.push({x:farmer[0],z:farmer[1],y,job,yaw:(south?PI:0)-s*.68});
-        const ring=(a,r)=>[farmer[0]+cos(a)*r,farmer[1]+sin(a)*r*.61];
-        for(let j=0;j<24;j++){
-          const a=j*PI/12,b=a+PI/12;
-          quad(water,ring(a,.01),ring(a,.5),ring(b,.5),ring(b,.01),y+.011,y+.011,0x3f7a75);
-          if(j%8<6)quad(water,ring(a,.63),ring(a,.66),ring(b,.66),ring(b,.63),y+.012,y+.012,0xd6edcc);
-        }
-      }
-      for(let j=0;j<segments;j++){
-        const t=j/segments,u=(j+1)/segments,a=point(t,0),b=point(u,0),c=point(u,1),d=point(t,1);
-        bank(a,b,y,prev,i);
-        if(i===widths.length-1)bank(c,d,y,0,i);
-        for(const edge of [0,1])if(j===(edge?segments-1:0)){
-          const f=edge?b:a,l=edge?c:d;
-          bank(f,l,y,0,j);
-          quad(soil,f,l,point(edge?u-.015:t+.015,1),point(edge?u-.015:t+.015,0),y+.06,y+.06,0x8a7a50);
-        }
-        // Earth bund, then an irrigated mirror paddy with occasional floating
-        // green patches; all share the existing mineral/wind water shader.
-        quad(soil,mix(a,d,0),mix(b,c,0),mix(b,c,.06),mix(a,d,.06),y+.065,y+.065,0x97845a);
-        quad(soil,mix(a,d,.94),mix(b,c,.94),mix(b,c,1),mix(a,d,1),y+.065,y+.065,0x7f6f4c);
-        const tone=grid(j+13*i,i+7*s)>.55?(green?0x69968c:0x7ea69a):(green?0x7aa197:0x93b2a4);
-        quad(water,mix(a,d,.06),mix(b,c,.06),mix(b,c,.94),mix(a,d,.94),y,y,tone);
-        if(grid(j,i+3)>.84){
-          const f=.18+.55*grid(i,j+6);
-          quad(water,point(t,f),point(u,f),point(u,f+.012),point(t,f+.012),y+.008,y+.008,0xa9c489);
-        }
-      }
-      // Collision circles sit slightly inland inside each paddy, stay clear of
-      // the road lane and the shore buffer, and overlap tighter than a walker.
-      const radius=min(.96,max(.38,widths[i]*.32));
-      let centre=point(0,.18),run=0;
-      for(let k=1;k<=48;k++){
-        const next=point(k/48,.18);run+=Math.hypot(next[0]-centre[0],next[1]-centre[1]);centre=next;
-      }
-      const discs=max(1,Math.ceil(run/(radius*2)));
-      for(let j=0;j<discs;j++)solid.push([...point((j+.5)/discs,.18),radius]);
-      const rows=green?Math.max(4,Math.round(widths[i]/.28)):Math.max(5,Math.round(widths[i]/.24)),
-        cols=Math.ceil(length/(green?.3:.27));
-      for(let r=0;r<rows;r++)for(let j=1;j<cols;j++){
-        const q=grid(j+13*i,r+12*s),f=.13+.77*r/(rows-1)+.045*(q-.5),[x,z]=point((j+.64*q)/cols,f);
-        if(farmer&&Math.hypot(x-farmer[0],z-farmer[1])<.86)continue;
-        const vigor=.5+.26*sin(x*1.83+z)+.24*cos(z*3.6-x*.7);
-        if(q<(green?.3:.2)-.15*vigor)continue;
-        const h=(green?.3:.5)*(.62+.25*q+.38*vigor),lean=.03+.08*q;
-        const c=green?(vigor>.52?0x6d8d3c:0x8ea14c):(vigor>.6?0x9f9340:0xb5924b);
-        for(let l=0;l<5;l++){
-          const a=2.4*l+q*6,reach=.08+.11*grid(j+l,r);
-          blade(x,y,z,x+cos(a)*reach,y+h*(.6+.26*sin(a)),z+sin(a)*reach,.026,l%2?c:green?0x50733a:0x837739);
-        }
-        blade(x,y,z,x+lean,y+h,z+.03,.021,green?0xa8b955:0xcfa84f);
-        if(!green){
-          for(let l=0;l<5;l++){
-            const t=l*.16,u=t+.16,X=x+lean+.12*t,Y=y+h-.11*t*t,Z=z+.03+.07*t;
-            blade(X,Y,Z,x+lean+.12*u,y+h-.11*u*u,z+.03+.07*u,.022,l%2?0xcf9b45:0xefca6d,1,1);
-            if(l%2)blade(X,Y,Z,X+.056,Y-.062,Z-.037,.018,0xe2b45b,1,1);
-          }
+      if(worker&&j===worker[1]){
+        const [X,Y,Z]=at(.58);
+        crew.push({x:X,y:Y,z:Z,job:worker[2],yaw:span(-1.28,1.28)});
+      }else if(crop||span()<.07){
+        const rows=crop?(i<12?4:2):1;
+        for(let l=0;l<rows;l++)for(let col=0;col<(i<12?3:2);col++){
+          const f=.26+.66*(l+span(.14,.82))/rows,[X,Y,Z]=at(f);
+          clump(X+col*.31,Y,Z,span(.23,.54),crop||0x769837,span(0,6));
         }
       }
     }
   }
-  const [soilMesh,waterMesh]=[soil,water].map((batch,index)=>{
-    const geom=new T.BufferGeometry();
-    geom.setAttribute('position',new T.Float32BufferAttribute(batch.p,3));
-    geom.setAttribute('color',new T.Float32BufferAttribute(batch.c,3));geom.computeVertexNormals();
-    const mesh=new T.Mesh(geom,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:batch===water?.19:.95}));
-    mesh.name=batch===water?'梯田水面':'梯田田埂';
-    mesh.material.customProgramCacheKey=()=>batch===water?'paddy':'bank';
-    mesh.material.onBeforeCompile=s=>{
-      Object.assign(s.uniforms,{silt:{value:k.mineral},wind:k.time});
-      s.vertexShader='varying vec3 terrace;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-        terrace=position;`);
-      s.fragmentShader='uniform sampler2D silt;uniform float wind;varying vec3 terrace;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-        ${batch===water?`
-          vec4 wave=texture2D(silt,terrace.xz*vec2(.12,.44)-wind*.017);
-          diffuseColor.rgb=mix(diffuseColor.rgb,fogColor,.11+.19*wave.r+.12*(wave.g-.5));`:`
-          vec4 earth=texture2D(silt,terrace.xz*.32+terrace.y*vec2(.23,.76));
-          diffuseColor.rgb*=.28+earth.r+.56*earth.g;
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.094,.035),.42*smoothstep(.47,.71,earth.r));`}`);
-    };
-    mesh.receiveShadow=true;yard.add(mesh);return mesh;
-  });
-  farmHands(T,k,o,workers);
+  // The wooded divide behind the paddies rolls up to the crest and then all
+  // the way back down. Continue its cross-section down both outer flanks.
+  function ridge(j,f){
+    const [x,z]=lines[tiers][j],top=heights.at(-1);
+    const y=top*(1-f*f)+sin(PI*f)*(8+2.9*sin(.13*x)+1.8*cos(.25*x))+f*bankHeight((103+z)*(f-1));
+    return [x,y,z+(-103-z)*f];
+  }
+  let previous;
+  for(let j=0;j<=n;j++){
+    const row=[];
+    for(let l=0;l<=16;l++){
+      const p=ridge(j,l/16);
+      row.push(soil.vertex(p,l<3?0x77903b:0x4a672c,span(.76,1.22)));
+      if(!j||j===n)edge[j?1:0].push(p);
+    }
+    previous=join(soil,previous,row);
+    if(j%2)continue;
+    // Tea bushes, then a higher screen of mixed broadleaf forest.
+    for(let l=0;l<3;l++){
+      const [x,y,z]=ridge(j,.035+l*.053);
+      puff(x,y+.46,z,2.86,span(1.36,2.14),1.78,pick([0x58802c,0x617d2e,0x72913b]));
+    }
+    for(let l=0;l<2;l++){
+      const [x,y,z]=ridge(j,span(.21,.83));tree(x,y-.3,z,span(4.7,11.2),l===0);
+    }
+  }
+  for(const [side,points] of edge.entries()){
+    let prev;
+    for(const [x,y,z] of points){
+      const row=[];
+      for(let j=0;j<=8;j++){
+        const f=j/8,X=x+((side?116:-116)-x)*f,Y=y*(1-f)+sin(PI*f)*sin(z*.22)*1.1+f*bankHeight(abs(X)-116);
+        row.push(soil.vertex([X,Y,z],j<2?0x738735:0x5d7632,span(.79,1.19)));
+        if(j>1&&j<7&&span()<.096&&z>-97)tree(X,Y-.4,z,span(4,8),true);
+      }
+      prev=join(soil,prev,row);
+    }
+  }
+  soil.bake();water.bake();
+  const rice=new T.BufferGeometry();
+  rice.setAttribute('position',new T.Float32BufferAttribute(stems,3));
+  rice.setAttribute('color',new T.Float32BufferAttribute(tints,3));rice.computeVertexNormals();
+  const shoots=new T.Mesh(rice,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+  shoots.name='稻穗';shoots.receiveShadow=true;k.yard.add(shoots);
+  // Overlap the discs inside the paddies; use a closer survey on the curved
+  // lower edge, so the visitor can stand at the foot of each valley.
+  for(let x=-104;x<=104;x+=13)for(let z=-90;z<=-12;z+=13)solid.push([x,z,13]);
+  for(const [x,z] of front.filter((_,j)=>j%4===0)){
+    for(let v=z-2.35;v>=-12;v-=6)solid.push([x,v,4.8]);
+  }
+  for(const s of [-1,1])for(let x=88;x<=111;x+=5)for(let z=-10;z<=13;z+=6)solid.push([s*x,z,5]);
+  farmHands(T,k,crew);
 }
 
 // Joint transforms stay off-scene. Only three instance buffers are submitted for the crew.
-function farmHands(T,k,o,workers){
+function farmHands(T,k,workers){
   const {sin,cos,PI}=Math,skin=0xc37b4b,ink=0x312521,linen=0xffe6b1,straw=0xeab854;
   const shapes=[new T.SphereGeometry(.5,10,7),new T.CylinderGeometry(.5,.5,1,10),new T.ConeGeometry(.5,1,24)];
   const batches=shapes.map(()=>[]),poses=[];
@@ -377,15 +246,14 @@ function farmHands(T,k,o,workers){
     k.yard.add(mesh);return mesh;
   });
   let last=-Infinity;
-  k.farmUpdate=(t,n,x,z)=>{
-    const distance=Math.hypot(x-o.x,z-o.z);
-    if(distance>52||Math.abs(t-last)<(distance>32?.1:1/36))return;
+  k.farmUpdate=t=>{
+    if(Math.abs(t-last)<1/24)return;
     last=t;for(const pose of poses)pose(t);
     meshes.forEach((mesh,i)=>{
       batches[i].forEach(({p},j)=>mesh.setMatrixAt(j,p.matrixWorld));
       mesh.instanceMatrix.needsUpdate=true;
     });
   };
-  k.farmUpdate(0,0,o.x,o.z);
+  k.farmUpdate(0);
   for(const mesh of meshes){mesh.computeBoundingSphere();mesh.boundingSphere.radius+=1.5}
 }
