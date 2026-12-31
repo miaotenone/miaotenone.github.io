@@ -141,13 +141,12 @@ function northernCourt(T,k,o,g,road,coast){
 }
 
 function riceTerraces(T,k,o){
-  const {yard,solid,grid,grassPos,grassCol,grassTip}=k,{sin,cos,PI}=Math;
+  const {yard,solid,grid,grassPos,grassCol,grassTip}=k,{sin,cos,PI,min,max}=Math;
   const workers=[],soil={p:[],c:[]},water={p:[],c:[]},colors=new Map();
   function color(hex){
     if(!colors.has(hex))colors.set(hex,new T.Color(hex));
     return colors.get(hex);
   }
-  // Sweep the same contours for the retaining walls, water, planted rows and collision discs.
   const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
   function quad(batch,a,b,c,d,y,h,hex){
     const col=color(hex);
@@ -155,89 +154,106 @@ function riceTerraces(T,k,o){
       batch.p.push(v[0],height,v[1]);batch.c.push(col.r,col.g,col.b);
     }
   }
-  function bank(a,b,y,base,i){
-    const strip=(lo,hi,c)=>quad(soil,a,b,b,a,lo,hi,c);
-    strip(base,y-.16,i%3?0x594533:0x63503c);
-    strip(y-.16,y-.04,0x725f39);strip(y-.04,y+.075,0x526126);strip(y+.075,y+.12,0x7b8938);
-    // Tufts spill over the retaining lip and break its straight contour.
-    for(let j=0;j<9;j++){
-      const [x,z]=mix(a,b,j/9),q=grid(i,j);
-      blade(x,y+.08,z,x+.14*q-.07,y+.13+.19*q,z+.11,.035,q>.48?0x859138:0x596729);
-    }
-  }
-  // Bend is measured from the local waterline so roots stay pinned on upper terraces.
+  // A Hani hillside section: ten narrow mirror paddies climb ~7.6 m behind the
+  // granary and four low paddies step down toward the water. Retaining faces
+  // are waist-to-chest height earth banks, not tall dark slabs.
+  const northEnds=[26,29.5,32,33.5,34,33.5,32,29.5,26,21.5,16.5];
+  const northWidths=[1.4,1.5,1.6,1.65,1.65,1.6,1.55,1.45,1.35,1.25];
+  const northHeights=[.62,1.42,2.26,3.12,3.96,4.78,5.58,6.34,7.02,7.64];
+  const southEnds=[18,21,23,24,22];
+  const southWidths=[1.5,1.55,1.55,1.5];
+  const southHeights=[.48,.94,1.38,1.78];
   function blade(x,y,z,u,h,v,w,c,bend=0,tip=1){
     const {r,g,b}=color(c);
     grassPos.push(x-w,y,z-w*.42,x+w,y,z+w*.42,u,h,v);
-    grassCol.push(r*.57,g*.56,b*.44,r*.85,g*.82,b*.69,r*1.19,g*1.17,b*1.08);
+    grassCol.push(r*.57,g*.56,b*.44,r*.85,g*.82,b*.69,r*1.19,r*1.17,b*1.08);
     grassTip.push(bend,bend,tip);
   }
   for(const s of [-1,1])for(const south of [false,true]){
     const first=solid.length,edgePoints=[];
-    const ends=south?[24,20,13]:[29,30,30,29,26,22,15];
+    const widths=south?southWidths:northWidths,heights=south?southHeights:northHeights,
+      endsArr=south?southEnds:northEnds;
+    const depth=[0];for(let i=0;i<widths.length;i++)depth.push(depth[i]+widths[i]);
+    const baseZ=south?o.house+12.6:o.house+3.78,dirZ=south?1:-1;
     function contour(i,t){
-      const start=south?11.5:9.2+.48*cos(i*1.24+s);
-      const u=start+(ends[i]-start)*t;
-      const wave=(south?.55:1)*(.64*sin(.41*u+s+i*.53)+.35*cos(.69*u+i*.32));
-      return [o.x+s*u,o.house+(south?12.6+i*2.83:3.78-i*3.30)+wave];
+      const start=(south?11.5:9.0)+(south?.1:.32)*i+.22*sin(i*.9+s);
+      const u=start+(endsArr[i]-start)*t;
+      const wave=(south?.72:1.12)*(.66*sin(.37*u+s*.9+i*.24)+.34*cos(.62*u-i*.17+s*.5));
+      return [o.x+s*u,baseZ+dirZ*depth[i]+wave];
     }
-    for(let i=0;i<ends.length-1;i++){
-      const y=.68+i*(south?.48:.84),green=south||i===1||i===4;
+    function bank(a,b,y,base,i){
+      const strip=(lo,hi,c)=>quad(soil,a,b,b,a,lo,hi,c);
+      strip(base,y-.18,i%3?0x6d5741:0x77624b);
+      strip(y-.18,y-.05,0x836e49);
+      strip(y-.05,y+.055,i%2?0x5b6a3e:0x65763f);
+      strip(y+.055,y+.11,0x8b964b);
+      for(let j=0;j<9;j++){
+        const [x,z]=mix(a,b,j/9),q=grid(i,j);
+        blade(x,y+.08,z,x+.14*q-.07,y+.13+.19*q,z+.11,.035,q>.48?0x859138:0x596729);
+      }
+    }
+    for(let i=0;i<widths.length;i++){
+      const y=heights[i],prev=i?heights[i-1]:-.04,green=south||i===1||i===4||i===7;
       const point=(t,f)=>mix(contour(i,t),contour(i+1,t),f);
-      const length=ends[i]-(south?11.5:9.2),segments=Math.ceil(length/.52);
-      const job=south?i===0?'plant':null:i===0?'cut':i===2?'hoe':i===4?'cut':null;
+      const length=endsArr[i]-(south?11.5:9.0)+(south?.1:.32)*i,segments=Math.ceil(length/.52);
+      const job=south?(i===0?'plant':i===2?'cut':null)
+        :i===0?'cut':i===2?'hoe':i===4?'cut':i===6?'plant':i===8?'hoe':null;
       let farmer;
       if(job){
-        farmer=point(i===2?.65:i===4?.43:s===1?.28:.38,.42);
+        const ft=south?.48:i===0?.38:i===2?.62:i===4?.43:i===6?.58:i===8?.4:.5;
+        farmer=point(ft,.42);
         workers.push({x:farmer[0],z:farmer[1],y,job,yaw:(south?PI:0)-s*.68});
         const ring=(a,r)=>[farmer[0]+cos(a)*r,farmer[1]+sin(a)*r*.61];
         for(let j=0;j<24;j++){
           const a=j*PI/12,b=a+PI/12;
-          quad(water,ring(a,.01),ring(a,.52),ring(b,.52),ring(b,.01),y+.011,y+.011,0x397565);
-          if(j%8<6)quad(water,ring(a,.68),ring(a,.705),ring(b,.705),ring(b,.68),y+.012,y+.012,0xd6edcc);
+          quad(water,ring(a,.01),ring(a,.5),ring(b,.5),ring(b,.01),y+.011,y+.011,0x3f7a75);
+          if(j%8<6)quad(water,ring(a,.63),ring(a,.66),ring(b,.66),ring(b,.63),y+.012,y+.012,0xd6edcc);
         }
       }
       for(let j=0;j<segments;j++){
         const t=j/segments,u=(j+1)/segments,a=point(t,0),b=point(u,0),c=point(u,1),d=point(t,1);
         if(!i)edgePoints.push(a,b);
-        if(i===ends.length-2)edgePoints.push(c,d);
-        bank(a,b,y,i?y-(south?.48:.84):-.04,j);
-        if(i===ends.length-2)bank(c,d,y,-.04,j);
+        if(i===widths.length-1)edgePoints.push(c,d);
+        bank(a,b,y,prev,i);
+        if(i===widths.length-1)bank(c,d,y,max(0,y-.6),i);
         for(const edge of [0,1])if(j===(edge?segments-1:0)){
           const f=edge?b:a,l=edge?c:d;
           for(let n=0;n<=16;n++)edgePoints.push(mix(f,l,n/16));
-          bank(f,l,y,-.04,j);
-          quad(soil,f,l,point(edge?u-.015:t+.015,1),point(edge?u-.015:t+.015,0),y+.12,y+.12,0x99a238);
+          bank(f,l,y,prev,j);
+          quad(soil,f,l,point(edge?u-.015:t+.015,1),point(edge?u-.015:t+.015,0),y+.06,y+.06,0x8a7a50);
         }
-        for(const [lo,hi,h,hex] of [[0,.045,.12,0x83883b],[.045,.1,.12,0xa88b53],[.1,.14,.12,0x738333],[.14,.17,0,0x334c39],[.17,.93,0,green?0x526d5c:0x716f43],[.93,1,0,0x384934]]){
-          quad(h?soil:water,mix(a,d,lo),mix(b,c,lo),mix(b,c,hi),mix(a,d,hi),y+h,y+h,hex);
-        }
-        if(grid(j,i)>.38){
-          const f=.2+.65*grid(i,j+6);
-          quad(water,point(t,f),point(u,f),point(u,f+.012),point(t,f+.012),y+.008,y+.008,0xcce8be);
+        // Earth bund, then an irrigated mirror paddy with occasional floating
+        // green patches; all share the existing mineral/wind water shader.
+        quad(soil,mix(a,d,0),mix(b,c,0),mix(b,c,.06),mix(a,d,.06),y+.065,y+.065,0x97845a);
+        quad(soil,mix(a,d,.94),mix(b,c,.94),mix(b,c,1),mix(a,d,1),y+.065,y+.065,0x7f6f4c);
+        const tone=grid(j+13*i,i+7*s)>.55?(green?0x69968c:0x7ea69a):(green?0x7aa197:0x93b2a4);
+        quad(water,mix(a,d,.06),mix(b,c,.06),mix(b,c,.94),mix(a,d,.94),y,y,tone);
+        if(grid(j,i+3)>.84){
+          const f=.18+.55*grid(i,j+6);
+          quad(water,point(t,f),point(u,f),point(u,f+.012),point(t,f+.012),y+.008,y+.008,0xa9c489);
         }
       }
-      const discs=Math.ceil(length/2.45);
-      for(let j=0;j<discs;j++)solid.push([...point((j+.5)/discs,.5),south?1.43:1.61]);
-      const rows=green?7:9,cols=Math.ceil(length/(green?.31:.23));
+      const discs=Math.ceil(length/1.45),radius=min(.96,max(.72,widths[i]*.5+.1));
+      for(let j=0;j<discs;j++)solid.push([...point((j+.5)/discs,.5),radius]);
+      const rows=green?Math.max(4,Math.round(widths[i]/.28)):Math.max(5,Math.round(widths[i]/.24)),
+        cols=Math.ceil(length/(green?.3:.27));
       for(let r=0;r<rows;r++)for(let j=1;j<cols;j++){
-        const q=grid(j+13*i,r+12*s),f=.2+.7*r/(rows-1)+.06*(q-.5),[x,z]=point((j+.64*q)/cols,f);
-        if(farmer&&Math.hypot(x-farmer[0],z-farmer[1])<1.08)continue;
+        const q=grid(j+13*i,r+12*s),f=.13+.77*r/(rows-1)+.045*(q-.5),[x,z]=point((j+.64*q)/cols,f);
+        if(farmer&&Math.hypot(x-farmer[0],z-farmer[1])<.86)continue;
         const vigor=.5+.26*sin(x*1.83+z)+.24*cos(z*3.6-x*.7);
-        if(q<.22-.24*vigor)continue;
-        const h=(green?.44:.82)*(.64+.29*q+.41*vigor),lean=.04+.15*q;
-        const c=green?(vigor>.52?0x73932e:0x9caa36):(vigor>.6?0xa39935:0xbf9134);
+        if(q<(green?.3:.2)-.15*vigor)continue;
+        const h=(green?.3:.5)*(.62+.25*q+.38*vigor),lean=.03+.08*q;
+        const c=green?(vigor>.52?0x6d8d3c:0x8ea14c):(vigor>.6?0x9f9340:0xb5924b);
         for(let l=0;l<5;l++){
-          const a=2.4*l+q*6,reach=.12+.16*grid(j+l,r);
-          blade(x,y,z,x+cos(a)*reach,y+h*(.61+.26*sin(a)),z+sin(a)*reach,.036,l%2?c:green?0x476d28:0x86702d);
+          const a=2.4*l+q*6,reach=.08+.11*grid(j+l,r);
+          blade(x,y,z,x+cos(a)*reach,y+h*(.6+.26*sin(a)),z+sin(a)*reach,.026,l%2?c:green?0x50733a:0x837739);
         }
-        blade(x,y,z,x+lean,y+h,z+.03,.028,green?0xb4c64b:0xe7bb54);
+        blade(x,y,z,x+lean,y+h,z+.03,.021,green?0xa8b955:0xcfa84f);
         if(!green){
-          // Heavy grain clusters follow a drooping rachis, with alternating awns.
           for(let l=0;l<5;l++){
-            const t=l*.2,u=t+.2,X=x+lean+.19*t,Y=y+h-.18*t*t,Z=z+.03+.11*t;
-            blade(X,Y,Z,x+lean+.19*u,y+h-.18*u*u,z+.03+.11*u,.029,l%2?0xd89e37:0xffda79,1,1);
-            if(l%2)blade(X,Y,Z,X+.084,Y-.093,Z-.055,.024,0xf0be58,1,1);
+            const t=l*.16,u=t+.16,X=x+lean+.12*t,Y=y+h-.11*t*t,Z=z+.03+.07*t;
+            blade(X,Y,Z,x+lean+.12*u,y+h-.11*u*u,z+.03+.07*u,.022,l%2?0xcf9b45:0xefca6d,1,1);
+            if(l%2)blade(X,Y,Z,X+.056,Y-.062,Z-.037,.018,0xe2b45b,1,1);
           }
         }
       }
@@ -255,11 +271,12 @@ function riceTerraces(T,k,o){
       }
     }
   }
-  for(const batch of [soil,water]){
+  const [soilMesh,waterMesh]=[soil,water].map((batch,index)=>{
     const geom=new T.BufferGeometry();
     geom.setAttribute('position',new T.Float32BufferAttribute(batch.p,3));
     geom.setAttribute('color',new T.Float32BufferAttribute(batch.c,3));geom.computeVertexNormals();
     const mesh=new T.Mesh(geom,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:batch===water?.19:.95}));
+    mesh.name=batch===water?'梯田水面':'梯田田埂';
     mesh.material.customProgramCacheKey=()=>batch===water?'paddy':'bank';
     mesh.material.onBeforeCompile=s=>{
       Object.assign(s.uniforms,{silt:{value:k.mineral},wind:k.time});
@@ -270,11 +287,11 @@ function riceTerraces(T,k,o){
           vec4 wave=texture2D(silt,terrace.xz*vec2(.12,.44)-wind*.017);
           diffuseColor.rgb=mix(diffuseColor.rgb,fogColor,.11+.19*wave.r+.12*(wave.g-.5));`:`
           vec4 earth=texture2D(silt,terrace.xz*.32+terrace.y*vec2(.23,.76));
-          diffuseColor.rgb*=.19+earth.r+.66*earth.g;
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.082,.021),.58*smoothstep(.47,.71,earth.r));`}`);
+          diffuseColor.rgb*=.28+earth.r+.56*earth.g;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.094,.035),.42*smoothstep(.47,.71,earth.r));`}`);
     };
-    mesh.receiveShadow=true;yard.add(mesh);
-  }
+    mesh.receiveShadow=true;yard.add(mesh);return mesh;
+  });
   farmHands(T,k,o,workers);
 }
 
@@ -293,6 +310,7 @@ function farmHands(T,k,o,workers){
   workers.forEach(({x,y,z,job,yaw},index)=>{
     const shirt=[0x28726e,0xb04424,0x345785,0x9a5536,0x485574,0x8e3824,0x427f74,0x356292][index];
     const root=joint(null,x,y,z),torso=joint(root,0,.69,0),head=joint(torso,0,.72,.03);
+    head.scale.setScalar(.8);
     root.rotation.y=yaw;
     const arms=[];
     piece(torso,0,shirt,0,.29,0,.52,.74,.37);
@@ -321,7 +339,7 @@ function farmHands(T,k,o,workers){
       piece(arm,1,skin,0,-.442,.053,.122,.326,.12,-.31);
       piece(arm,0,skin,0,-.61,.106,.144,.169,.157);
     }
-    const hat=joint(head,0,.15,-.015);hat.rotation.z=.08*sin(index*3.5);
+    const hat=joint(head,0,.15,-.015);hat.rotation.z=.08*sin(index*3.5);hat.scale.setScalar(.84);
     piece(hat,2,straw,0,.114,0,.955,.246,.955);
     piece(hat,1,0x965625,0,-.012,0,.965,.029,.965);
     for(let j=1;j<=4;j++)piece(hat,1,j===4?0x85401e:0xcc8e38,0,j*.05-.009,0,.978-j*.19,.014,.978-j*.19);
@@ -359,7 +377,7 @@ function farmHands(T,k,o,workers){
   const mat=new T.MeshLambertMaterial();
   const meshes=batches.map((parts,i)=>{
     const mesh=new T.InstancedMesh(shapes[i],mat,parts.length);
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.castShadow=true;
+    mesh.name='梯田农人';mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.castShadow=true;
     parts.forEach(({c},j)=>mesh.setColorAt(j,new T.Color(c)));
     k.yard.add(mesh);return mesh;
   });
