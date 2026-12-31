@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { stubLiveEnvironment } from './live-environment-stub';
 
 // Allow for software rendering on shared CI runners, including high-quality frames.
 const renderBudget = process.env.CI ? 3 : 1;
@@ -6,6 +7,10 @@ const renderBudget = process.env.CI ? 3 : 1;
 test.use({
   viewport: { width: 560, height: 360 },
   launchOptions: { executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'] },
+});
+
+test.beforeEach(async ({ page }) => {
+  await stubLiveEnvironment(page);
 });
 
 test.describe('capable device', () => {

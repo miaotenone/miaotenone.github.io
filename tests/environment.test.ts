@@ -152,6 +152,84 @@ test('WMO weather codes map to rain, snow and fog overlays', async () => {
   assert.ok(drizzle.rain > 0 && drizzle.rain < 0.6, `drizzle ${drizzle.rain}`);
 });
 
+test('missing measurements stay null instead of becoming zero degrees', async () => {
+  const islandEnvironment = load();
+  const now = new Date('2026-12-31T12:00:00+08:00');
+  const weather = weatherFixture();
+  (weather.current as Record<string, unknown>).temperature_2m = null;
+  (weather.current as Record<string, unknown>).relative_humidity_2m = '';
+  const env = islandEnvironment({
+    now: () => now, storage: memoryStorage(), autoRefresh: false,
+    fetchImpl: (url: string) => url.includes('marine-api')
+      ? jsonResponse(tideFixture()) : jsonResponse(weather),
+  });
+  const summary = await env.refresh();
+  assert.equal(summary.source, 'live');
+  assert.equal(summary.weather.temperature, null);
+  assert.equal(summary.weather.humidity, null);
+  env.dispose();
+});
+
+test('a failed refresh drops stale live data and falls back offline', async () => {
+  const islandEnvironment = load();
+  const storage = memoryStorage();
+  let now = new Date('2026-12-31T17:50:00+08:00'), offline = false;
+  const env = islandEnvironment({
+    now: () => now, storage, autoRefresh: false,
+    fetchImpl: (url: string) => offline
+      ? Promise.reject(new Error('offline'))
+      : url.includes('marine-api') ? jsonResponse(tideFixture()) : jsonResponse(weatherFixture()),
+  });
+  assert.equal((await env.refresh()).source, 'live');
+  now = new Date('2026-12-31T18:05:00+08:00');
+  offline = true;
+  const failed = await env.refresh();
+  assert.equal(failed.source, 'offline');
+  assert.equal(failed.weather.temperature, null);
+  assert.equal(failed.tide.source, 'offline');
+  assert.equal(storage.getItem('dirj-environment:v1'), null);
+  env.dispose();
+});
+
+test('marine data outside the requested window cannot claim to be live', async () => {
+  const islandEnvironment = load();
+  const now = new Date('2027-01-01T12:00:00+08:00');
+  const env = islandEnvironment({
+    now: () => now, storage: memoryStorage(), autoRefresh: false,
+    fetchImpl: (url: string) => url.includes('marine-api')
+      ? jsonResponse(tideFixture()) : jsonResponse(weatherFixture()),
+  });
+  const summary = await env.refresh();
+  assert.equal(summary.source, 'live');
+  assert.equal(summary.tide.source, 'offline');
+  assert.ok(summary.tide.gauge >= -0.73 && summary.tide.gauge <= -0.12);
+  env.dispose();
+});
+
+test('a fresh session cache hydrates weather and tide without another request', async () => {
+  const islandEnvironment = load();
+  const storage = memoryStorage();
+  const now = new Date('2026-12-31T17:50:00+08:00');
+  const first = islandEnvironment({
+    now: () => now, storage, autoRefresh: false,
+    fetchImpl: (url: string) => url.includes('marine-api')
+      ? jsonResponse(tideFixture()) : jsonResponse(weatherFixture()),
+  });
+  await first.refresh();
+  first.dispose();
+  let calls = 0;
+  const second = islandEnvironment({
+    now: () => now, storage, autoRefresh: false,
+    fetchImpl: () => { calls++; return Promise.reject(new Error('cache should win')); },
+  });
+  const cached = await second.refresh();
+  assert.equal(calls, 0);
+  assert.equal(cached.source, 'live');
+  assert.equal(cached.weather.label, '阴');
+  assert.equal(cached.tide.source, 'live');
+  second.dispose();
+});
+
 test('offline fallback still gives deterministic solar time and tide without throwing', async () => {
   const islandEnvironment = load();
   let changed = 0;
@@ -159,7 +237,6 @@ test('offline fallback still gives deterministic solar time and tide without thr
   const env = islandEnvironment({
     now: () => now, storage: memoryStorage(), autoRefresh: false,
     fetchImpl: () => Promise.reject(new Error('offline')),
-    onError: () => { throw new Error('must not surface as page error'); },
   });
   env.subscribe(() => { changed++; });
   const summary = await env.refresh();

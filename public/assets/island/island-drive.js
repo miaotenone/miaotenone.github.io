@@ -6,8 +6,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   const blend=(d,inner,span)=>{const u=clamp((d-inner)/span,0,1);return 1-u*u*(3-2*u)};
   const bearing=(a,b)=>((a-b+PI)%(2*PI)+2*PI)%(2*PI)-PI;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.22,420);
+  const environment=islandEnvironment({signal});
   const light=printLight(T,scene,camera,canvas,signal),van=mailvan(T);
-  const estate=estateWorld(T,scene),outer=outerIsles(T),parcels=[],dark={value:0};
+  const estate=estateWorld(T,scene,environment),outer=outerIsles(T),parcels=[],dark={value:0};
   const {bounds}=islandCoast;
   const nearLake=(x,z,pad=0)=>abs(x)<=180+pad&&abs(z)<=170+pad;
   // The west bridge belongs to the mainland, even above the lake bed.
@@ -482,8 +483,15 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   }
   function day(period){
     state.period=period;
-    const d=new Date(),local=d.getHours()+d.getMinutes()/60,h=[local,6.43,12.25,17.84,23][period];
-    state.hour=h;state.night=light.set(h);spot.intensity=state.night*42;refresh=true;
+    const d=new Date();
+    if(period===0){
+      const sample=environment.sample(d);
+      state.hour=sample.sun.hour;state.night=light.set(sample.sun.hour,sample);
+    }else{
+      const local=d.getHours()+d.getMinutes()/60,h=[local,6.43,12.25,17.84,23][period];
+      state.hour=h;state.night=light.set(h);
+    }
+    spot.intensity=state.night*42;refresh=true;
     hud.day(period,d);
   }
   function view(i){
@@ -1170,6 +1178,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     hud.frame(state,estate.action(state),angle,estate.gate(state));
   }
   day(0);reset();view(0);
+  const unsubscribeEnvironment=environment.subscribe(()=>{if(!state.period)day(0)});
+  environment.refresh();
   const clock=setInterval(()=>{if(!state.period)day(0)},15000);
   window.addEventListener('resize',resize,{signal});window.addEventListener('blur',halt,{signal});
   document.addEventListener('visibilitychange',()=>{halt();if(!state.period)day(0)},{signal});
@@ -1178,13 +1188,13 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   let raf;
   function start(){raf=requestAnimationFrame(frame)}
   function dispose(){
-    controller.abort();cancelAnimationFrame(raf);clearInterval(clock);halt();
+    controller.abort();unsubscribeEnvironment();environment.dispose();cancelAnimationFrame(raf);clearInterval(clock);halt();
     canvas.onpointerup=canvas.onpointercancel=canvas.onpointerdown=canvas.onpointermove=null;
     canvas.onlostpointercapture=canvas.onwheel=canvas.ondblclick=null;
     avatar?.dispose();walker.dispose();
     light.renderer.dispose();light.renderer.forceContextLoss();
   }
-  return {dispose,start,lake,estate,state,snapshot,resume,restore,setMode,observe,pointCat,day,view,startOnFoot,jump,key,ride,halt,parcels,surface,travel,outer,setAvatar,
+  return {dispose,start,lake,estate,environment,state,snapshot,resume,restore,setMode,observe,pointCat,day,view,startOnFoot,jump,key,ride,halt,parcels,surface,travel,outer,setAvatar,
     get avatarName(){return avatar?.name},
     applyQuality(level){light.applyQuality(level);isle?.thinCrowns(light.low);refresh=true}};
 }

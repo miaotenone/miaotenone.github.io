@@ -1,8 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { stubLiveEnvironment } from './live-environment-stub';
 
 test.use({ viewport: { width: 640, height: 400 }, launchOptions: {
   executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'],
 } });
+
+test.beforeEach(async ({ page }) => {
+  await stubLiveEnvironment(page);
+});
 
 test('library arrival opens upstairs on the first frame and returns to the same shelf', async ({ page }) => {
   const locations: string[] = [];

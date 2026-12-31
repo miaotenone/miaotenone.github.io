@@ -1,5 +1,5 @@
 // Local metres; the coast owns the lawn and the survey owns all walk surfaces.
-function makeManor(T,estate){
+function makeManor(T,estate,environment){
   const root=new T.Group(),{sin,cos,PI,hypot}=Math,half=PI/2;
   root.name='大鱼之家';
   let seed=72341;
@@ -357,7 +357,7 @@ function makeManor(T,estate){
         totalEmissiveRadiance+=vec3(1.,.43,.12)*glint*dimmer;
       }`);
   };
-  let gauge,highTide=false;
+  let gauge,tidePreview='live',liveTide=environment?.sample().tide;
   for(const [x,z,w,d] of [[0,0,30,26],[-66,0,26,50],[-81.5,34.5,17,17]]){
     const geo=new T.PlaneGeometry(w,d),uv=geo.attributes.uv;
     for(let i=0;i<4;i++)uv.setXY(i,uv.getX(i)*w/11,uv.getY(i)*d/8);
@@ -863,7 +863,8 @@ function makeManor(T,estate){
   cells.clear();
   let open=false,lit=true,last;
   function act(id,point){
-    if(id==='tide')return highTide=!highTide;
+    if(id==='tide'){tidePreview=tidePreview==='high'?'low':'high';return tidePreview}
+    if(id==='resetTide'){tidePreview='live';return tidePreview}
     if(id==='window')return open=!open;
     if(id==='lamp')return lit=!lit;
     return cat?.act(id,point);
@@ -872,7 +873,10 @@ function makeManor(T,estate){
     const dt=last===undefined?0:Math.max(0,t-last);last=t;
     const near=(u,v,r)=>Math.abs(x-u)<r&&Math.abs(z-v)<r;
     waterMap.offset.set(.006*t,.016*t);
-    gauge.position.y+=((highTide?-.12:-.73)-gauge.position.y)*(1-Math.exp(-dt*1.1));
+    const tide=environment?.sample().tide;if(tide)liveTide=tide;
+    const live=liveTide?.gauge??-.73;
+    const target=tidePreview==='high'?-.12:tidePreview==='low'?-.73:live;
+    gauge.position.y+=(target-gauge.position.y)*(1-Math.exp(-dt*1.1));
     glow.emissiveIntensity=.28+night*1.24;
     dimmer.value=night;
     spill.opacity=night*.37;
@@ -890,5 +894,11 @@ function makeManor(T,estate){
       lastCat=t;
     }
   }
-  return {root,update,act,get kitten(){return cat?.kitten}};
+  function tide(){
+    const live=liveTide?.gauge??-.73;
+    return {mode:tidePreview,source:liveTide?.source??'offline',trend:liveTide?.trend??'falling',
+      height:liveTide?.height??null,override:tidePreview!=='live',
+      target:tidePreview==='high'?-.12:tidePreview==='low'?-.73:live};
+  }
+  return {root,update,act,tide,get kitten(){return cat?.kitten}};
 }

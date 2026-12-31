@@ -18,6 +18,7 @@ function islandEnvironment(options={}){
   const clamp=(v,lo,hi)=>min(hi,max(lo,v));
   const rad=deg=>deg*PI/180;
   let weather=null,marine=null,fetchedAt=0,disposed=false,timer,ticking=false;
+  let sampleRevision=0,sampleCache=null,marineCache=null;
   const listeners=new Set();
 
   function readCache(){
@@ -34,16 +35,23 @@ function islandEnvironment(options={}){
   }
   function writeCache(){
     if(!storage)return;
-    try{storage.setItem(CACHE,JSON.stringify({at:fetchedAt,weather,marine}))}catch{}
+    try{
+      if(weather||marine)storage.setItem(CACHE,JSON.stringify({at:fetchedAt,weather,marine}));
+      else storage.removeItem(CACHE);
+    }catch{}
+  }
+  function finite(value){
+    return value==null||value===''?null:Number.isFinite(Number(value))?Number(value):null;
   }
   function validateWeather(w){
-    return w&&w.current&&typeof w.current==='object'&&Number.isFinite(Number(w.current.weather_code))&&
-      Number.isFinite(Number(w.current.cloud_cover))&&
+    return w&&w.current&&typeof w.current==='object'&&finite(w.current.weather_code)!==null&&
+      finite(w.current.cloud_cover)!==null&&
       (!w.daily||Array.isArray(w.daily.sunrise)&&Array.isArray(w.daily.sunset));
   }
   function validateMarine(m){
     return m&&m.hourly&&Array.isArray(m.hourly.time)&&Array.isArray(m.hourly.sea_level_height_msl)&&
-      m.hourly.time.length===m.hourly.sea_level_height_msl.length&&m.hourly.time.length>1;
+      m.hourly.time.length===m.hourly.sea_level_height_msl.length&&m.hourly.time.length>1&&
+      m.hourly.sea_level_height_msl.every(value=>finite(value)!==null);
   }
   function stamp(text){
     if(typeof text!=='string')return NaN;
@@ -122,25 +130,33 @@ function islandEnvironment(options={}){
   }
   function sampleTide(ms){
     if(validateMarine(marine)){
-      const times=marine.hourly.time.map(stamp),levels=marine.hourly.sea_level_height_msl.map(Number);
-      if(times.every(Number.isFinite)&&levels.every(Number.isFinite)){
-        const first=times[0],last=times[times.length-1],at=clamp(ms,first,last);
-        let i=0;while(i<times.length-2&&times[i+1]<at)i++;
-        const t0=times[i],t1=times[i+1],u=t1>t0?clamp((at-t0)/(t1-t0),0,1):0;
-        const height=levels[i]+(levels[i+1]-levels[i])*u;
-        const slope=(levels[i+1]-levels[i])/max(1,t1-t0);
-        const lo=min(...levels),hi=max(...levels);
-        const gauge=hi-lo<.02?-.425:-.73+clamp((height-lo)/(hi-lo),0,1)*.61;
-        let nextHigh=null,nextLow=null;
-        for(let j=Math.max(1,i);j<levels.length-1;j++){
-          if(times[j]<ms)continue;
-          if(nextHigh===null&&levels[j]>=levels[j-1]&&levels[j]>=levels[j+1])nextHigh=times[j];
-          if(nextLow===null&&levels[j]<=levels[j-1]&&levels[j]<=levels[j+1])nextLow=times[j];
-          if(nextHigh!==null&&nextLow!==null)break;
+      if(marineCache?.source!==marine){
+        const times=marine.hourly.time.map(stamp),levels=marine.hourly.sea_level_height_msl.map(Number);
+        marineCache={source:marine,times:times.every(Number.isFinite)?times:null,
+          levels:levels.every(Number.isFinite)?levels:null};
+      }
+      const times=marineCache.times,levels=marineCache.levels;
+      if(times&&levels){
+        const first=times[0],last=times[times.length-1];
+        if(ms>=first&&ms<=last+3600000){
+          const at=clamp(ms,first,last);
+          let i=0;while(i<times.length-2&&times[i+1]<at)i++;
+          const t0=times[i],t1=times[i+1],u=t1>t0?clamp((at-t0)/(t1-t0),0,1):0;
+          const height=levels[i]+(levels[i+1]-levels[i])*u;
+          const slope=(levels[i+1]-levels[i])/max(1,t1-t0);
+          const lo=min(...levels),hi=max(...levels);
+          const gauge=hi-lo<.02?-.425:-.73+clamp((height-lo)/(hi-lo),0,1)*.61;
+          let nextHigh=null,nextLow=null;
+          for(let j=Math.max(1,i);j<levels.length-1;j++){
+            if(times[j]<ms)continue;
+            if(nextHigh===null&&levels[j]>=levels[j-1]&&levels[j]>=levels[j+1])nextHigh=times[j];
+            if(nextLow===null&&levels[j]<=levels[j-1]&&levels[j]<=levels[j+1])nextLow=times[j];
+            if(nextHigh!==null&&nextLow!==null)break;
+          }
+          if(nextHigh===null){let best=-Infinity;for(let j=i+1;j<levels.length;j++)if(levels[j]>best){best=levels[j];nextHigh=times[j];}}
+          if(nextLow===null){let best=Infinity;for(let j=i+1;j<levels.length;j++)if(levels[j]<best){best=levels[j];nextLow=times[j];}}
+          return {height,gauge,trend:slope>=0?'rising':'falling',nextHigh,nextLow,source:'live'};
         }
-        if(nextHigh===null){let best=-Infinity;for(let j=i+1;j<levels.length;j++)if(levels[j]>best){best=levels[j];nextHigh=times[j];}}
-        if(nextLow===null){let best=Infinity;for(let j=i+1;j<levels.length;j++)if(levels[j]<best){best=levels[j];nextLow=times[j];}}
-        return {height,gauge,trend:slope>=0?'rising':'falling',nextHigh,nextLow,source:'live'};
       }
     }
     // Deterministic Sanya harmonic estimate (semidiurnal + diurnal tide).
@@ -163,13 +179,13 @@ function islandEnvironment(options={}){
     const date=at instanceof Date?at:new Date(at),ms=date.getTime();
     const {hour:clock}=beijing(date),sun=liveSun(date);
     const current=weather?.current;
-    const code=current?Number(current.weather_code):0;
-    const cloud=current?clamp(Number(current.cloud_cover)/100,0,1):0;
+    const code=finite(current?.weather_code)??0;
+    const cloud=current?clamp((finite(current.cloud_cover)??0)/100,0,1):0;
     const rainSnowFog=precipitation(code);
     const {rain,snow,fog}=rainSnowFog;
-    const wind=current&&Number.isFinite(Number(current.wind_speed_10m))?Number(current.wind_speed_10m):0;
-    const temperature=current&&Number.isFinite(Number(current.temperature_2m))?Number(current.temperature_2m):null;
-    const humidity=current&&Number.isFinite(Number(current.relative_humidity_2m))?Number(current.relative_humidity_2m):null;
+    const wind=finite(current?.wind_speed_10m)??0;
+    const temperature=finite(current?.temperature_2m);
+    const humidity=finite(current?.relative_humidity_2m);
     const sunrise=sun.sunrise,sunset=sun.sunset;
     const e=sun.elevation;
     const morning=Number.isFinite(sunrise)?ms<sunrise+(Number.isFinite(sunset)?(sunset-sunrise)/2:0):clock<12;
@@ -207,9 +223,14 @@ function islandEnvironment(options={}){
     try{
       const [w,m]=await Promise.allSettled([fetchJson(WEATHER,controller),fetchJson(MARINE,controller)]);
       let changed=false;
-      if(w.status==='fulfilled'&&validateWeather(w.value)){weather=w.value;changed=true}
-      if(m.status==='fulfilled'&&validateMarine(m.value)){marine=m.value;changed=true}
-      if(changed){fetchedAt=now().getTime();writeCache()}else fetchedAt=now().getTime();
+      if(w.status==='fulfilled'&&validateWeather(w.value)){if(weather!==w.value){weather=w.value;changed=true}}
+      else if(weather){weather=null;changed=true}
+      if(m.status==='fulfilled'&&validateMarine(m.value)){if(marine!==m.value){marine=m.value;changed=true}}
+      else if(marine){marine=null;changed=true}
+      if(changed){marineCache=null}
+      fetchedAt=now().getTime();
+      sampleRevision++;sampleCache=null;
+      writeCache();
     }finally{
       clearTimeout(timeout);signal?.removeEventListener?.('abort',abort);ticking=false;
       if(!disposed){
@@ -223,14 +244,16 @@ function islandEnvironment(options={}){
     }
   }
   const cached=readCache();
-  if(cached){weather=cached.weather||null;marine=cached.marine||null;fetchedAt=cached.at}
+  if(cached){weather=cached.weather||null;marine=cached.marine||null;fetchedAt=cached.at;sampleRevision++}
   function refresh(){
     if(disposed)return Promise.resolve(build(now()));
     const fresh=readCache();
     if(fresh){
       weather=fresh.weather||null;marine=fresh.marine||null;fetchedAt=fresh.at;
+      sampleRevision++;sampleCache=null;marineCache=null;
       if(autoRefresh&&!timer){timer=setTimeout(()=>refresh(),REFRESH);timer.unref?.()}
-      notify();return Promise.resolve(build(now()));
+      const summary=build(now());
+      notify();return Promise.resolve(summary);
     }
     return fetchAll().then(()=>build(now()));
   }
@@ -241,10 +264,16 @@ function islandEnvironment(options={}){
     disposed=true;clearTimeout(timer);listeners.clear();
   }
   signal?.addEventListener?.('abort',dispose,{once:true});
+  function sample(at=now()){
+    const date=at instanceof Date?at:new Date(at),bucket=Math.floor(date.getTime()/1000);
+    if(sampleCache&&sampleCache.revision===sampleRevision&&sampleCache.bucket===bucket)return sampleCache.value;
+    const value=build(date);
+    sampleCache={revision:sampleRevision,bucket,value};
+    return value;
+  }
   return {
     get source(){return weather?'live':'offline'},
     get updatedAt(){return fetchedAt},
-    refresh,subscribe,dispose,
-    sample(at=now()){return build(at instanceof Date?at:new Date(at))},
+    refresh,subscribe,dispose,sample,
   };
 }

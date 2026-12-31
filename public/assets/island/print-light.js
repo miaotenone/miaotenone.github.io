@@ -22,6 +22,7 @@ function printLight(T,scene,camera,canvas,signal){
   const input={value:sheet.texture},dir={value:new T.Vector2()},pass={value:0},night={value:1},dusk={value:1};
   const ultra={value:0},indoor={value:0},aa={value:0},texel={value:new T.Vector2()},clip={value:new T.Vector4()};
   const depth={value:sheet.depthTexture},source={value:new T.Vector3()},dawn={value:0},wind={value:0};
+  const cloudCover={value:0},rain={value:0},snow={value:0},fog={value:0},afterglow={value:0},starVisibility={value:1},windScale={value:1};
   const viewDepth=`
     uniform highp sampler2D depth;uniform vec4 clip;uniform vec3 source;
     float distanceAt(vec2 uv){return clip.x/(clip.y-clip.z*texture2D(depth,uv).x);}
@@ -81,8 +82,8 @@ function printLight(T,scene,camera,canvas,signal){
       gl_FragColor=c;
     }`);
   const print=shader({tex:{value:sheet.texture},a:{value:targets[1].texture},b:{value:targets[3].texture},
-    depth,clip,source,night,texel,indoor,ultra,aa},viewDepth+`
-    uniform sampler2D tex,a,b;uniform float night,indoor,ultra,aa;uniform vec2 texel;
+    depth,clip,source,night,texel,indoor,ultra,aa,wind,cloudCover,rain,snow,fog,afterglow},viewDepth+`
+    uniform sampler2D tex,a,b;uniform float night,indoor,ultra,aa,wind,cloudCover,rain,snow,fog,afterglow;uniform vec2 texel;
     // Opposed differences cancel on a slope. Limit the radius in world space
     // so distant silhouettes cannot cast a dark outline onto the landscape.
     float crease(float z,vec2 stepUV,float radius){
@@ -136,6 +137,21 @@ function printLight(T,scene,camera,canvas,signal){
         float reach=exp(-dot(q,q)*2.8)*smoothstep(3.,17.,z)*(1.-smoothstep(34.,clip.y-4.,z));
         c+=vec3(.156,.069,.018)*ultra*source.z*reach*bloom.a*(1.-.85*vermilion);
       }
+      vec3 hazeTint=mix(vec3(.58,.66,.72),vec3(.065,.10,.15),night);
+      c=mix(c,hazeTint,clamp(fog*.46+rain*.10+snow*.08,0.,.88)*(1.-indoor));
+      if(rain>.01&&indoor<.5){
+        vec2 rp=vec2(gl_FragCoord.x+gl_FragCoord.y*.24+wind*70.,gl_FragCoord.y/29.);
+        float id=floor(rp.x),lane=fract(rp.y);
+        float drop=fract(sin(id*127.1+floor(rp.y)*311.7)*43758.5453);
+        float streak=step(.965,drop)*smoothstep(.08,.26,lane)*(1.-smoothstep(.5,.72,lane));
+        c+=vec3(.5,.6,.68)*rain*streak*.34;
+      }
+      if(snow>.01&&indoor<.5){
+        vec2 sp=gl_FragCoord.xy/23.+vec2(wind*14.,wind*31.);
+        vec2 fp=fract(sp)-.5,cell=floor(sp);
+        float flake=step(.94,fract(sin(cell.x*12.9+cell.y*78.2)*4375.5))*smoothstep(.13,.02,length(fp));
+        c+=vec3(.88,.93,1.)*snow*flake*.8;
+      }
       c*=1.055-.24*dot(p,p)-.058*indoor;
       c=pow(max(vec3(0.),c),vec3(1.04,1.047,1.035));
       c+=mix(vec3(.005,.008,.010),vec3(.005,.007,.012),night)*(1.-smoothstep(.0,.31,luminance(c)));
@@ -159,7 +175,7 @@ function printLight(T,scene,camera,canvas,signal){
   renderer.setClearAlpha(0);
   const sun={value:new T.Vector3()},mistStart={value:46},ink={value:new T.Color()};
   const sky=new T.Mesh(new T.SphereGeometry(1,112,56),new T.ShaderMaterial({
-    uniforms:{mist:{value:scene.fog.color},night,dusk,sun,ink,mistStart,dawn,wind,ultra},
+    uniforms:{mist:{value:scene.fog.color},night,dusk,sun,ink,mistStart,dawn,wind,ultra,cloudCover,rain,snow,fog,afterglow,starVisibility},
     transparent:true,depthWrite:false,side:T.BackSide,blending:T.CustomBlending,
     blendSrc:T.OneMinusDstAlphaFactor,blendDst:T.DstAlphaFactor,
     vertexShader:`varying vec3 ray;uniform float mistStart;
@@ -169,6 +185,7 @@ function printLight(T,scene,camera,canvas,signal){
         p.z=p.w*(projectionMatrix[3][2]/mistStart-projectionMatrix[2][2]);gl_Position=p;
       }`,
     fragmentShader:`varying vec3 ray;uniform vec3 mist,sun,ink;uniform float dusk,night,dawn,wind,ultra;
+      uniform float cloudCover,rain,snow,fog,afterglow,starVisibility;
       uniform sampler2D farInk,midInk,nearInk,foothills;
       vec3 ridge(vec3 base,sampler2D layer,float u,float v,float facing,vec3 rim){
         // At ±π the longitude wraps by a full turn. Keep only the local
@@ -208,14 +225,16 @@ function printLight(T,scene,camera,canvas,signal){
         q.x+=1.7*wash(vec2(side*12.,y*23.+wind));
         float vapor=.41*wash(q)+.29*wash(q*2.27+vec2(.37*wind,2.73))+.185*wash(q*4.75)+.115*wash(q*10.5);
         if(ultra>.5)vapor+=.036*(wash(q*19.8)-.5);
-        float veil=smoothstep(.40,.66,vapor)*smoothstep(.014,.105,y)*(1.-.71*exp(-r*13.));
+        float veil=smoothstep(.40-.22*cloudCover,.66-.14*cloudCover,vapor)*smoothstep(.014,.105,y)*(1.-.71*exp(-r*13.));
         float gilded=1.-smoothstep(.495,.707,vapor);
         vec3 cloud=mix(vec3(1.08,1.11,1.06),mix(vec3(.41,.105,.086),vec3(1.72,.77,.188),gilded),fire);
         cloud=mix(cloud,vec3(.083,.128,.197),moon);
-        c=mix(c,cloud,veil*(.69-.35*moon));
+        float deck=smoothstep(.55,.95,cloudCover)*smoothstep(-.01,.23,y);
+        c=mix(c,cloud,clamp(veil*(.69-.35*moon)+deck*.45,0.,1.));
         c+=vec3(1.,.50,.13)*fire*(.17+.71*east)*veil*gilded;
         vec2 stars=p*83.;float key=speck(floor(stars));
-        c+=vec3(.93,.96,1.)*moon*(1.-veil)*smoothstep(.89,.994,key)*smoothstep(.04,.17,y)*(1.-smoothstep(.014,.11,length(fract(stars)-.5)));
+        c+=vec3(.93,.96,1.)*moon*starVisibility*(1.-veil)*smoothstep(.89,.994,key)*smoothstep(.04,.17,y)*(1.-smoothstep(.014,.11,length(fract(stars)-.5)));
+        c+=vec3(.62,.19,.07)*afterglow*exp(-abs(y-.08)*7.)*(1.-.75*moon);
         c=mix(mist,c,smoothstep(-.008,.053,y));
 
         // Limb darkening and thin filaments crossing the rising sun.
@@ -419,21 +438,44 @@ function printLight(T,scene,camera,canvas,signal){
     foothills:pineBank()
   });
   const c=x=>new T.Color(x);
-  function set(h){
-    const clamp=a=>Math.min(1,Math.max(0,a)),u=Math.abs(12.01-h);
-    const n=night.value=clamp((u-5.04)/2.44),m=dusk.value=clamp(1-Math.abs(u-5.82)/2.25);
-    dawn.value=h<12?clamp(m*1.28)*(1-n*n):0;
+  function set(h,env){
+    const clamp=a=>Math.min(1,Math.max(0,a));
+    let n,m,dawnValue;
+    if(env&&env.sun){
+      n=night.value=clamp(env.night??0);
+      m=dusk.value=clamp(Math.max(env.dusk??0,env.dawn??0));
+      dawnValue=clamp(env.dawn??0);
+      afterglow.value=clamp(env.afterglow??0);
+      cloudCover.value=clamp(env.cloud??0);
+      rain.value=clamp(env.rain??0);
+      snow.value=clamp(env.snow??0);
+      fog.value=clamp(env.fog??0);
+      starVisibility.value=clamp(env.starVisibility??1);
+      windScale.value=clamp(.35+(env.wind??0)/22,.35,2.4);
+      const elevation=(env.sun.elevation??0)*Math.PI/180,azimuth=(env.sun.azimuth??180)*Math.PI/180;
+      const level=Math.cos(elevation);
+      sun.value.set(Math.sin(azimuth)*level,Math.sin(elevation),Math.cos(azimuth)*level).normalize();
+    }else{
+      const u=Math.abs(12.01-h);
+      n=night.value=clamp((u-5.04)/2.44);m=dusk.value=clamp(1-Math.abs(u-5.82)/2.25);
+      dawnValue=h<12?clamp(m*1.28)*(1-n*n):0;
+      afterglow.value=0;cloudCover.value=0;rain.value=0;snow.value=0;fog.value=0;starVisibility.value=1;windScale.value=1;
+      const high=(1-m)*(1-n);
+      sun.value.set(h<12?1:-1,.19-.065*m-.014*n+1.31*high*high,-.22-.56*high*high).normalize();
+    }
+    dawn.value=dawnValue;
     const tint=(day,sunset,moon)=>c(day).lerp(c(sunset),m).lerp(c(moon),n*n);
+    const high=(1-m)*(1-n),cover=cloudCover.value,morning=env?(dawnValue>.5):(h<12);
     fill.color.copy(tint(0xe1f3ff,0xf6efe7,0x87a8cf));fill.groundColor.copy(tint(0xbac2ae,0xbfab99,0x394957));
-    fill.intensity=1.68-.62*n+.08*m;
-    const high=(1-m)*(1-n);
-    sun.value.set(h<12?1:-1,.19-.065*m-.014*n+1.31*high*high,-.22-.56*high*high).normalize();
-    key.color.copy(tint(0xfff4d9,h<12?0xffc17a:0xffad72,0xadc9eb));key.intensity=2.72+1.32*m-1.57*n;
+    fill.intensity=(1.68-.62*n+.08*m)*(1-.15*cover);
+    key.color.copy(tint(0xfff4d9,morning?0xffc17a:0xffad72,0xadc9eb));
+    key.intensity=(2.72+1.32*m-1.57*n)*(1-.28*cover);
     // Keep the backlight above the visual horizon to let it reach between
     // the eaves. Hours and shadow tracking share the same moving origin.
     key.position.set(sun.value.x,.50+.61*high+.26*n,sun.value.z)
       .setLength(36).add(key.target.position);
-    scene.fog.color.copy(tint(0xd5eae5,h<12?0xffd5a9:0xf0b198,0x334961));
+    const fogTint=tint(0xd5eae5,morning?0xffd5a9:0xf0b198,0x334961).lerp(c(0x697b85),Math.max(rain.value,fog.value)*.45);
+    scene.fog.color.copy(fogTint);
     ink.value.copy(tint(0xf0fffc,0xffe9df,0x7389a6));
     return n;
   }
@@ -466,7 +508,13 @@ function printLight(T,scene,camera,canvas,signal){
   let reflect;
   function render(world=scene,eye=camera){
     indoor.value=world===scene?0:1;
-    wind.value=performance.now()*.000009;
+    wind.value=performance.now()*.000009*windScale.value;
+    const baseNear=scene.fog.near,baseFar=scene.fog.far;
+    const veil=indoor.value?0:Math.min(.65,fog.value*.85+rain.value*.32+snow.value*.32);
+    if(veil>0){
+      scene.fog.near=Math.max(5,baseNear*(1-veil*.45));
+      scene.fog.far=baseFar*(1-veil);
+    }
     mistStart.value=scene.fog.far-14;
     // Opaque mapped surfaces beyond the last bank of fog must not punch
     // silhouettes into the sky. Keep the caller's projection for picking.
@@ -478,6 +526,7 @@ function printLight(T,scene,camera,canvas,signal){
       renderer.setRenderTarget(sheet);
       renderer.render(world,eye);
     }finally{
+      scene.fog.near=baseNear;scene.fog.far=baseFar;
       if(trim){eye.far=far;eye.updateProjectionMatrix()}
     }
     const point=source.value.copy(sun.value).transformDirection(eye.matrixWorldInverse);
@@ -509,5 +558,6 @@ function printLight(T,scene,camera,canvas,signal){
     key.position.x+=x-key.target.position.x;key.position.z+=z-key.target.position.z;
     key.target.position.set(x,0,z);
   }
-  resize();return {render,set,applyQuality,get low(){return low},resize,renderer,follow,sun,mistStart,mountains:sky.material.uniforms.nearInk,setRiver(draw){reflect=draw}};
+  resize();return {render,set,applyQuality,get low(){return low},resize,renderer,follow,sun,mistStart,mountains:sky.material.uniforms.nearInk,setRiver(draw){reflect=draw},
+    uniforms:{night,dusk,dawn,sun,afterglow,cloudCover,rain,snow,fog,starVisibility,mistStart}};
 }

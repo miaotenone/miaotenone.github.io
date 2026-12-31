@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stubLiveEnvironment } from './live-environment-stub';
 
 // SwiftShader shares the hosted runner's CPUs with Chromium and the preview server.
 const renderBudget = process.env.CI ? 3 : 1;
@@ -12,6 +13,7 @@ async function open(page: Page, query = 'walk') {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await stubLiveEnvironment(page);
   await page.route('**/cove.js', async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, body: await response.text() + `

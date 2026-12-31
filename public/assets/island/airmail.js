@@ -229,11 +229,20 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   times.innerHTML=periods.map((s,i)=>`<button data-time="${i}">${icon(symbols[i],16)}${s}<small>${hh[i]}</small></button>`).join('');
   function showTimes(on){times.hidden=!on;clock.setAttribute('aria-expanded',on)}
   clock.onclick=()=>showTimes(times.hidden);document.addEventListener('click',e=>{if(!e.target.closest('#corner'))showTimes(false)},{signal});
+  function updateClimate(){
+    const el=$('#climate'),env=driver?.environment;
+    if(!el)return;
+    if(!env){el.textContent='';return}
+    const s=env.sample();
+    const temp=s.weather.temperature==null?'':` ${Math.round(s.weather.temperature)}°C`;
+    el.textContent=`长沙 ${s.weather.label}${temp} · ${s.source==='live'?'实时':'离线'}`;
+  }
   function newHour(i,d){
     const h=d.getHours(),now=`${two(h)}:${two(d.getMinutes())}`;period=i;hour=[h+d.getMinutes()/60,6.43,12.25,17.84,23][i];
     $('#hour').innerHTML=`${icon(symbols[i||((h>=19||h<6)?4:h<8?1:h>=17?3:2)],14)}${hh[i]||now} <small>${i?periods[i]:'当地'}</small>${icon('chevron-down',12)}`;
     times.querySelector('small').textContent=now;
     for(const b of times.querySelectorAll('[data-time]'))b.setAttribute('aria-pressed',+b.dataset.time===i);
+    updateClimate();
     const choice=i||(h<6||h>=19?4:h<9?1:h<16?2:3);
     const image=coverUrl((upstairs?'loft':indoors?'home':'cove')+'-'+choice);
     if(fallback)$('#plate').src=image;
@@ -314,26 +323,34 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   addEventListener('blur',endStroke,{signal});
   function observe(kind){
     const stars=kind==='scope',cat=kind==='cat';
-    let guide=false,zoom=false;
+    let guide=false,zoom=false,preview=driver.estate.tide?.().mode??'live';
     putAway();radio.expand(false);showTimes(false);breeze.clear();
     body.classList.add('observing');lookout.hidden=false;
     trace.hidden=magnify.hidden=cat;catTools.hidden=!cat;
     lookout.setAttribute('aria-label',cat?'陪小橘':'观景');
     endWatch.textContent=cat?'回书房':'结束观景';endWatch.title=endWatch.textContent+' · Esc';
     endWatch.onclick=()=>{
-      if(kind==='sunset'&&guide)driver.estate.act('tide');
+      if(kind==='sunset'&&preview!=='live')driver.estate.act('resetTide');
       endStroke();catTools.hidden=true;tease.setAttribute('aria-pressed',false);
       driver.observe(null);lookout.hidden=true;body.classList.remove('observing');bubble.focus();
     };
     if(cat){driver.observe(kind);greet('wake');pet.focus();return}
+    function tideStatus(){
+      const tide=driver.estate.tide?.()||driver.environment?.sample?.().tide;
+      if(!tide)return '观潮水榭 · 三亚潮位';
+      if(tide.override)return `观潮水榭 · 三亚潮位 · 模拟${tide.mode==='high'?'高潮':'低潮'}`;
+      const height=Number.isFinite(tide.height)
+        ? ` ${tide.height>=0?'+':''}${tide.height.toFixed(2)} m`:'';
+      return `观潮水榭 · 三亚潮位${height} ${tide.trend==='rising'?'涨潮':'退潮'} · ${tide.source==='live'?'实时':'离线估算'}`;
+    }
     function aim(){
       driver.observe(kind,guide,zoom);
-      lookout.querySelector('span').textContent=stars?(guide?'北斗七星 · 斗柄在左':'观星阁 · 望远镜'):'观潮水榭 · 模拟潮位';
-      trace.textContent=stars?(guide?'隐北斗':'寻北斗'):(guide?'看退潮':'看涨潮');
-      trace.setAttribute('aria-pressed',guide);
+      lookout.querySelector('span').textContent=stars?(guide?'北斗七星 · 斗柄在左':'观星阁 · 望远镜'):tideStatus();
+      trace.textContent=stars?(guide?'隐北斗':'寻北斗'):(preview==='high'?'看退潮':'看涨潮');
+      trace.setAttribute('aria-pressed',stars?guide:preview!=='live');
       magnify.textContent=zoom?'还原':'放大';magnify.setAttribute('aria-pressed',zoom);
     }
-    trace.onclick=()=>{guide=stars?!guide:driver.estate.act('tide');aim()};
+    trace.onclick=()=>{if(stars)guide=!guide;else preview=driver.estate.act('tide');aim()};
     magnify.onclick=()=>{zoom=!zoom;aim()};
     aim();trace.focus();
   }
@@ -511,7 +528,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       if(!params.searchParams.has('still'))context=canvas.getContext('webgl2',{powerPreference:'high-performance'});
       if(!context){still();return}
       const three=load('three.min');
-      const files=['mailvan','shoal','print-light','outer-isles','island-drive','tide-map','estate','estate-map','estate-rides','estate-life','estate-world','coast','manor','xiaoju'];
+      const files=['mailvan','shoal','print-light','environment','outer-isles','island-drive','tide-map','estate','estate-map','estate-rides','estate-life','estate-world','coast','manor','xiaoju'];
       const prepareLake=async()=>{
         const jobs=['ground','posthouse','villages','dawn-halls','north-court','former','dong-banks','scenic','cove'];
         const startup=new AbortController();
@@ -529,6 +546,8 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       catch(error){avatar.then(value=>value.dispose(),()=>{});throw error}
       if(signal.aborted){walker.dispose();return}
       driver=driveIsland(THREE,canvas,hud,walker,loadMonument,prepareLake);
+      driver.environment.subscribe(updateClimate);
+      updateClimate();
       radar=estateRadar($('#radar'),driver,map,signal);
       life=estateLife({paper,reader,show,seal,notify,signal});
       mountQuality();

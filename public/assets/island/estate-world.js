@@ -1,6 +1,6 @@
 // The walking rig uses world positions. Architecture, furniture and the
 // garden fleet all share local coordinates, including after a history return.
-function estateWorld(T,scene){
+function estateWorld(T,scene,environment){
   const {origin,stops,contains,room,floor,furniture,buildings}=islandEstate;
   const {abs,hypot,min,max,PI}=Math;
   const court=new T.Group();court.position.x=origin;
@@ -10,7 +10,7 @@ function estateWorld(T,scene){
   const leaves=[];
   function build(){
     if(house)return;
-    const manor=makeManor(T,islandEstate);
+    const manor=makeManor(T,islandEstate,environment);
     court.add(manor.root);
     for(const side of [-1,1]){
       const hinge=new T.Group();hinge.position.set(side*2,0,64);court.add(hinge);
@@ -192,6 +192,12 @@ function estateWorld(T,scene){
     }
     camera.updateMatrixWorld();
   }
-  return {origin,stops,inside,ground,address,action,gate,toggle,station,toggleRide,clearance,update,build,watch,canPet,pointCat,
+  function tide(){
+    if(house?.tide)return house.tide();
+    const live=environment?.sample().tide;
+    return {mode:'live',source:live?.source??'offline',trend:live?.trend??'falling',height:live?.height??null,
+      override:false,target:live?.gauge??-.73};
+  }
+  return {origin,stops,inside,ground,address,action,gate,toggle,station,toggleRide,clearance,update,build,watch,canPet,pointCat,tide,
     get open(){return open},restoreGate(value){open=value===true;angle=open?PI/2:0},act(id,point){return house?.act(id,point)}};
 }

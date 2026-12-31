@@ -39,7 +39,7 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,sign
       home:'庄园、徽派大门、南门、回家',hall:'青石前庭、月沼、游园指南',bike:'自行车、骑车、骑行、车架',dock:'码头、划船、乘舟、西岸',
       hearth:'书桌、手记、画册、推窗、摸猫',loft:'唱片、电台、床头灯、小憩',cafe:'龙井绿茶、沏茶、手冲咖啡',work:'毛笔作画、宣纸、钤印、画册',
       library:'毛泽东选集、毛选、阅读、书架、二楼',shelf:'读书、书架、楼梯、一楼',archive:'读书、书架、三楼',
-      pier:'模拟潮位、涨潮、退潮、日落',sunset:'观潮、日落、晚霞',camp:'望远镜、北斗七星、星空',
+      pier:'实时潮位、涨潮、退潮、日落',sunset:'观潮、日落、晚霞',camp:'望远镜、北斗七星、星空',
       terraces:'农民、稻田、插秧、收割',village:'宏村、徽派、马头墙、长廊',former:'韶山、上屋场、毛泽东、故居',orange:'长沙、湘江、日出、橘树、雕塑',
       karst:'桂林、漓江、石灰岩、山水、竹筏',bamboo:'竹林、听竹亭、竹海、清幽',wetland:'湿地、芦苇、白鹭、木栈道、观鸟',
       beach:'下水、游泳、虎鲸',rice:'金色稻田、白鹭',wheel:'水车、竹筏',bridge:'石拱桥、江上风光',light:'灯塔',

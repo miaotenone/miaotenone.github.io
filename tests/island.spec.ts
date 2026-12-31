@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import projects from '../src/content/projects.json' with { type: 'json' };
 import { publishedPost } from './content';
+import { stubLiveEnvironment } from './live-environment-stub';
 
 test.use({
   viewport: { width: 640, height: 420 },
@@ -12,17 +13,20 @@ test.use({
 
 test.beforeEach(async ({ page, baseURL }) => {
   const errors: string[] = [];
+  const weather = /^https:\/\/(?:api|marine-api)\.open-meteo\.com\//;
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
   page.on('response', (r) => {
-    if (r.url().startsWith('http') && (!r.url().startsWith(baseURL!) || r.status() >= 400))
+    if (r.url().startsWith('http') && !weather.test(r.url()) && (!r.url().startsWith(baseURL!) || r.status() >= 400))
       errors.push(r.url());
   });
+  await stubLiveEnvironment(page);
   await page.route('**/*', (route) => {
     const url = route.request().url();
     if (url.startsWith(baseURL!)) return route.continue();
+    if (weather.test(url)) return route.fallback();
     errors.push(url);
     return route.abort();
   });
