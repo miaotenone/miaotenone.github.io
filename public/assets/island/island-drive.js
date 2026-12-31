@@ -480,8 +480,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     const {yaw,pitch}=photo,p=camera.position,step=dt*8;
     p.x+=step*(cos(yaw)*right-sin(yaw)*forward);
     p.z-=step*(sin(yaw)*right+cos(yaw)*forward);
-    const ground=islandCoast.elevation(p.x,p.z);
-    p.y=clamp(p.y+step*axis('e','q'),ground+.18,ground+90);
+    const floor=lensGround(p);
+    p.y=clamp(p.y+step*axis('e','q'),floor+.48,floor+90);
     presses.clear();
     camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld();
     syncWalkerVisibility();
@@ -729,6 +729,11 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
   });
   indexSolids(solid);
   const raised=portraits.filter(site=>site.floor);
+  function lensGround({x,z}){
+    let level=islandCoast.elevation(x,z);
+    for(const {root:{position:p},elevation} of raised)level=max(level,elevation(x-p.x,z-p.z));
+    return level;
+  }
   function ground(x,z){
     const sand=beach(x,z);
     if(Number.isFinite(sand))return min(0,sand);
@@ -952,7 +957,11 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
         offset.multiplyScalar(estate.clearance(center,offset));
         if(offset.length()<1.1)person.visible=false;
       }
-      camera.position.copy(center).add(offset);camera.lookAt(center);
+      camera.position.copy(center).add(offset);
+      // A negative pitch frames tall monuments. Protect the near plane at
+      // the lens itself, even when the ground rises behind the subject.
+      camera.position.y=max(camera.position.y,lensGround(camera.position)+.48);
+      camera.lookAt(center);
     }
     // At a new stop, the physics step still saw the previous stop's camera.
     if(refresh&&foot&&!hasWalked)person.rotation.y=Math.atan2(camera.position.x-s.x,camera.position.z-s.z);

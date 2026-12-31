@@ -172,7 +172,7 @@ function islandPortrait(T,id,loadMonument){
   batches.clear();
   const animate=k.farmUpdate;
   function update(t,n=0,distance){time.value=t;night.value=n;animate?.(t);k.focus?.(distance)}
-  return {root,solid,update,ready,floor:k.floor};
+  return {root,solid,update,ready,floor:k.floor,elevation:k.elevation};
 }
 
 // Yan'an, Ling Shan Temple pagoda. The high first stage has two portals;
@@ -210,6 +210,8 @@ function pagodaHill(T,k){
     const i=max(0,min(steps,Math.round((z-landing)/tread)));
     return summit*(1-i/steps);
   };
+  // A lens can pass above the wooded slopes where the walker cannot stand.
+  k.elevation=(x,z)=>k.floor(x,z)??hillside(x,z);
   for(let i=0;i<=steps;i++){
     const h=summit*(1-i/steps),z=landing+i*tread;
     box(0,h-.11,z,5.4,.33,tread,i%3?0xbbae91:0xaca390);

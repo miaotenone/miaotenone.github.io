@@ -95,6 +95,43 @@ test('walking and resuming northwest of the pagoda stay on the neighbouring ridg
   expect(crossing.buried).toBe(false);
 });
 
+test('a full upward orbit keeps the lens above the road, beach and uphill terrain',async({page})=>{
+  const clearance=await page.evaluate(async()=>{
+    const {trip,eye,world,THREE}=window as any;
+    const tiles:any[]=[];
+    world.traverse((mesh:any)=>{if(mesh.name==='Coast tile')tiles.push(mesh)});
+    const ray=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+    async function orbit(x:number,z:number,dx:number){
+      trip.view(0);
+      Object.assign(trip.state,{x,z,dx,dy:-.34,zoom:1.59,tour:0});
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+      ray.ray.origin.copy(eye.position).setY(120);
+      const surface=ray.intersectObjects(tiles)[0]?.point.y??0;
+      return {gap:eye.position.y-surface,ground:surface};
+    }
+    trip.travel('tour');
+    const road=await orbit(-485,-393,0);
+    trip.travel('beach');
+    const beach=await orbit(790,0,-2);
+    const ridge=await orbit(-588,-570,-2);
+    return {road,beach,ridge};
+  });
+  expect(clearance.ridge.ground).toBeGreaterThan(20);
+  for(const [place,{gap}] of Object.entries(clearance))expect.soft(gap,place).toBeGreaterThan(.22);
+});
+
+test('a free photograph cannot descend into the wooded flank of the pagoda',async({page})=>{
+  const gap=await page.evaluate(async()=>{
+    const {trip,eye,world,THREE}=window as any;
+    trip.setMode('photo');
+    eye.position.set(-505,1,-482);
+    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+    const ray=new THREE.Raycaster(eye.position.clone().setY(80),new THREE.Vector3(0,-1,0));
+    return eye.position.y-ray.intersectObject(world.getObjectByName('宝塔山'))[0].point.y;
+  });
+  expect(gap).toBeGreaterThan(.06);
+});
+
 test('the terrace landing looks down across the water surfaces and keeps the farmer rows in view',async({page})=>{
   const view=await page.evaluate(async()=>{
     const {trip,eye,world}=window as any;
