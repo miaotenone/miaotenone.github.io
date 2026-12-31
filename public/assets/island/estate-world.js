@@ -1,7 +1,7 @@
 // The walking rig uses world positions. Architecture, furniture and the
 // garden fleet all share local coordinates, including after a history return.
 function estateWorld(T,scene,environment){
-  const {origin,stops,contains,room,floor,furniture,buildings}=islandEstate;
+  const {origin,stops,contains,room,floor,furniture,buildings,gateZ,opening,lintel,walls,posts}=islandEstate;
   const {abs,hypot,min,max,PI}=Math;
   const court=new T.Group();court.position.x=origin;
   const coast=islandCoast.build(T);
@@ -13,18 +13,19 @@ function estateWorld(T,scene,environment){
     const manor=makeManor(T,islandEstate,environment);
     court.add(manor.root);
     for(const side of [-1,1]){
-      const hinge=new T.Group();hinge.position.set(side*2,0,64);court.add(hinge);
-      const slab=new T.Mesh(new T.BoxGeometry(1.99,3,.13),new T.MeshStandardMaterial({color:0x532f21}));
-      slab.position.set(-side,1.5,0);slab.castShadow=true;hinge.add(slab);
+      const hinge=new T.Group();hinge.position.set(side*opening,0,gateZ);court.add(hinge);
+      const slab=new T.Mesh(new T.BoxGeometry(opening-.01,lintel,.10),new T.MeshLambertMaterial({color:0x573125}));
+      slab.position.set(-side*opening/2,lintel/2,0);slab.castShadow=slab.receiveShadow=true;hinge.add(slab);
       const brass=new T.MeshStandardMaterial({color:0xbd9659,roughness:.36,metalness:.5});
-      for(const h of [.23,2.76]){
-        const band=new T.Mesh(new T.BoxGeometry(2,.065,.15),brass);
-        band.position.set(-side,h,0);hinge.add(band);
+      for(const h of [.23,lintel-.23]){
+        const band=new T.Mesh(new T.BoxGeometry(opening,.065,.17),brass);
+        band.position.set(-side*opening/2,h,0);hinge.add(band);
       }
       for(const face of [-1,1]){
         const ring=new T.Mesh(new T.TorusGeometry(.114,.018,6,18),brass);
-        ring.position.set(-side*1.74,1.39,face*.105);hinge.add(ring);
+        ring.position.set(-side*(opening-.27),1.39,face*.105);hinge.add(ring);
       }
+      manor.dressGate(hinge,side);
       leaves.push(hinge);
     }
     house=manor;
@@ -32,7 +33,8 @@ function estateWorld(T,scene,environment){
   function update(s,eye,dt){
     const x=s.x-origin,z=s.z;
     coast.populate(eye.x,eye.z,scene.fog?.far);
-    court.visible=abs(eye.x-origin)<245&&abs(eye.z)<220;
+    // Cull only after the farthest edge of the garden is lost in fog.
+    court.visible=hypot(eye.x-origin,eye.z)<=max(380,scene.fog?.far??0)+70;
     if(!court.visible)return;
     build();
     if(!rides){rides=estateRides.build(T);court.add(rides.root)}
@@ -44,37 +46,39 @@ function estateWorld(T,scene,environment){
     angle+=(target-angle)*(1-Math.exp(-dt*9));
     leaves[0].rotation.y=angle;leaves[1].rotation.y=-angle;
   }
-  function gate(s){return s.form==='fish'&&abs(s.x-origin)<4&&abs(s.z-64)<3.6}
-  function toggle(s){
-    if(!gate(s)||open&&abs(s.z-64)<.7)return;
-    open=!open;
+  function gate(s){
+    const x=s.x-origin,d=abs(s.z-gateZ);
+    return s.form==='fish'&&abs(x)<opening+.43&&d<3.6&&d>.51&&!islandEstate.sweep(x,s.z);
   }
+  function toggle(s){if(gate(s))open=!open}
   function ground(x,z,y){return floor(x-origin,z,y,open&&angle>1.24)}
   function inside(x,z){return contains(x-origin,z)}
   function address(s){
     const x=s.x-origin,z=s.z;
     if(!contains(x,z))return null;
     const area=room(x,z);
-    if(area==='library'&&s.level>6.3)return 'archive';
-    if(area==='library'&&s.level<2.1)return 'shelf';
     if(islandEstate.terrace(x,z))return 'sunset';
     if(area&&stops[area])return area;
-    if(s.form==='boat'||hypot(x+76,z-15)<2)return 'dock';
-    if(hypot(x-4,z-76.6)<2.4)return 'bike';
+    if(s.form==='boat')return 'dock';
+    for(const id of ['dock','bike','camp','hall'])if(hypot(x-stops[id].x,z-stops[id].z)<2.5)return id;
     return 'home';
   }
   function action(s){
     if(s.form!=='fish')return;
     const x=s.x-origin,z=s.z,id=room(x,z);
     if(islandEstate.terrace(x,z))return 'sunset';
-    if(!id)return;
+    if(!id){
+      if(hypot(x-scope.x,z-scope.z)<3.4)return 'scope';
+      if(hypot(x-stops.hall.x,z-stops.hall.z)<2.5)return 'guide';
+      return;
+    }
     let best=3.4,hit;
     for(const f of furniture){
       if(abs(f.y-s.level)>.2||room(f.x,f.z)!==id)continue;
       const d=hypot(x-f.x,z-f.z);
       if(d<best){hit=f.id;best=d}
     }
-    return hit||({pier:'sunset',hall:'guide'})[id];
+    return hit;
   }
   function station(s){
     return estateRides.stations.find(a=>hypot(s.x-origin-a.landX,s.z-a.landZ)<2.5);
@@ -93,39 +97,46 @@ function estateWorld(T,scene,environment){
     return stand.kind;
   }
   // The boom can pass over low seats, but not through a full-height case.
-  const tall=islandEstate.fittings.filter(f=>f.h>1.35);
+  const tall=islandEstate.fittings.concat(furniture).filter(f=>f.h>1.35);
   function clearance(center,offset){
     const x=center.x-origin,z=center.z,length=offset.length();
     if(!contains(x,z)||!length)return 1;
+    const along=Math.cos(angle),inward=Math.sin(angle);
     let reach=length;
     for(let d=.16;d<reach;d+=.12){
       const k=d/length,u=x+offset.x*k,v=z+offset.z*k,h=center.y+offset.y*k;
       for(const f of tall){
         if(h>=f.y&&h<f.y+f.h+.16&&abs(u-f.x)<f.w/2+.16&&abs(v-f.z)<f.d/2+.16)return max(.05,(d-.13)/length);
       }
+      for(const [a,b] of posts)if(h<3.5&&(u-a)**2+(v-b)**2<.32**2)return max(.05,(d-.13)/length);
+      // Test the swinging panel in its hinge frame, not just the target pose.
+      if(abs(v-gateZ)<opening+.3&&abs(u)<3.5){
+        const a=opening-abs(u),b=gateZ-v,t=a*along+b*inward;
+        if(h<lintel+.2&&t>-.25&&t<opening+.25&&abs(b*along-a*inward)<.28)return max(.05,(d-.13)/length);
+        if(h>3.87&&h<5.19&&abs(b)<1.5)return max(.05,(d-.13)/length);
+      }
+      if(h>2.9&&h<4.32&&((abs(u)<9.39&&abs(v+6.72)<1.82)||
+         (abs(abs(u)-7.68)<1.77&&abs(v-1.56)<7.54)))return max(.05,(d-.13)/length);
+      // The camphor trunks lean slightly to the south-east as they rise.
+      for(const [a,b,r] of islandEstate.trees){
+        const lean=min(.58*r,h*.19);
+        if(h<5.4*r&&(u-a-.76*lean)**2+(v-b-.64*lean)**2<(.56*r+.16)**2)return max(.05,(d-.13)/length);
+      }
       for(const b of buildings){
-        const a=abs(u-b.x),c=abs(v-b.z);
-        if(a>b.w/2+.28||c>b.d/2+.28||h>b.h+3)continue;
-        const side=a>b.w/2-.28&&(h>2.76||!islandEstate.gangway(b,u,v));
-        const wall=side||c>b.d/2-.28&&(a>1.72||h>2.76||!open&&b.id==='gate'&&v>60);
-        if(wall||h>b.h-.3)return max(.05,(d-.13)/length);
-        // Ease the boom in as the sightline nears a jamb or lintel. A hard
-        // cut here also moves the room lighting several metres in one step.
-        if(c>b.d/2-.28){
-          const gap=min(1.72-a,2.76-h);
-          reach=min(reach,T.MathUtils.lerp(d-.13,length,T.MathUtils.smoothstep(gap,0,.8)));
-        }
-        if(b.id==='library')for(const f of islandEstate.flights){
-          const across=abs(u-f.x),opening=across<1.5&&abs(v)<6;
-          const step=f.base+(6+f.dir*v)*.35;
-          if(!opening&&abs(h-f.base-4.2)<.32||
-             across<1.8&&abs(v)<6.2&&h>step-.4&&h<step+1.1)return max(.05,(d-.13)/length);
-        }
+        if(h>b.h-.61&&h<b.h+3.8&&abs(u-b.x)<b.w/2+.25&&abs(v-b.z)<b.d/2+1.2)return max(.05,(d-.13)/length);
+      }
+      for(const wall of walls){
+        const dx=abs(u-wall.x),dz=abs(v-wall.z),a=wall.side?dz:dx;
+        if((wall.side?dx:dz)>.32||a>wall.w/2+.3||h>(wall.gate?4.8:wall.h))continue;
+        if(!wall.door)return max(.05,(d-.13)/length);
+        // Ease the boom in as the sightline nears a jamb or lintel.
+        const gap=min(opening-.22-a,lintel-.19-h);
+        reach=min(reach,T.MathUtils.lerp(d-.13,length,T.MathUtils.smoothstep(gap,0,.8)));
       }
     }
     return max(.05,reach/length);
   }
-  // The eyepiece looks through the roof opening. Map the seven stars onto
+  // The eyepiece looks north over the garden. Map the seven stars onto
   // its focal plane, with a separate, switchable tracing of the asterism.
   const scope=furniture.find(f=>f.id==='scope'),perch=furniture.find(f=>f.id==='cat');
   let dipper,trace,visiting=false;

@@ -9,7 +9,25 @@ test.beforeEach(async ({ page }) => {
   await stubLiveEnvironment(page);
 });
 
-test('library arrival opens upstairs on the first frame and returns to the same shelf', async ({ page }) => {
+test('walk from home through the south gate, over the bridge and into the study', async ({ page }) => {
+  test.setTimeout(180000);
+  await page.goto('./island/?walk');
+  await expect(page.locator('body')).not.toHaveClass(/loading|still/, { timeout: 90000 });
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('w');
+  try {
+    await expect(page.locator('#door')).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('#door')).toContainText('开门');
+    await page.keyboard.press('f');
+    await expect(page.locator('#location')).toHaveText('月沼庭院', { timeout: 30000 });
+    await expect(page.locator('#location')).toHaveText('主书房', { timeout: 75000 });
+  } finally {
+    await page.keyboard.up('w');
+    await page.keyboard.up('Shift');
+  }
+});
+
+test('library arrival faces the books on the first frame and returns to the same shelf', async ({ page }) => {
   const locations: string[] = [];
   await page.exposeFunction('firstPlace', (label: string) => locations.push(label));
   await page.addInitScript(() => {
@@ -23,11 +41,12 @@ test('library arrival opens upstairs on the first frame and returns to the same 
   });
   await page.goto('./island/?walk&room=library');
   await expect(page.locator('body')).not.toHaveClass(/loading/, { timeout: 90000 });
-  await expect.poll(() => locations, { timeout: 15000 }).toEqual(['藏书楼 · 二层']);
+  await expect.poll(() => locations, { timeout: 15000 }).toEqual(['藏书斋']);
+  await expect(page.locator('#letter')).toContainText('翻书');
   await page.keyboard.press('e');
   await expect(page.locator('#riverside-reader')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('#location')).toHaveText('藏书楼 · 二层');
+  await expect(page.locator('#location')).toHaveText('藏书斋');
   await page.keyboard.press('i');
   await expect(page.locator('#first')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('p');
@@ -105,10 +124,11 @@ test('search finds the working coffee table and the next pour needs the measured
   await expect(page.locator('.life-tea')).toContainText('品咖啡');
 });
 
-test('the study can edit a saved note and display the sealed boat painting', async ({ page }) => {
+test('the study can edit a saved note and display the painting from the reading house', async ({ page }) => {
   await page.goto('./island/?walk&stop=work');
   await expect(page.locator('#letter')).toContainText('展开画纸', { timeout: 90000 });
   await page.keyboard.press('e');
+  await expect(page.locator('#life-title')).toHaveText('画案');
   await page.locator('.life-sheet canvas').click();
   await page.locator('.life-actions .main').click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('dirj-posthouse:last-print'))).toMatch(/^data:image/);
@@ -119,9 +139,9 @@ test('the study can edit a saved note and display the sealed boat painting', asy
   await expect(page.locator('#letter')).toContainText('书桌');
   await page.keyboard.press('e');
   await page.locator('[data-study="note"]').click();
-  await page.locator('#lineNote').fill('水上画舫，窗外月沼。');
+  await page.locator('#lineNote').fill('书斋作画，窗外月沼。');
   await page.locator('#putAway').click();
-  expect(await page.evaluate(() => localStorage.getItem('dirj-posthouse:window-note'))).toBe('水上画舫，窗外月沼。');
+  expect(await page.evaluate(() => localStorage.getItem('dirj-posthouse:window-note'))).toBe('书斋作画，窗外月沼。');
   await page.keyboard.press('e');
   await page.locator('[data-study="album"]').click();
   await expect(page.locator('.estate-life img')).toHaveAttribute('src', /^data:image/);

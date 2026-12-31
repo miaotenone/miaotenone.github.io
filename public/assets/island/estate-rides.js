@@ -1,26 +1,29 @@
 // Estate-local metres. The rider faces -Z at yaw zero; t is in seconds.
 const estateRides = (() => {
   'use strict';
-  const stands = [
-    {kind:'bike', x:-84, z:15, landX:-83, landZ:15, label:'画舫西岸'},
-    {kind:'bike', x:84, z:-32, landX:83, landZ:-32, label:'东园观景台'},
-  ];
   const stations = [
-    {kind:'bike', x:4, z:75, landX:3, landZ:75, label:'南门车架'},
-    ...stands,
-    {kind:'boat', x:-74, z:15, landX:-76, landZ:15, label:'西岸小舟'},
+    {kind:'bike', x:4, z:37, landX:2.6, landZ:35.7, label:'南门车架'},
+    {kind:'bike', x:-47, z:6.5, landX:-46, landZ:6.5, label:'莲塘西岸'},
+    {kind:'bike', x:29, z:-12, landX:28, landZ:-12, label:'东边竹林'},
+    {kind:'boat', x:-33.5, z:6.5, landX:-30.5, landZ:6.5, label:'西岸小舟'},
   ];
 
+  function bankGap(x,z) {
+    const [,pool] = islandEstate.pools, [,dock] = islandEstate.decks;
+    return Math.min(pool.w/2-Math.abs(x-pool.x),pool.d/2-Math.abs(z-pool.z),
+      Math.hypot(Math.max(0,dock.x-dock.w/2-x),Math.max(0,Math.abs(z-dock.z)-dock.d/2)));
+  }
   function canRide(kind, x, z) {
-    if (kind === 'boat') {
-      // Keep a bow's length off the ends. Round the dock corners to ease out.
-      const dx = Math.max(0, x + 75), dz = Math.max(0, Math.abs(z - 15) - 3);
-      return x >= -78.25 && x <= -73.75 && Math.abs(z) <= 23.25 && dx*dx + dz*dz >= .75**2;
-    }
+    if (kind === 'boat') return bankGap(x,z) >= 1.91;
     if (kind !== 'bike') return false;
-    const u = Math.abs(x), v = Math.abs(z);
-    if (u <= 97 && v <= 78 && (u >= 91 || v >= 72)) return true;
-    return stands.some(s => Math.abs(z - s.z) <= 2 && u <= 91 && (x-s.x)*Math.sign(s.x) >= -2);
+    // Round the bends and spur ends using distance to the same centre lines
+    // as the map. Every point of the path is also a safe dismount.
+    for (const path of islandEstate.paths) for (let i=1; i<path.length; i++) {
+      const [a,b]=path[i-1], dx=path[i][0]-a, dz=path[i][1]-b;
+      const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
+      if ((x-a-t*dx)**2+(z-b-t*dz)**2 <= 2**2) return true;
+    }
+    return false;
   }
 
   function build(T) {
@@ -222,8 +225,7 @@ const estateRides = (() => {
         boat.rotation.y = yaw;
         stroke += dt * Math.sign(speed) * Math.min(4.6,Math.abs(speed)*2);
         // Feather along the hull when alongside the dock or either bank.
-        const gap = Math.min(x+79,-73-x,25-Math.abs(z),Math.hypot(Math.max(x+75,0),Math.max(Math.abs(z-15)-3,0)));
-        const reach = T.MathUtils.smoothstep(gap,1,2.2);
+        const reach = T.MathUtils.smoothstep(bankGap(x,z),1.92,3);
         oars.forEach((oar,i) => {
           const sweep = -(1-reach)*pi/2 + reach*.6*Math.sin(stroke);
           const feather = sides[i]*.55*Math.sin(stroke);

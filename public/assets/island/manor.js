@@ -5,22 +5,32 @@ function makeManor(T,estate,environment){
   let seed=72341;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const pick=a=>a[Math.floor(rand()*a.length)];
-  const wood=0x663e2d,beam=0x432e27,cedar=0x925839,ink=0x293036,tile=0x42494c,
+  const {opening,lintel,gateZ}=estate;
+  const wood=0x774231,beam=0x482c23,cedar=0xaa6840,ink=0x293036,tile=0x42494c,
     lime=0xf3efe2,stone=0x858681,brass=0xd6a358,paper=0xf2deae,jade=0x68928a;
   const both=[-1,1],slabs=[0xa8a79e,0xaaa99e,0x999d98,0xb0ada4],boards=[wood,0x734532,0x794f39,0x724834];
 
-  // Fine aggregate and broad uneven washes, shared across the masonry and timber.
+  // Limewash, pits in the paving and long bands of heartwood. The coarser
+  // streaks are warped around little knots instead of repeating parallel lines.
   const grains=new Uint8Array(256*256*4);
+  const fibres=new Uint8Array(grains.length);
   for(let i=0;i<65536;i++){
-    const u=i%256,v=i>>8,n=228+rand()*18+5*sin(v*.13+sin(u*.08))+4*cos(u*.26+sin(v*.15));
+    const u=i%256,v=i>>8,n=Math.min(255,222+rand()*24+9*sin(v*.13+sin(u*.08))+6*cos(u*.26+sin(v*.15))-(rand()<.022?44:0));
     grains.set([n,n,n,255],4*i);
+    const a=v+6*sin(u*.028+v*.042)+3*sin(v*.13)+12*Math.exp(-((u-137)**2+(v-85)**2)/800);
+    const t=Math.min(255,215+rand()*22+12*cos(a*.21)+11*sin(a*1.8+sin(u*.11))-37*Math.max(0,sin(.87*a))**12);
+    fibres.set([t,t-4,t-7,255],4*i);
   }
-  const grain=new T.DataTexture(grains,256,256);
-  grain.generateMipmaps=true;grain.minFilter=T.LinearMipmapLinearFilter;grain.magFilter=T.LinearFilter;grain.needsUpdate=true;
-  const matte=new T.MeshLambertMaterial({map:grain}),glow=new T.MeshLambertMaterial({emissive:0xff7733});
-  // Fixed lanterns still light the wood and plaster when both room lights
-  // are elsewhere. Bake their short falloffs once, one byte per cubic metre.
-  const width=176,height=20,depth=136,corner=new T.Vector3(-88,-2,-56);
+  function texture(bytes){
+    const map=new T.DataTexture(bytes,256,256);
+    map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true;
+    return map;
+  }
+  const matte=new T.MeshLambertMaterial({map:texture(grains)}),timber=new T.MeshLambertMaterial({map:texture(fibres)});
+  const glow=new T.MeshLambertMaterial({emissive:0xff7733}),silk=new T.MeshLambertMaterial({map:matte.map,emissive:0xffae59});
+  const woods=new Set([beam,cedar,...boards]);
+  // Bake a short pool of reflected light per paper shade, one byte per m³.
+  const width=128,height=14,depth=88,corner=new T.Vector3(-64,-2,-40);
   const warmth=new Uint8Array(width*height*depth),dimmer={value:0};
   function bounce(x,y,z,r){
     x-=corner.x;y-=corner.y;z-=corner.z;
@@ -36,7 +46,7 @@ function makeManor(T,estate,environment){
   }
   const lightField=new T.Data3DTexture(warmth,width,height,depth);
   lightField.format=T.RedFormat;lightField.minFilter=lightField.magFilter=T.LinearFilter;lightField.needsUpdate=true;
-  matte.onBeforeCompile=shader=>{
+  matte.onBeforeCompile=timber.onBeforeCompile=shader=>{
     const offset=corner.clone().addScalar(-.5);offset.x+=estate.origin;
     Object.assign(shader.uniforms,{lightField:{value:lightField},fieldOrigin:{value:offset},dimmer});
     shader.fragmentShader=`uniform highp sampler3D lightField;
@@ -54,11 +64,12 @@ function makeManor(T,estate,environment){
   const cube=new T.BoxGeometry(),pole=new T.CylinderGeometry(.5,.5,1,8),ball=new T.SphereGeometry(.5,9,6),
     rock=new T.DodecahedronGeometry(.5),leaf=new T.OctahedronGeometry(.5),cone=new T.ConeGeometry(.5,1,8);
   const up=new T.Vector3(0,1,0),obj=new T.Object3D(),tint=new T.Color(),cells=new Map();
+  const interior=new T.Group();root.add(interior);
   let parent=root;
   // Split static instances by garden cell, so that the shadow camera and the
   // walking camera can reject distant courts independently.
-  function put(g,c,x,y,z,w,h,d,rx=0,ry=0,rz=0,mat=matte){
-    const key=[parent.id,Math.round(x/24),Math.round(z/24),g.id,mat.id].join('/');
+  function put(g,c,x,y,z,w,h,d,rx=0,ry=0,rz=0,mat=woods.has(c)?timber:matte){
+    const key=[parent.id,Math.round(x/28),Math.round(z/28),g.id,mat.id].join('/');
     if(!cells.has(key))cells.set(key,{g,mat,parent,items:[]});
     obj.position.set(x,y,z);obj.scale.set(w,h,d);
     if(rx.isQuaternion)obj.quaternion.copy(rx);else obj.rotation.set(rx,ry,rz,'YXZ');
@@ -70,14 +81,15 @@ function makeManor(T,estate,environment){
     put(g,c,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,axis.length(),r,new T.Quaternion().setFromUnitVectors(up,axis.normalize()));
   }
   function lantern(x,y,z,s=1){
-    bounce(x,y,z,6.5);
+    bounce(x,y,z,5.7*s);
     rod(beam,x,y+.55*s,z,.036,.55*s,.036);
     orb(0xf49246,x,y,z,.63*s,.82*s,.63*s,0,0,0,glow);
     for(const k of both){
       rod(beam,x,y+k*.37*s,z,.34*s,.09*s,.34*s);
       rod(brass,x,y+k*.31*s,z,.44*s,.035*s,.44*s);
+      rod(0xba502d,x,y+k*.21*s,z,.555*s,.021*s,.555*s);
     }
-    rod(0xad4027,x,y-.55*s,z,.059*s,.31*s,.059*s);
+    rod(0xad4027,x,y-.55*s,z,.059*s,.31*s,.059*s);orb(brass,x,y-.47*s,z,.097*s,.097*s,.097*s);
   }
   function post(x,z,h){
     rod(wood,x,h/2,z,.31,h,.31);rod(stone,x,.19,z,.52,.38,.52);
@@ -86,86 +98,75 @@ function makeManor(T,estate,environment){
   }
   // A bent two-pitch section. Each course has a dark fascia, exposed rafter
   // tails and half-round grey cover tiles ending in a teardrop at the eave.
-  function roof(x,z,w,d,h,sky=false){
+  function roof(x,z,w,d,h){
     const reach=d/2+1.05,rise=reach*.39,top=h+rise;
     for(const k of both){
       for(const [a,b,ya,yb] of [[0,.63,top,h+.23*rise],[.63,1,h+.23*rise,h]]){
         const run=(b-a)*reach,len=hypot(run,ya-yb),pitch=k*Math.atan2(ya-yb,run);
         const y=(ya+yb)/2,cz=z+k*(a+b)*reach/2;
-        const gap=sky&&!a?3.1:0;
-        const panels=gap?[[x-(w/2+gap)/2,w/2-gap],[x+(w/2+gap)/2,w/2-gap]]:[[x,w]];
-        for(const [cx,width] of panels){
-          box(beam,cx,y-.115,cz,width,.21,len+.03,pitch);
-          box(ink,cx,y+.01,cz,width,.11,len+.04,pitch);
-          const count=Math.ceil(width/.32);
-          for(let i=0;i<count;i++){
-            const u=cx+width*((i+.5)/count-.5);
-            rod(pick([tile,0x3e4549,0x515657]),u,y+.09,cz,.155,len+.07,.155,half+pitch);
-            if(b===1)box(wood,u,h-.23,z+k*(reach-.28),.105,.15,.65,pitch);
-          }
-          for(let j=1;j<len/.48;j++)box(tile,cx,ya+.068+(yb-ya)*j*.48/len,z+k*(a*reach+run*j*.48/len),width,.04,.053,pitch);
+        box(beam,x,y-.115,cz,w,.21,len+.03,pitch);
+        box(ink,x,y+.01,cz,w,.11,len+.04,pitch);
+        const count=Math.ceil(w/.32);
+        for(let i=0;i<count;i++){
+          const u=x+w*((i+.5)/count-.5);
+          rod(pick([tile,0x3e4549,0x515657]),u,y+.09,cz,.155,len+.07,.155,half+pitch);
+          if(b===1)box(wood,u,h-.23,z+k*(reach-.28),.105,.15,.65,pitch);
         }
+        for(let j=1;j<len/.48;j++)box(tile,x,ya+.068+(yb-ya)*j*.48/len,z+k*(a*reach+run*j*.48/len),w,.04,.053,pitch);
       }
       box(beam,x,h-.33,z+k*(reach-.5),w,.23,.22);
       box(cedar,x,h-.27,z+k*(reach-.61),w,.065,.52);
-      if(sky){
-        box(wood,x+k*3.1,top-.69,z,.26,.42,reach*1.26);
-        box(wood,x,h+.23*rise-.25,z+k*.63*reach,6.4,.44,.24);
-      }
     }
     for(const k of both){
-      const gap=sky?3.1:0;
-      box(tile,x+k*(w/2+gap)/2,top+.14,z,w/2-gap,.35,.36);
-      rod(ink,x+k*(w/2+gap)/2,top+.36,z,.28,w/2-gap,.28,0,0,half);
+      box(tile,x+k*w/4,top+.14,z,w/2,.35,.36);
+      rod(ink,x+k*w/4,top+.36,z,.28,w/2,.28,0,0,half);
       span(ink,[x+k*(w/2-.58),top+.34,z],[x+k*(w/2+.18),top+.71,z],.23);
     }
   }
   // A local wall frame: u follows the facade, positive offset is outdoors.
-  function facade(x,z,width,h,side,k,library,gate,boat,sideDoor=false){
-    const wall=(c,u,y,w,b,t=.3,o=0)=>side?box(c,x+k*o,y,z+u,t,b,w):box(c,x+u,y,z+k*o,w,b,t);
-    const floors=library?3:1;
-    for(let level=0;level<floors;level++){
-      const base=level*4.2,H=library?Math.min(4.2,h-base):h;
-      const door=(!side||sideDoor)&&!level,view=side&&((library&&k===1)||(k===-1&&(x===18||x===-72)));
-      const start=door?2:0,bay=width/2-start,low=boat ? .54 : view ? .62 : 1.03,high=H-.86;
-      if(door){
-        wall(lime,0,3+(H-3)/2,4,H-3);wall(beam,0,3.16,4.85,.32,.56);
-        wall(cedar,0,3.35,5.04,.085,.64);
-        for(const j of both){
-          wall(wood,j*2.16,1.5,.32,3,.5);wall(stone,j*2.2,.22,.4,.44,.58);
-          wall(brass,j*2.16,2.78,.35,.055,.53);
-        }
-      }
+  function facade({x,z,w,h,side,k,door,screen,view}){
+    const wall=(c,u,y,a,b,t=.3,o=0,m)=>side?box(c,x+k*o,y,z+u,t,b,a,0,0,0,m):box(c,x+u,y,z+k*o,a,b,t,0,0,0,m);
+    const start=door?opening:0,bay=w/2-start,low=.9,high=h-.94;
+    if(door){
+      wall(lime,0,(lintel+h)/2,2*opening,h-lintel);
+      wall(beam,0,lintel+.16,4.42,.32,.56);wall(cedar,0,lintel+.36,4.66,.085,.64);
       for(const j of both){
-        const mid=j*(start+bay/2),opening=bay*(view ? .91 : boat ? .85 : gate ? .48 : .66);
-        wall(lime,mid,base+low/2,bay,low);wall(lime,mid,base+(high+H)/2,bay,H-high);
-        if(!level){wall(stone,mid,.25,bay,.5,.36);wall(ink,mid,.52,bay,.07,.39)}
-        for(const a of both){
-          if(view&&a===-j)continue;
-          wall(lime,mid+a*(bay+opening)/4,base+(low+high)/2,(bay-opening)/2,high-low);
-          wall(wood,mid+a*opening/2,base+(low+high)/2,.17,high-low,.36);
-        }
-        const extension=view?(bay-opening)/2:0;
-        if(view&&j===1){
-          wall(wood,0,base+high-.34,extension*2,.053,.105);
-          wall(wood,0,base+high-.65,extension*2,.08,.15);
-        }
-        for(const y of [low,high])wall(beam,mid-j*extension/2,base+y,opening+extension+.42,.16,.48);
-        const n=Math.ceil(opening/(view?3.8:1.34));
-        for(let i=0;i<n;i++){
-          const u=mid+opening*((i+.5)/n-.5),b=opening/n;
-          if(i)wall(wood,u-b/2,base+(low+high)/2,.098,high-low,.2);
-          for(const a of both){
-            wall(cedar,u+a*b*.32,base+high-.34,.045,.65,.1);
-            wall(wood,u+a*b*.21,base+high-.49,.042,.32,.12);
-            if(!view&&!boat)wall(wood,u+a*b*.31,base+(low+high-.65)/2,.046,high-low-.65,.092);
-          }
-          wall(wood,u,base+high-.34,b,.053,.105);wall(wood,u,base+high-.65,b,.08,.15);
-          if(!view&&!boat)wall(wood,u,base+low+.36,b,.06,.12);
-        }
+        wall(wood,j*(opening+.16),lintel/2,.32,lintel,.5);
+        wall(stone,j*(opening+.16),.19,.37,.38,.56);
+        wall(brass,j*(opening+.16),lintel-.19,.34,.038,.53);
       }
-      wall(beam,0,base+H-.27,width,.31,.44);wall(cedar,0,base+H-.48,width,.08,.39);
     }
+    for(const j of both){
+      const mid=j*(start+bay/2),span=bay*(view?.94:screen?.79:.69),cy=(low+high)/2;
+      wall(screen?wood:lime,mid,low/2,bay,low);wall(screen?wood:lime,mid,(high+h)/2,bay,h-high);
+      wall(screen?beam:stone,mid,.21,bay,.42,.36);wall(ink,mid,.44,bay,.06,.39);
+      if(!screen)for(let i=0;i<Math.floor(bay/.56);i++){
+        const u=j*(start+.28+i*.56);
+        wall(pick([stone,0x78786e,0x76776f,0x888981]),u,.29,.546,.19,.37);
+        if(i%3===1)wall(0x657247,u,.064,.43,.072,.38);
+      }
+      for(const a of both){
+        if(view&&a===-j)continue;
+        wall(screen?beam:lime,mid+a*(bay+span)/4,cy,(bay-span)/2,high-low);
+        wall(wood,mid+a*span/2,cy,.16,high-low,.36);
+      }
+      for(const y of [low,high])wall(beam,mid,y,span+.37,.14,.43);
+      const n=Math.ceil(span/1.12),b=span/n;
+      for(let i=0;i<n;i++){
+        const u=mid+span*((i+.5)/n-.5);
+        // Warm paper at the sides, an open central light for borrowed views.
+        if(screen||!view&&(i===0||i===n-1))wall(paper,u,cy,b,high-low,.025,0,silk);
+        if(view&&Math.abs(u)<1.24)continue;
+        if(i)wall(wood,u-b/2,cy,.089,high-low,.19);
+        for(const a of both){
+          wall(cedar,u+a*b*.33,high-.33,.041,.65,.11);
+          wall(wood,u+a*b*.19,high-.48,.04,.31,.12);
+          wall(wood,u+a*b*.33,cy-.32,.039,high-low-.65,.091);
+        }
+        for(const y of [high-.33,high-.65,low+.34])wall(wood,u,y,b,.053,.115);
+      }
+    }
+    wall(beam,0,h-.27,w,.31,.44);wall(cedar,0,h-.48,w,.08,.39);
   }
   function gable(x,z,d,h,k){
     const r=d/2+.42;
@@ -185,55 +186,31 @@ function makeManor(T,estate,environment){
   }
   function floor(x,z,w,d,y,plank){
     // A room-wide triangle clipped at the eye can bleed through the paving
-    // on SwiftShader. Join short panels under the tiles, including upstairs.
+    // on SwiftShader. Join short panels under the tiles.
     const cols=Math.ceil(w/1.65),rows=Math.ceil(d/1.65);
     for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
       box(plank?beam:stone,x+w*((j+.5)/cols-.5),y-.102,z+d*((i+.5)/rows-.5),w/cols,.18,d/rows);
     }
-    const n=Math.ceil(d/(plank?.42:1.12)),m=plank?1:Math.ceil(w/1.7);
+    const n=Math.ceil(d/(plank?.29:.73)),m=Math.ceil(w/(plank?3.6:1.19));
     for(let i=0;i<n;i++)for(let j=0;j<m;j++)box(pick(plank?boards:slabs),x+w*((j+.5)/m-.5),y-.017,z+d*((i+.5)/n-.5),w/m-.016,.034,d/n-.014);
   }
-  function libraryFloor({x,base,dir}){
-    const y=base+4.2;
-    for(const [left,right] of [[-36,x-1.5],[x+1.5,-18]])floor((left+right)/2,0,right-left,18,y,true);
-    for(const k of both)floor(x,7.5*k,3,3,y,true);
-    for(let i=0;i<24;i++)box(pick(boards),x,base+.175*i+.09,dir*(i*.5-5.75),3,.17,.51);
-    for(const u of [x-1.58,x+1.58]){
-      span(beam,[u,base-.1,-dir*6],[u,y-.1,dir*6],.26,cube);
-      for(let i=0;i<=12;i++){
-        rod(wood,u,base+i*.35+.46,dir*(i-6),.085,.94,.085);
-        if(i<12)rod(wood,u,y+.48,dir*(i-6),.085,.96,.085);
-      }
-      span(cedar,[u,base+.96,-dir*6],[u,y+.96,dir*6],.13);box(cedar,u,y+.96,0,.13,.12,12);
-    }
-  }
-  for(const building of estate.buildings){
-    const {id,x,z,w,d,h}=building;
-    const lib=id==='library',boat=id==='work',gate=id==='gate';
-    if(!boat)floor(x,z,w,d,.023,!gate&&id!=='hall');
-    if(lib)estate.flights.forEach(libraryFloor);
+  for(const wall of estate.walls)if(!wall.gate)facade(wall);
+  for(const {x,z,w,d,h} of estate.buildings){
+    floor(x,z,w,d,.023,true);
     for(const k of both){
-      facade(x,z+k*d/2,w,h,false,k,lib,gate,boat);
-      facade(x+k*w/2,z,d,h,true,k,lib,gate,boat,estate.gangway(building,x+k*w/2,z));
-      if(!boat)gable(x+k*w/2,z,d,h,k);
-      for(const j of both){
-        const u=x+j*(w/2-.44);
-        post(u,z+k*(d/2+.4),h-.27);
-        span(wood,[u,h-1.16,z+k*(d/2+.4)],[u-j*.87,h-.48,z+k*(d/2+.4)],.17,cube);
-        lantern(x+j*2.88,gate?3.22:Math.min(3.35,h-1.12),z+k*(d/2+.69),gate?1.28:.83);
-      }
+      gable(x+k*w/2,z,d,h,k);
       box(wood,x,h-.58,z+k*(d/2-.5),w,.32,.33);
       box(wood,x+k*w*.29,h-.39,z,.34,.46,d);
     }
-    roof(x,z,w+(boat?1:.05),d,h,id==='hall'||id==='camp');
+    for(let i=1;i<9;i++)box(wood,x+w*(i/9-.5),h-.15,z,.13,.15,d);
+    roof(x,z,w+.05,d,h);
   }
-
   // Brush strokes rather than a web font: the plaque is legible before fonts
   // load and on devices without a CJK typeface. +Z is the front of the gate.
-  box(beam,0,4,64.38,4.86,1.4,.22);
+  box(beam,0,3.55,gateZ+.33,3.66,1.03,.22);
   for(const k of both){
-    box(brass,0,4+k*.61,64.505,4.69,.035,.04);
-    box(brass,k*2.32,4,64.505,.035,1.22,.04);
+    box(brass,0,3.55+k*.46,gateZ+.45,3.51,.025,.04);
+    box(brass,k*1.75,3.55,gateZ+.45,.025,.92,.04);
   }
   const glyphs=[
     [[[12,37],[87,34]],[[50,7],[48,39],[42,57],[31,74],[8,90]],[[50,36],[61,59],[75,77],[93,86]]],
@@ -242,77 +219,78 @@ function makeManor(T,estate,environment){
     [[[45,5],[52,15]],[[16,17],[10,33]],[[16,20],[87,17],[81,30]],[[27,34],[74,32]],[[47,34],[33,43],[13,51]],[[40,40],[51,51],[57,67],[56,84],[49,92],[39,85]],[[47,50],[31,61],[13,68]],[[53,62],[34,77],[10,86]],[[78,42],[57,58]],[[57,56],[71,74],[92,84]]]
   ];
   glyphs.forEach((paths,i)=>paths.forEach(path=>{
-    const point=([a,b])=>[(i-1.5)*1.06+(a-50)*.0102,4+(50-b)*.0108,64.53];
-    for(let j=1;j<path.length;j++)span(0xffcf77,point(path[j-1]),point(path[j]),.067,cube);
+    const point=([a,b])=>[(i-1.5)*.81+(a-50)*.0076,3.55+(50-b)*.008,gateZ+.476];
+    for(let j=1;j<path.length;j++)span(0xffd383,point(path[j-1]),point(path[j]),.054,cube);
   }));
-  // Projecting tile hood and paired stepped brackets over the lintel.
-  for(let i=-15;i<=15;i++){
-    const lift=.43*(i/15)**6;
-    box(ink,i*.264,4.99+lift,65.14,.27,.13,1.52,.22);
-    rod(tile,i*.264,5.08+lift,65.14,.143,1.57,.143,half+.22);
-    box(wood,i*.264,4.87+lift,65.14,.117,.134,1.46,.22);
-    if(i%3===0)orb(brass,i*.264,4.91+lift,65.92,.064,.064,.044);
+  // Tile hood with upturned corners and stepped brackets over the lintel.
+  for(let i=-13;i<=13;i++){
+    const lift=.32*(i/13)**6;
+    for(const k of both){
+      box(ink,i*.24,4.44+lift,gateZ+.61*k,.245,.13,1.38,k*.32);
+      rod(tile,i*.24,4.53+lift,gateZ+.61*k,.14,1.4,.14,half+k*.32);
+      box(wood,i*.24,4.32+lift,gateZ+.61*k,.113,.12,1.35,k*.32);
+    }
+    rod(ink,i*.24,4.73+lift,gateZ,.28,.25,.28,0,0,half);
   }
   for(const j of both){
     for(let i=0;i<3;i++){
-      box(wood,j*2.89,4.32+.15*i,64.65,.62+i*.28,.155,.91+i*.24);
-      box(brass,j*2.89,4.34+.15*i,65.11+i*.12,.4+i*.28,.032,.025);
+      box(wood,j*2.41,3.87+.15*i,gateZ+.4,.53+i*.24,.155,.91+i*.24);
+      box(brass,j*2.41,3.88+.15*i,gateZ+.86+i*.12,.34+i*.24,.032,.025);
     }
-    box(lime,11.6*j,1.79,58,9.2,3.58,.42);box(stone,11.6*j,.32,58,9.2,.64,.5);
-    box(tile,11.6*j,3.61,58,9.36,.19,.88);box(ink,11.6*j,3.77,58,9.36,.14,.54);
-    box(lime,16.1*j,1.79,55.5,.4,3.58,5);box(tile,16.1*j,3.61,55.5,.88,.19,5);
-    box(stone,j*2.65,.32,65,.89,.64,.85);
-    rod(ink,j*2.65,.7,65,.78,.13,.78);orb(stone,j*2.65,1,65,.67,.67,.67);
+    box(wood,j*(opening+.17),1.93,gateZ,.34,3.86,.49);
+    box(lime,j*2.53,2.08,gateZ,.78,4.16,.38);
+    box(lime,6.96*j,1.135,gateZ,8.08,2.27,.35);box(stone,6.96*j,.23,gateZ,8.08,.46,.46);
+    box(ink,6.96*j,2.29,gateZ,8.24,.15,.73);
+    for(let i=0;i<33;i++)rod(tile,j*(3+i*.25),2.4,gateZ,.139,.76,.139,half);
+    lantern(j*2.42,3.04,gateZ+1.05,.94);
+    lantern(j*2.42,2.83,gateZ-.78,.71);
   }
-
-  // The side garden walls have circular through-openings cut down to grade.
-  function moon(x,z){
-    const r=3.13,cy=2.18,H=5.78;
-    for(const k of both)box(lime,x+k*(r+3.35),H/2,z,6.7,H,.43);
-    for(let i=0;i<56;i++){
-      const a=(i+.5)/28-1,v=Math.sqrt(1-a*a)*r;
-      box(lime,x+a*r,(H+cy+v)/2,z,r/28,H-cy-v,.43);
-      if(cy>v)box(lime,x+a*r,(cy-v)/2,z,r/28,cy-v,.43);
-    }
-    for(let i=0;i<64;i++){
-      const a=i*PI/32;
-      if(cy+r*sin(a)>.035)box(i%2?tile:0x51585a,x+r*cos(a),cy+r*sin(a),z,.35,.31,.54,0,0,a);
-    }
-    box(ink,x,H,z,20,.21,.95);box(tile,x,H+.18,z,20,.16,.64);
-    for(const k of both)box(stone,x+k*6.55,.22,z,6.56,.44,.5);
-  }
-  moon(26,53);moon(-26,53);
+  box(wood,0,(lintel+4.27)/2,gateZ,4.38,4.27-lintel,.45);
   function walk(x,z,w,d){floor(x,z,w,d,.014,false)}
-  walk(0,69.5,5,11);walk(0,50.5,5,11);walk(0,22,5,18);walk(0,-22,5,18);
+  walk(0,19.9,4.64,29.8);walk(0,41.65,4.64,4.7);walk(0,-5,4.68,6);
+  walk(0,-19.75,3.53,3.5);floor(0,-23.9,10,4.8,.025,true);
+  walk(-23,1.5,6,3.2);walk(-24.9,16.35,2.25,26.5);
   for(const k of both){
-    walk(14.25*k,50,23.5,3.6);walk(26*k,58,3.6,12);
-    walk(k*29,-20,3.5,24);walk(k*14.875,-22,24.75,3.5);
+    floor(k*5.67,-5.01,6.64,5.98,.019,true);floor(k*7.3,3.2,3.4,10.4,.019,true);
+    walk(k*4.96,9.53,5.28,2.24);
   }
-  walk(27,27.6,3.5,41.2);walk(-26,42.6,3.5,11.2);walk(-26,18,3.5,18);
-  walk(-43,0,14,3.9);walk(-17,0,2,4);walk(17,0,2,4);
-  // Covered east gallery and the little open-sided listening pavilion.
+  // Continuous lean-to verandas: each post carries a knee brace and each
+  // eave ends in a row of exposed rafters and glazed round tiles.
+  for(const [x,z] of estate.posts){
+    if(z>gateZ){post(x,z,3.88);continue}
+    post(x,z,3.27);
+    for(const k of both)span(cedar,[x,2.63,z],[x+(z< -5?k*.69:0),3.19,z+(z< -5?0:k*.69)],.115,cube);
+  }
+  box(beam,0,3.19,-5.68,18.4,.23,.21);
+  box(ink,0,3.62,-6.72,18.58,.16,3.28,.26);
+  for(let i=-36;i<=36;i++){
+    rod(tile,i*.253,3.74,-6.72,.125,3.32,.125,half+.26);
+    box(cedar,i*.253,3.47,-6.72,.094,.116,3.25,.26);
+  }
   for(const k of both){
-    for(let i=0;i<=6;i++){
-      post(27+2.32*k,13+i*4,3.92);
-      if(i%2===1)lantern(27+2.32*k,2.95,13+i*4);
+    box(beam,k*6.68,3.19,1.56,.21,.23,14.6);
+    box(ink,k*7.68,3.58,1.56,3.17,.16,14.74,0,0,k*.22);
+    for(let i=-28;i<=28;i++){
+      rod(tile,k*7.68,3.7,1.56+i*.26,.125,3.23,.125,0,0,half+k*.22);
+      box(cedar,k*7.68,3.45,1.56+i*.26,3.14,.11,.092,0,0,k*.22);
     }
-    box(beam,27+2.32*k,3.93,25,.32,.28,25);
-    box(tile,27+1.69*k,4.59,25,3.73,.18,26,0,0,-k*.33);
-    for(let i=0;i<78;i++)rod(ink,27+1.69*k,4.7,12.2+i*.33,.14,3.74,.14,0,0,half-k*.33);
+    for(const z of [-1.9,4.97,7.87])lantern(k*6.6,2.5,z,.72);
+    lantern(k*2.99,2.53,-5.68,.76);
   }
-  box(ink,27,5.31,25,.32,.38,26);
-  walk(48,24,10,10);
-  for(let i=0;i<8;i++){
-    const a=(i+.5)*PI/4,b=a+PI/4;
-    const point=(r,y,t=a)=>[48+cos(t)*r,y,24+sin(t)*r];
-    post(48+cos(a)*4,24+sin(a)*4,4.55);
-    span(wood,point(4,4.43),point(4,4.43,b),.31,cube);
-    span(ink,point(5.65,4.94),point(4.4,4.58),.21);
-    span(tile,point(4.4,4.58),point(0,7.42),.2);
-    if(i%2)lantern(48+cos(a)*3.41,3.52,24+sin(a)*3.41);
+  for(const path of estate.paths)for(let i=1;i<path.length;i++){
+    const [x,z]=path[i-1],[u,v]=path[i],dx=u-x,dz=v-z,len=hypot(dx,dz),a=Math.atan2(dx,dz);
+    // Short panels keep the gravel grain consistent on long, straight runs.
+    const panels=Math.ceil(len/4);
+    for(let j=0;j<panels;j++){
+      const t=(j+.5)/panels;
+      box(0xb89a72,x+dx*t,.006,z+dz*t,4.54,.012,len/panels,0,a);
+    }
+    rod(0xb89a72,u,.006,v,4.54,.012,4.54);
+    for(const k of both)for(let j=0;j<Math.floor(len);j++){
+      const t=(j+.5)/Math.floor(len);
+      box(pick(slabs),x+dx*t+k*2.19*cos(a),.015,z+dz*t-k*2.19*sin(a),.17,.03,len/Math.floor(len)-.02,0,a);
+    }
   }
-  const cap=new T.ConeGeometry(.5,1,8,1,false,PI/8);
-  put(cap,ink,48,5.91,24,10.4,3.23,10.4);orb(brass,48,7.66,24,.47,.59,.47);
 
   // Wet stone revetment, a level granite bridge and a plank landing. Water
   // stays at the survey height; only the reflected light pattern drifts.
@@ -327,161 +305,92 @@ function makeManor(T,estate,environment){
   waterMap.wrapS=waterMap.wrapT=T.RepeatWrapping;waterMap.colorSpace=T.SRGBColorSpace;
   waterMap.generateMipmaps=true;waterMap.minFilter=T.LinearMipmapLinearFilter;waterMap.magFilter=T.LinearFilter;waterMap.needsUpdate=true;
   const water=new T.MeshPhongMaterial({map:waterMap,specular:0x8da6a3,shininess:48});
-  // Two pairs per half-span, mirrored about both axes. Share their positions
-  // with the pond alone: the boat channel and tide gauge have no bridge.
-  const lampsX=[3,12],railZ=1.94,lampY=1.21,waterY=-.45,pond=water.clone();
+  const pond=water.clone();
+  // Mirror only the lanterns on the visible side of the bridge. The viewer's
+  // ray meets their virtual images below the water, broken up by the ripples.
   pond.onBeforeCompile=shader=>{
-    const posts=new T.Vector4(...lampsX,railZ,lampY-waterY);
-    Object.assign(shader.uniforms,{posts:{value:posts},courtX:{value:estate.origin},dimmer});
-    shader.fragmentShader=`uniform vec4 posts;
-      uniform float courtX, dimmer;
-    `+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      if(dimmer>0.){
-        // Continue the sightline to the virtual lamps below the water. Blur
-        // along the line of sight and break the glint with the moving ripples.
-        vec3 eye=vViewPosition*mat3(viewMatrix);
-        vec2 surface=cameraPosition.xz-eye.xz-vec2(courtX,0.);
-        vec2 image=surface-eye.xz*(posts.w/max(.05,eye.y));
-        float x=abs(image.x)<.5*(posts.x+posts.y)?posts.x:posts.y;
-        // Only the rail on the camera's side of the crossing can reflect onto
-        // water the camera can see across the bridge; the far pool stays dark.
-        // The centre line falls between the paired lamps, never on a lamp at 0.
-        float side=clamp(cameraPosition.z/.8,-1.,1.);
-        vec2 delta=image-vec2((image.x<0.?-1.:1.)*x,side*posts.z);
-        float reach=length(eye.xz);
-        vec2 axis=eye.xz/max(.01,reach);
-        float ripple=clamp(8.*(diffuseColor.g-.15),-1.,1.);
-        vec2 blur=vec2(dot(delta,vec2(-axis.y,axis.x))+.16*ripple,dot(delta,axis));
-        blur/=vec2(.19,.3)+min(reach,14.)*vec2(.022,.31);
-        float glint=exp(-dot(blur,blur))*(.04+.83*smoothstep(-.16,.45,ripple));
-        totalEmissiveRadiance+=vec3(1.,.43,.12)*glint*dimmer;
-      }`);
+    Object.assign(shader.uniforms,{courtX:{value:estate.origin},dimmer});
+    shader.fragmentShader=`uniform float courtX,dimmer;\n`+shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      vec3 eye=vViewPosition*mat3(viewMatrix);
+      vec2 surface=cameraPosition.xz-eye.xz-vec2(courtX,1.5);
+      vec2 image=surface-eye.xz*(1.45/max(.05,eye.y));
+      vec2 delta=image-sign(image)*vec2(1.67,2.8);
+      float ripple=clamp(9.*(diffuseColor.g-.15),-1.,1.);
+      vec2 axis=eye.xz/max(.01,length(eye.xz));
+      vec2 blur=vec2(dot(delta,vec2(-axis.y,axis.x))+.13*ripple,dot(delta,axis));
+      blur/=vec2(.14,.32)+min(10.,length(eye.xz))*vec2(.025,.26);
+      float glint=exp(-dot(blur,blur))*(.06+.89*smoothstep(-.16,.45,ripple));
+      totalEmissiveRadiance+=vec3(1.,.43,.12)*glint*dimmer;`);
   };
   let gauge,tidePreview='live',liveTide=environment?.sample().tide;
-  for(const [x,z,w,d] of [[0,0,30,26],[-66,0,26,50],[-81.5,34.5,17,17]]){
+  estate.pools.forEach(({x,z,w,d},index)=>{
     const geo=new T.PlaneGeometry(w,d),uv=geo.attributes.uv;
-    for(let i=0;i<4;i++)uv.setXY(i,uv.getX(i)*w/11,uv.getY(i)*d/8);
-    const pool=new T.Mesh(geo,x===0?pond:water);pool.rotation.x=-half;pool.position.set(x,waterY,z);pool.receiveShadow=true;root.add(pool);
-    if(z){gauge=pool;pool.position.y=-.73}
+    for(let i=0;i<4;i++)uv.setXY(i,uv.getX(i)*w/9,uv.getY(i)*d/7);
+    const pool=new T.Mesh(geo,index?water:pond);
+    pool.rotation.x=-half;pool.position.set(x,-.45,z);pool.receiveShadow=true;root.add(pool);
+    if(index===2){gauge=pool;pool.position.y=-.73}
     for(const k of both){
-      for(let i=0;i<w;i++)box(pick(slabs),x-w/2+i+.5,-.4,z+k*d/2,.99,.84,.34);
-      for(let i=0;i<d;i++)box(pick(slabs),x+k*w/2,-.4,z+i-d/2+.5,.34,.84,.99);
+      for(let i=0;i<w;i++)box(pick(slabs),x-w/2+i+.5,-.41,z+k*d/2,.99,.84,.34);
+      for(let i=0;i<d;i++)box(pick(slabs),x+k*w/2,-.41,z+i-d/2+.5,.34,.84,.99);
     }
-  }
-  floor(-74,32,4,4.6,.025,true);
+    const deck=estate.decks[index];
+    floor(deck.x,deck.z,deck.w,deck.d,.032,index>0);
+  });
   for(const k of both){
-    box(wood,-74,.45,32+2.2*k,3.9,.83,.14);box(cedar,-74,.94,32+2.2*k,4,.12,.19);
-    rod(beam,-75.85,.14,32+2.2*k,.27,2.2,.27);
-  }
-  // A graduated staff makes the simulated tide readable from the balustrade.
-  box(beam,-81,.02,32.35,.22,2.05,.32);
-  for(let i=0;i<=17;i++)box(i%5===0?0xc34b32:paper,-80.88,.91-i*.1,32.35,.024,.048,i%5===0?.31:.17);
-  floor(0,0,32,4,.032,false);
-  for(const k of both){
-    const z=k*railZ;
-    for(let i=-5;i<=5;i++){
-      const x=i*3;
-      box(stone,x,.35,z,.29,1.2,.29);box(0xb9b5a7,x,.98,z,.37,.12,.37);
-      if(lampsX.includes(Math.abs(x))){
-        bounce(x,lampY,z,3.25);
-        box(paper,x,lampY,z,.28,.34,.28,0,0,0,glow);
-        for(const u of both)for(const v of both)box(beam,x+.14*u,lampY,z+.14*v,.03,.34,.03);
-        box(ink,x,1.41,z,.46,.06,.46);box(stone,x,1.46,z,.32,.05,.32);
-        orb(stone,x,1.53,z,.1,.1,.1);
-      }else orb(stone,x,1.14,z,.27,.26,.27);
-      if(i<5)for(let j=1;j<6;j++)box(stone,x+j*.5,.39,z,.1,.55,.135);
+    const x=k*1.67;
+    for(const z of [-1.3,4.3]){
+      box(stone,x,.31,z,.27,1.04,.27);box(paper,x,1,z,.27,.37,.27,0,0,0,glow);
+      for(const a of both)for(const b of both)box(beam,x+.135*a,1,z+.135*b,.024,.37,.024);
+      box(ink,x,1.2,z,.45,.06,.45);box(stone,x,1.25,z,.28,.04,.28);
+      bounce(x,1,z,3.2);
     }
-    for(const y of [.1,.68])box(0xbab9ac,0,y,z,30,.17,.2);
+    for(const y of [.12,.68])box(0xbab9ac,x,y,1.5,.16,.12,5.6);
+    for(let j=1;j<14;j++)box(stone,x,.39,-1.3+j*.4,.12,.54,.085);
+    box(wood,-29,.45,28+2.2*k,4.91,.83,.14);box(cedar,-29,.94,28+2.2*k,5,.12,.19);
+    rod(beam,-31.29,.14,28+2.2*k,.27,2.2,.27);
+    for(const u of [-31.2,-27.3])rod(wood,u,-.06,6.5+k*2.68,.29,1.41,.29);
   }
-  for(const [cx,cz,dx,dz] of [[9,8,5,4],[-10,-7,4,4],[-11,10,3,2],[12,-10,2,2],[-55,17,1.8,5]]){
-    for(let i=0;i<35;i++){
-      const x=cx+(rand()*2-1)*dx,z=cz+(rand()*2-1)*dz,s=.34+rand()*.63;
+  // Graduated staff on the sightline from the sunset deck.
+  box(beam,-36,.02,27.18,.22,2.05,.32);
+  for(let i=0;i<=17;i++)box(i%5===0?0xc34b32:paper,-35.88,.91-i*.1,27.18,.024,.048,i%5===0?.31:.17);
+  for(const [cx,cz,dx,dz] of [[4.2,3.4,.72,.91],[-4.16,-.58,.8,.89],[-3.73,3.52,1,.73],[-28.2,15,.59,4],[-40.9,-8,.6,8]]){
+    for(let i=0;i<24;i++){
+      const x=cx+(rand()*2-1)*dx,z=cz+(rand()*2-1)*dz,s=.25+rand()*.47;
       rod(pick([0x567242,0x768942,0x43735a]),x,-.425+rand()*.055,z,s,.024,s*.83,.09*rand(),rand()*PI);
       if(i%5)continue;
-      const y=.05+rand()*.55;
+      const y=-.13+rand()*.47;
       rod(0x4e653d,x,(y-.45)/2,z,.022,y+.45,.022);
       for(let j=0;j<7;j++){
         const a=j*2*PI/7;
-        orb(j%2?0xf6c5bd:0xe98f98,x+.105*sin(a),y,z+.105*cos(a),.12,.29,.106,.88,a);
+        orb(j%2?0xf6c5bd:0xe98f98,x+.079*sin(a),y,z+.079*cos(a),.091,.23,.089,.88,a);
       }
-      orb(0xedb454,x,y+.055,z,.11,.11,.11);
-    }
-  }
-  floor(-66,0,14,50,.025,true);floor(-54.5,0,9,4,.025,true);floor(-77,15,4,6,.025,true);
-  for(const k of both){
-    box(beam,-66+6.88*k,-.31,0,.36,.63,49.98);
-    for(let i=-6;i<=6;i++){
-      if(i===0&&k>0)continue;
-      rod(beam,-66+6.82*k,-.12,i*4,.39,1.43,.39);
-      rod(brass,-66+6.82*k,.46,i*4,.42,.065,.42);
-    }
-    for(const x of [-78.6,-75.4])rod(wood,x,-.06,15+k*2.68,.29,1.41,.29);
-    for(const x of [-72.3,-59.7]){
-      box(wood,x,.55,10*k,.16,.9,11.5);box(cedar,x,1.04,10*k,.27,.12,11.66);
-      lantern(x,1.94,k*5.2);rod(beam,x,1.48,k*5.2-.37,.079,2.95,.079);
-      box(beam,x,2.82,k*5.2-.16,.09,.12,.64);
+      orb(0xedb454,x,y+.055,z,.095,.095,.095);
     }
   }
 
   const shutter=new T.Group(),shade=glow.clone();
-  const perch=estate.furniture.find(f=>f.id==='cat');
+  const perch=estate.furniture.find(f=>f.id==='cat'),sill=estate.furniture.find(f=>f.id==='window');
   let cat,lastCat;
-  // Reuse the same two lights in every room. Coordinates mark the occupied
-  // bays, often several metres from the geometric centre of the building.
-  const key=new T.PointLight(0xffd8a4,0,14,1.65),fill=new T.PointLight(0xffbb7d,0,12,1.65);
-  root.add(shutter,key,fill);
-  // Along the open walk, stagger the two fades so one lamp always covers
-  // the other while it is dark and can move to its next fixed position.
-  // Each row: lamp x/y/z, strength, then the four edges of its fade in eye Z.
-  const west=[
-    [0,3.5,66.6,54, 61,66,80,83],
-    [0,3.7,48.2,30, 50,53,56,61],
-    [-4.3,3.5,37.6,62, 24,29,46,50],
-    [-6.3,2.9,17,22, 13,16,20,24]
-  ],east=[
-    [0,3,57,32, 55,59,80,83],
-    [4.3,3.5,37.6,62, 28,33,50,55],
-    [6.3,2.9,17,24, 13,16,24,28]
-  ];
-  const {smoothstep}=T.MathUtils;
-  function lightWalk(light,rows,eyeZ,power){
-    for(const [x,y,z,strength,start,on,off,end] of rows){
-      if(eyeZ<=start||eyeZ>=end)continue;
-      light.position.set(x,y,z);
-      light.intensity=power*strength*smoothstep(eyeZ,start,on)*(1-smoothstep(eyeZ,off,end));
-      return;
+  // Fixed sources fade in by distance. The side houses share one light,
+  // with a dark interval over the court before reassignment.
+  const lights=[new T.PointLight(0xffd8a4,0,10,1.8),new T.PointLight(0xffbd84,0,9,1.8),
+    new T.PointLight(0xffcc91,0,11,1.8),new T.PointLight(0xffc781,0,7,1.8)];
+  root.add(shutter,...lights);
+  function lightRoom(x,z,night){
+    const power=.26+.74*night;
+    function light(i,u,y,v,watts,reach=13){
+      const l=lights[i];l.position.set(u,y,v);
+      l.intensity=watts*power*(1-T.MathUtils.smoothstep(hypot(x-u,z-v),reach-5,reach));
     }
-    light.intensity=0;
+    light(0,-4.8,2.56,-14.3,17);
+    light(1,6.45,1.46,-16.87,lit?6:0);
+    if(x<0)light(2,-14.96,2.58,-1.84,18,12);
+    else light(2,14.48,2.62,-.9,18,12);
+    light(3,0,3.13,gateZ+.96,19,14);
   }
-  const lamps={
-    hearth:[22,2.66,.16,22, 25.62,2.69,2.48,12],loft:[-6.06,3.35,-36.5,26, -3.2,1.83,-38.6,9],
-    library:[-21.75,2.85,-2.96,25, -21.75,2.85,2.96,25],cafe:[-30.29,2.78,31.6,24, -23.5,2.82,30,30]
-  };
-  function lightRoom(x,z,level,night){
-    const brightness=.18+.82*night;
-    if(z>=13&&Math.abs(x)<=13){
-      const power=brightness*(1-smoothstep(Math.abs(x),10,13));
-      lightWalk(key,west,z,power);lightWalk(fill,east,z,power);
-      return;
-    }
-    let room,closest=1;
-    for(const b of estate.buildings){
-      if(b.id==='gate'||b.id==='hall')continue;
-      const dx=Math.abs(x-b.x)/(b.w/2+5),dz=Math.abs(z-b.z)/(b.d/2+6);
-      const distance=Math.max(dx,dz);
-      if(distance<closest){room=b;closest=distance}
-    }
-    const bay=room?.id;
-    if(!bay){key.intensity=fill.intensity=0;return}
-    const y=bay==='library'?4.2*Math.round(level/4.2):0;
-    const power=brightness*Math.min(1,(1-closest)*7);
-    const p=lamps[bay];
-    if(!p){
-      key.position.set(room.x,3.4,room.z);key.intensity=power*37;fill.intensity=0;return;
-    }
-    key.position.set(p[0],p[1]+y,p[2]);key.intensity=power*p[3];
-    fill.position.set(p[4],p[5]+y,p[6]);fill.intensity=bay==='loft'&&!lit?0:power*p[7];
-  }
+
+  parent=interior;
   function table(x,y,z,w,d){
     box(beam,x,y+.738,z,w,.1,d);box(cedar,x,y+.79,z,w+.012,.035,d+.012);
     for(const j of both){
@@ -490,20 +399,48 @@ function makeManor(T,estate,environment){
       for(const k of both)box(wood,x+k*(w/2-.16),y+.36,z+j*(d/2-.12),.115,.72,.12);
     }
   }
+  const handle=new T.TorusGeometry(.38,.068,6,16);
+  const bowl=new T.CylinderGeometry(.5,.3,1,16),dripper=new T.CylinderGeometry(.5,.15,1,16);
   function tea(x,y,z){
-    box(beam,x,y+.03,z,.95,.06,.54);
-    orb(jade,x-.22,y+.19,z,.34,.24,.32);rod(brass,x-.22,y+.31,z,.2,.04,.2);
-    orb(ink,x-.22,y+.35,z,.072,.067,.072);
-    span(jade,[x-.13,y+.16,z],[x+.055,y+.29,z],.07);
+    box(beam,x,y+.023,z,.81,.046,.49);
+    for(let i=0;i<10;i++)box(cedar,x,y+.051,z-.203+.045*i,.77,.012,.039);
+    orb(jade,x-.18,y+.155,z,.266,.192,.248);rod(brass,x-.18,y+.248,z,.161,.023,.161);
+    orb(ink,x-.18,y+.271,z,.057,.05,.057);
+    span(jade,[x-.11,y+.137,z],[x+.058,y+.229,z],.053);
+    put(handle,jade,x-.304,y+.175,z,.183,.212,.16);
     for(const k of both){
-      rod(paper,x+.25,y+.13,z+k*.13,.158,.14,.158);
-      rod(0x9e5424,x+.25,y+.203,z+k*.13,.134,.008,.134);
-      rod(jade,x+.25,y+.09,z+k*.13,.17,.016,.17);
+      put(bowl,paper,x+.207,y+.117,z+k*.117,.117,.09,.117);
+      rod(0x9e5424,x+.207,y+.163,z+k*.117,.104,.005,.104);
+      rod(jade,x+.207,y+.063,z+k*.117,.143,.012,.143);
+    }
+  }
+  function coffee(x,y,z){
+    box(moss,x,y+.016,z,.77,.031,.61);
+    orb(0x895333,x,y+.13,z,.241,.19,.241);
+    put(handle,wood,x+.11,y+.149,z,.183,.17,.16);
+    rod(paper,x,y+.22,z,.202,.019,.202);
+    put(dripper,0xfff4d9,x,y+.286,z,.198,.13,.198);
+    rod(beam,x,y+.352,z,.177,.004,.177);
+    for(let i=0;i<13;i++)orb(wood,x+.066*cos(i*2.39),y+.356,z+.064*sin(i*2.39),.028,.018,.017,0,i);
+    // Blackened gooseneck kettle with a turned handle and lidded bean tin.
+    orb(ink,x-.226,y+.153,z+.16,.244,.226,.244);
+    rod(brass,x-.226,y+.25,z+.16,.154,.024,.154);rod(wood,x-.226,y+.28,z+.16,.047,.05,.047);
+    put(handle,wood,x-.35,y+.177,z+.16,.17,.238,.17);
+    span(ink,[x-.148,y+.11,z+.16],[x-.048,y+.141,z+.16],.024);
+    span(ink,[x-.048,y+.141,z+.16],[x+.011,y+.254,z+.16],.024);
+    rod(jade,x+.245,y+.147,z-.136,.138,.235,.138);rod(cedar,x+.245,y+.28,z-.136,.143,.035,.143);
+  }
+  function pastries(x,y,z){
+    put(bowl,0xf3e0c7,x,y+.018,z,.39,.036,.39);
+    for(let i=0;i<3;i++){
+      const u=x+.097*cos(i*2.094),v=z+.097*sin(i*2.094);
+      rod(0xb37841,u,y+.071,v,.14,.069,.14);orb(0xefbd6d,u,y+.107,v,.141,.039,.141);
+      for(let j=0;j<5;j++)orb(0xd9954e,u+.038*cos(j*1.257),y+.124,v+.038*sin(j*1.257),.024,.012,.024);
     }
   }
   const bindings=[0x394b58,0x925549,0x657661,0x4b6367,0xb7814e,0x9f866a];
   function shelf(x,y,z,w,d){
-    // A borrowed view down the bridge framed between the two book towers.
+    // Paired book towers framing a reading lamp and a stack of loose volumes.
     for(const k of both){
       for(const u of [1.05,d/2-.06])box(beam,x,y+1.59,z+k*u,w,3.18,.115);
       for(let i=0;i<6;i++){
@@ -518,7 +455,8 @@ function makeManor(T,estate,environment){
     }
     box(beam,x,y+3.21,z,w,.12,d);box(cedar,x,y+.76,z,w,.08,d);
     box(wood,x,y+.37,z,w-.08,.74,2.05);
-    for(const k of both)box(brass,x-w/2+.03,y+.52,z+k*.13,.05,.08,.09);
+    for(const k of both)box(brass,x+w/2,y+.52,z+k*.13,.05,.08,.09);
+    paperLamp(x,y+.8,z-.44,.91);books(x,y+.8,z+.51);
   }
   function brushes(x,y,z){
     rod(jade,x,y+.15,z,.19,.3,.19);
@@ -606,7 +544,10 @@ function makeManor(T,estate,environment){
       pad(k<0?flax:rust,k*length*.28,-.071,.805,.47,.034,.025,-.25);
     }
   }
-  function cupboard({id,x,z,y,w,d,h:top=.89}){
+  function cupboard({id,x,z,y,w,d}){
+    // The survey gives clearance to the tip of a flowering branch, not the
+    // cabinet height. Only the open bookcase runs above the window sill.
+    const top=id==='bookcase'?2.34:.89;
     box(beam,x,y+top/2,z,w-.07,top-.14,d-.06);box(cedar,x,y+top-.04,z,w,.08,d);
     const n=Math.round(w/.65);
     for(let i=0;i<n;i++){
@@ -616,10 +557,13 @@ function makeManor(T,estate,environment){
       rod(brass,u,y+.61,z+d/2+.076,.072,.062,.072,half);
     }
     if(id==='bookcase'){
-      for(let j=0;j<3;j++)for(let i=-3;i<=3;i++){
-        const h=.24+rand()*.18,u=x+i*.14;
-        box(pick(bindings),u,y+.86+j*.46+h/2,z+d/2,.13,h,.22);
-        box(paper,u,y+.8+j*.46+h,z+d/2+.114,.08,.115,.011);
+      for(let j=0;j<3;j++){
+        box(cedar,x,y+.86+j*.46,z+d/2+.036,w-.08,.053,.28);
+        for(let i=-4;i<=4;i++){
+          const h=.24+rand()*.18,u=x+i*.14;
+          box(pick(bindings),u,y+.86+j*.46+h/2,z+d/2,.13,h,.22);
+          box(paper,u,y+.8+j*.46+h,z+d/2+.114,.08,.115,.011);
+        }
       }
     }else if(id==='chest'){
       sprig(x,y+top,z,.85);
@@ -646,6 +590,8 @@ function makeManor(T,estate,environment){
   }
   for(const item of estate.fittings){
     const {id,x,z,y,w,d}=item;
+    if(id==='pathLamp')continue;
+    parent=estate.room(x,z)?interior:root;
     if(id==='planter'||id==='flowers')garden(item);
     if(id==='stool'||id==='bench'){
       seat(x,y,z,w,d);box(id==='bench'?moss:rust,x,y+.48,z,w-.064,.118,d-.06);
@@ -668,8 +614,10 @@ function makeManor(T,estate,environment){
     }
     if(['bookcase','cabinet','teaShelf','chest'].includes(id))cupboard(item);
   }
-  for(const [x,z,w,d,c] of [[-6,38,4.55,4.12,rust],[6,37,4.77,4.12,moss],[23,1,5.35,4.29,0x964837],
-    [31.55,-4.7,4.51,3.86,rust],[-5,-37,5.69,4.9,0x9a493b],[5,-38.9,4.3,4.15,moss],[-29,32,4.36,3.56,moss],[-21.9,29,4.3,3.4,rust]])mat(x,.026,z,w,d,c);
+  parent=interior;
+  for(const [x,z,w,d,c] of [[-5.13,-14.32,5.48,4.16,rust],[4.55,-15.1,4.43,4.5,0x9a493b],
+    [4,-9.81,4.11,2.94,moss],[-14.77,-2.6,4.72,3.63,moss],[-14.55,5.62,4.15,3.52,rust],
+    [14.45,-1.03,4.71,3.99,moss],[16.05,5,4.31,3.62,rust],[11.69,5.8,3.57,3.45,moss]])mat(x,.026,z,w,d,c);
   // Roll up the split-bamboo blinds. The lower window and pond stay open.
   function blind(x,y,z,w){
     for(let i=0;i<12;i++)box(i%2?0xc89355:0xdbab6b,x,y-i*.036,z,w,.034,.056);
@@ -680,20 +628,21 @@ function makeManor(T,estate,environment){
     }
   }
   for(const k of both){
-    blind(27+k*5.5,3.62,-6.71,4.74);blind(k*5.5,4.12,-44.71,4.74);
-    blind(-26+k*4.5,3.12,27.28,3.39);blind(k*6.5,5.1,31.3,6.06);
-    // A pair of pendant lights brings the scale of the six-metre hall down to the table.
-    rod(beam,k*5.57,4.89,37.75,.036,2.63,.036);lantern(k*5.57,3.55,37.75,1.14);
-    lantern(k*2.68,2.39,31.58,.85);rod(wood,k*2.68,3.96,31.58,.045,2.46,.045);
-    for(const y of [0,4.2,8.4])lantern(-20.85,y+2.74,k*2.46,.75);
+    blind(k*5.38,3.38,-17.72,5.65);
+    for(const x of [-14.5,14.5])blind(x+k*2.75,2.91,-4.72,3.72);
   }
-  for(const [x,z,h] of [[20.8,-2,4.5],[25.62,2.48,4.5],[-7.3,-37.5,5],[4,-38,5],[-30.5,31.8,4],[-23,29,4]]){
-    rod(beam,x,(h+3)/2,z,.033,h-3,.033);lantern(x,2.89,z,.84);
+  for(const [x,z] of [[-4.8,-14.3],[4.1,-14.63],[-14.96,-1.84],[-16.3,5.29],[14.48,-.9],[12,5.71],[16.33,5.51]]){
+    rod(beam,x,3.6,z,.026,1.92,.026);lantern(x,2.76,z,.73);
   }
   for(const {id,x,z,w,d,y} of estate.furniture){
+    parent=estate.room(x,z)?interior:root;
     if(['desk','paint','tea','vinyl'].includes(id))table(x,y,z,w,d);
     if(id==='books')shelf(x,y,z,w,d);
-    if(id==='tea')tea(x,.81,z);
+    if(id==='tea'){
+      tea(x-.63,.81,z);coffee(x+.59,.81,z-.1);pastries(x-.01,.81,z+.29);
+      box(0x89452c,x,.826,z-.37,.24,.036,.22);
+      for(let i=0;i<4;i++)box(i%2?paper:0x4a6861,x,.853+i*.012,z-.37,.19,.012,.17,0,i*.08);
+    }
     if(id==='desk'){
       box(paper,x,.82,z,.82,.025,.56);box(beam,x,.835,z,.015,.014,.56);
       for(let i=0;i<10;i++)for(const k of both)box(0x74624c,x+k*.21,.837,z-.19+i*.042,.21+rand()*.115,.004,.009);
@@ -706,10 +655,10 @@ function makeManor(T,estate,environment){
         span(wood,[x,1,z],[x,1.56,z+i*.21],.014);
         orb(0xe49e90,x,1.56,z+i*.21,.12,.13,.12);
       }
-      shutter.position.set(x-.35,0,z);parent=shutter;
+      shutter.position.set(x-.42,0,z);parent=shutter;
       for(let i=-4;i<=4;i++)box(wood,0,1.9,i*.24,.073,2.14,.048);
       for(const h of [.86,1.17,2.63,2.97])box(cedar,0,h,0,.087,.065,2.03);
-      parent=root;
+      parent=interior;
     }
     if(id==='cat')seat(x,y,z,w,d);
     if(id==='bed'){
@@ -763,6 +712,7 @@ function makeManor(T,estate,environment){
     }
   }
 
+  parent=root;
   // Gnarled camphors: forked trunks, low spreading limbs and overlapping
   // sprays of leaves. The amber trees punctuate the two approach courts.
   function oldTree(x,z,s,amber){
@@ -800,24 +750,15 @@ function makeManor(T,estate,environment){
       }
     }
   }
-  for(const [x,z] of [[15,56],[-15,56],[32,43],[20,33],[18,24],[-18,20],[-39,10],[-41,-12],[42,-6],[9,-18],[-22,-26],[8,-51],[-51,33],[-82,-8],[51,10]])bamboo(x,z);
-  // Short stepping stones lead off the path to the seats facing the lotus.
-  for(const k of both){
-    const x=k<0?-7.9:7.3;
-    walk(x,17.76,4.4,2.87);
-    for(let j=0;j<5;j++){
-      const u=k*(2.79+j*(Math.abs(x)-4.82)/5);
-      rod(pick(slabs),u,.005,17.76+.16*sin(j*1.8),.71,.03,.95,0,.23*sin(j));
+  for(const [x,z] of [[-11.5,16],[11.5,16],[-17,-9],[18,-9],[-21.4,10],[23,3],[24,-22],[-16,-20],[31,13]])bamboo(x,z);
+  for(const [x,z] of [[-5.8,15.7],[5.8,15.7],[-4,8.4],[4.7,-3.94],[-3.9,-3.52],[5.06,8],[7.5,11.7],[-7.5,11.7]]){
+    for(let i=0;i<12;i++){
+      const a=i*2.4,r=.34+rand()*.88,u=x+cos(a)*r,v=z+sin(a)*r*.72;
+      put(rock,i%3?pick([0x405935,0x617942,0x6c814a]):stone,u,.19,v,.81,.36+rand()*.41,.85,0,a,.19);
+      for(let j=0;j<4;j++)put(leaf,pick([0x6d9147,0x8b9142,0x4c7445]),u+.31*sin(j),.45,v+.31*cos(j),.25,.58,.16,.73,a+j);
     }
   }
-  for(const [x,z] of [[-7,67],[7.3,67],[-6.6,54],[9,47],[-7.4,21],[10.45,17.8],[5.27,23.2],[-6,27]]){
-    for(let i=0;i<13;i++){
-      const a=i*2.4,r=.34+rand()*1.3,u=x+cos(a)*r,v=z+sin(a)*r*.72;
-      put(rock,i%3?pick([0x405935,0x617942,0x6c814a]):stone,u,.2,v,1.1,.47+rand()*.56,1.04,0,a,.19);
-      for(let j=0;j<4;j++)put(leaf,pick([0x6d9147,0x8b9142,0x4c7445]),u+.31*sin(j),.57,v+.31*cos(j),.32,.8,.22,.73,a+j);
-    }
-  }
-  // Soft falloff on the paths, even outside the two active room lights.
+  // Pools of light around the granite lamps and contact shadows under furniture.
   const halo=new Uint8Array(64*64*4);
   for(let i=0;i<4096;i++){
     const r=hypot(i%64-31.5,(i>>6)-31.5)/32;
@@ -826,30 +767,36 @@ function makeManor(T,estate,environment){
   const wash=new T.DataTexture(halo,64,64);wash.magFilter=T.LinearFilter;wash.needsUpdate=true;
   const spill=new T.MeshBasicMaterial({map:wash,transparent:true,depthWrite:false,blending:T.AdditiveBlending});
   const patch=new T.PlaneGeometry();
-  for(const k of both){
-    for(const z of [69,48,27,16,-17,-27]){
-      const x=k*3.7;
-      // The grass halos stop short of the centre. Let the stone catch
-      // light from both rows even when the two room lights are indoors.
-      bounce(x,1.07,z,8.3);
-      put(patch,0xffac5a,x,.035,z,6.5,6.5,1,-half,0,0,spill);
-      box(stone,x,.36,z,.32,.72,.32);box(ink,x,.78,z,.74,.13,.74);
-      box(paper,x,1.07,z,.49,.49,.49,0,0,0,glow);
-      put(cone,tile,x,1.54,z,1.38,.49,1.38,0,PI/8);
-      orb(stone,x,1.81,z,.21,.22,.21);
+  for(const {id,x,z} of estate.fittings)if(id==='pathLamp'){
+    bounce(x,1.07,z,6);
+    put(patch,0xffac5a,x,.035,z,6.5,6.5,1,-half,0,0,spill);
+    box(stone,x,.36,z,.32,.72,.32);box(ink,x,.78,z,.66,.13,.66);
+    box(paper,x,1.07,z,.45,.49,.45,0,0,0,glow);
+    put(cone,tile,x,1.49,z,1.18,.42,1.18,0,PI/8);
+    orb(stone,x,1.76,z,.2,.2,.2);
+  }
+  const contact=new T.MeshBasicMaterial({map:wash,transparent:true,depthWrite:false,opacity:.7});
+  for(const {x,z,w,d} of [...estate.fittings,...estate.furniture]){
+    put(patch,0x301d11,x,.068,z,w*1.85+.7,d*1.85+.7,1,-half,0,0,contact);
+  }
+  const panels=[];
+  for(const side of both){
+    parent=new T.Group();panels.push(parent);
+    for(let i=0;i<7;i++){
+      const u=-side*opening*(i+.5)/7;
+      box(pick(boards),u,lintel/2,0,opening/7-.011,lintel-.07,.142);
+      for(const h of [.43,2.49])for(const k of both)orb(brass,u,h,k*.085,.056,.056,.04);
     }
-    // Thin runnels and gravel within the hall's open sky well.
-    box(ink,k*2.87,.035,38,.32,.028,9.8);
-    for(let j=0;j<80;j++)put(rock,pick(slabs),k*(2.77+rand()*.21),.055,33.26+rand()*9.5,.13,.07,.19,0,j);
-    for(const j of both){
-      post(k*3.28,38+j*4.87,6.26);lantern(k*3.76,4.69,38+j*4.88);
-      box(beam,k*6.82,5.9,38+j*4.87,7.3,.39,.34);
-      span(cedar,[k*3.28,4.86,38+j*4.87],[k*4.51,5.88,38+j*4.87],.21,cube);
-      rod(jade,k*8,.57,38+j*4.91,.86,1.14,.86);
-      for(let i=0;i<14;i++)put(leaf,0x557249,k*8+.29*sin(i),1.52,38+j*4.91+.29*cos(i),.29,1.6,.1,.48+rand(),i);
+    for(const k of both){
+      rod(brass,-side*(opening-.27),1.49,k*.079,.108,.049,.108,half);
+      box(cedar,-side*.082,lintel/2,k*.077,.118,lintel-.1,.04);
     }
   }
-
+  function dressGate(hinge,side){hinge.add(panels[side<0?0:1])}
+  // Keep every exterior instance and its transform into the haze. At that
+  // scale simplify the cross-sections of branches, blossoms and round tiles.
+  const coarse=new Map([[pole,new T.CylinderGeometry(.5,.5,1,4)],
+    [ball,leaf],[rock,new T.IcosahedronGeometry(.5)]]),detail=[];
   for(const {g,mat,parent:group,items} of cells.values()){
     const batch=new T.InstancedMesh(g,mat,items.length);
     items.forEach(([matrix,c],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,tint.setHex(c))});
@@ -857,8 +804,9 @@ function makeManor(T,estate,environment){
     // reaches across several courts. Fit the sphere around the actual batch.
     batch.computeBoundingBox();
     batch.boundingSphere=batch.boundingBox.getBoundingSphere(new T.Sphere());
-    batch.castShadow=mat===matte&&g!==leaf;batch.receiveShadow=true;
+    batch.castShadow=(mat===matte||mat===timber)&&g!==leaf;batch.receiveShadow=true;
     group.add(batch);
+    if(group===root&&coarse.has(g))detail.push([batch,g,coarse.get(g)]);
   }
   cells.clear();
   let open=false,lit=true,last;
@@ -878,16 +826,22 @@ function makeManor(T,estate,environment){
     const target=tidePreview==='high'?-.12:tidePreview==='low'?-.73:live;
     gauge.position.y+=(target-gauge.position.y)*(1-Math.exp(-dt*1.1));
     glow.emissiveIntensity=.28+night*1.24;
-    dimmer.value=night;
+    silk.emissiveIntensity=.085+.71*night;
+    dimmer.value=.09+.91*night;
     spill.opacity=night*.37;
     shade.emissiveIntensity=lit?1.36:0;
-    lightRoom(x,z,level,night);
-    shutter.position.z+=((open?-4.12:-2)-shutter.position.z)*(1-Math.exp(-dt*5));
+    lightRoom(x,z,night);
+    shutter.position.z+=(sill.z-(open?2.12:0)-shutter.position.z)*(1-Math.exp(-dt*5));
+    const close=near(0,0,98);
+    if(interior.visible!==close){
+      interior.visible=close;
+      for(const [mesh,fine,rough] of detail)mesh.geometry=close?fine:rough;
+    }
     // Build the articulated mesh only on the first approach to the study.
     if(near(perch.x,perch.z,24)){
       if(!cat){
         cat=makeXiaoju(T);
-        cat.root.position.set(perch.x,.557,perch.z);root.add(cat.root);
+        cat.root.position.set(perch.x,.557,perch.z);interior.add(cat.root);
       }
       // A wide walking view can skip the study for several seconds between visits.
       cat.update(t,lastCat===undefined?dt:Math.max(0,t-lastCat),walkerX-perch.x,walkerZ-perch.z);
@@ -900,5 +854,5 @@ function makeManor(T,estate,environment){
       height:liveTide?.height??null,override:tidePreview!=='live',
       target:tidePreview==='high'?-.12:tidePreview==='low'?-.73:live};
   }
-  return {root,update,act,tide,get kitten(){return cat?.kitten}};
+  return {root,update,act,tide,dressGate,get kitten(){return cat?.kitten}};
 }

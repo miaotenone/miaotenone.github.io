@@ -1,243 +1,279 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const script = (name: string) => readFileSync(`public/assets/island/${name}.js`, 'utf8');
-const makeManor = Function(`${script('xiaoju')}\n${script('manor')}\nreturn makeManor`)();
-function survey() {
-  const path = 'public/assets/island/estate.js';
-  assert.ok(existsSync(path), 'Missing continuous floor survey');
-  return Function(`${readFileSync(path, 'utf8')}\nreturn islandEstate`)();
+const T = runInNewContext(`${script('three.min')}\nTHREE`);
+const { estate, estateWorld, estateRides, makeManor, makeXiaoju } = Function(
+  ['coast','estate','estate-rides','xiaoju','manor','estate-world'].map(script).join('\n') +
+  '\nreturn { estate:islandEstate, estateWorld, estateRides, makeManor, makeXiaoju }')();
+const { stops, floor, origin } = estate;
+const walker = (x:number,z:number) => ({ x:origin+x,z,form:'fish',level:0,yaw:0,speed:0,night:0,t:0 });
+function ray(root:any, start:number[], direction:number[], length:number) {
+  // Raycaster alone also intersects the invisible, unmounted fleet at (0,0).
+  const meshes:any[]=[];
+  root.traverseVisible(o=>{if(o.isMesh)meshes.push(o)});
+  return new T.Raycaster(new T.Vector3(...start),new T.Vector3(...direction).normalize(),0,length).intersectObjects(meshes,false);
 }
 
-test('walk through both sides of the hall but not the gate, walls or pond', () => {
-  const { floor } = survey();
-  assert.equal(floor(0, 64, 0, false), null);
-  for (let z = 74; z >= 15; z -= .1) assert.equal(floor(0, z, 0, true), 0);
-  assert.equal(floor(3, 45, 0), null);
-  assert.equal(floor(0, 5, 0), null);
-  assert.equal(floor(0, 0, 0), 0);
-  assert.equal(floor(-66, 8, 0), 0);
-  assert.equal(floor(-76, 15, 0), 0);
-  assert.equal(floor(-76, 10, 0), null);
+test('three furnished houses enclose a compact court, with a ground-level study, bedroom, studio and tea room', () => {
+  assert.equal(estate.buildings.length,3);
+  for (const {x,z,w,d} of estate.buildings) {
+    assert.ok(Math.hypot(Math.abs(x)+w/2,Math.abs(z)+d/2)<=42);
+    assert.ok(Math.hypot(x,z)<21);
+    assert.ok(estate.furniture.some(f => Math.abs(f.x-x)<w/2 && Math.abs(f.z-z)<d/2));
+  }
+  assert.ok(estate.contains(0,48) && !estate.contains(71,0) && !estate.contains(0,-71));
+  for (const id of ['hearth','library','cafe','work','loft']) {
+    const {x,z,y} = stops[id];
+    assert.equal(estate.room(x,z),id);
+    assert.equal(y,0);
+    assert.equal(floor(x,z,4.2),null,'no phantom upper floor');
+  }
 });
 
-test('the east gangway has a real opening onto the painting deck', () => {
-  const estate = survey();
-  for (let i = 0; i <= 170; i++) {
-    const x = -50 - i / 10;
-    assert.equal(estate.floor(x, 0, 0), 0, `gangway blocked at ${x}`);
+test('every landing and every interaction can be reached on foot from the south road', () => {
+  const world = estateWorld(T,new T.Scene());
+  const actions = new Set(['desk','window','cat','lamp','bed','vinyl','books','paint','tea','scope','sunset','guide']);
+  const destinations = new Map(Object.entries(stops));
+  // Flood from the actual road at less than a body radius, never jumping over a wall.
+  const key = (x:number,z:number) => (x+65)*4*512+(z+65)*4;
+  const seen = new Set<number>(), queue = [[0,48]];
+  for (let i=0; i<queue.length && (destinations.size||actions.size); i++) {
+    const [x,z] = queue[i], k = key(x,z);
+    if (seen.has(k) || Math.abs(x)>60 || Math.abs(z)>50) continue;
+    seen.add(k);
+    if (floor(x,z,0,true)!==0) continue;
+    actions.delete(world.action(walker(x,z)));
+    for (const [id,p] of destinations as Map<string,any>) {
+      if (Math.hypot(p.x-x,p.z-z)<.2) destinations.delete(id);
+    }
+    queue.push([x+.25,z],[x-.25,z],[x,z+.25],[x,z-.25]);
   }
-  assert.equal(estate.floor(-59, 3, 0), null);
-  assert.equal(estate.floor(-73, 0, 0), null);
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const { root } = makeManor(T, estate);
+  assert.deepEqual([...destinations.keys()],[]);
+  assert.deepEqual([...actions],[]);
+  const cues = {hearth:'desk',loft:'bed',library:'books',work:'paint',cafe:'tea',camp:'scope',sunset:'sunset',hall:'guide'};
+  for (const [id,{x,z,y}] of Object.entries(stops) as [string,any][]) {
+    assert.equal(floor(x,z,y,false),y,id);
+    assert.equal(world.address(walker(x,z)),id);
+    if (id in cues) assert.equal(world.action(walker(x,z)),cues[id],id);
+  }
+  for (const id of ['bike','dock']) {
+    const state = walker(stops[id].x,stops[id].z);
+    state.form = world.toggleRide(state,assert.fail);
+    assert.equal(state.form,id==='bike'?'bike':'boat');
+    assert.ok(estateRides.canRide(state.form,state.x-origin,state.z));
+    assert.equal(world.toggleRide(state,assert.fail),'fish');
+    assert.equal(floor(state.x-origin,state.z,0),0);
+  }
+});
+
+test('the gate opens onto a continuous bridge and porch, and cannot shut on the walker', () => {
+  const scene = new T.Scene(), world = estateWorld(T,scene), z = estate.gateZ;
+  assert.ok(z>0 && z<stops.home.z && stops.home.z<48);
+  // Walking straight into the gate stops right against the collision margin.
+  const state = walker(0,z+.52);
+  assert.equal(world.ground(origin,state.z,0),0);
+  assert.equal(world.ground(origin,state.z-.04,0),null);
+  assert.ok(world.gate(state));
+  assert.equal(world.ground(origin,z,0),null);
+  world.toggle(state);
+  assert.equal(world.ground(origin,z,0),null,'doors still swinging');
+  world.update(state,state,1);
+  world.toggle(walker(0,z));
+  assert.ok(world.open);
+  scene.updateMatrixWorld();
+  const court = scene.getObjectByName('大鱼之家').parent;
+  for (let x=-.75;x<=.75;x+=.75) {
+    for (let v=48;v>=-10;v-=.1) assert.equal(world.ground(origin+x,v,0),0,`${x},${v}`);
+    for (const h of [.3,1.6]) assert.equal(ray(court,[origin+x,h,48],[0,0,-1],58).length,0,'invisible barrier');
+  }
+  world.toggle(state);
+  assert.equal(world.ground(origin,z,0),null);
+  assert.equal(estate.nearby(0,z,0,false),undefined);
+});
+
+test('the boom clears both the swinging and open gate, its tiled hood, the trees and gallery roof', () => {
+  const scene=new T.Scene(), world=estateWorld(T,scene);
+  const s=walker(0,14);
+  world.toggle(s);
+  world.update(s,s,.05);scene.updateMatrixWorld();
+  const court=scene.getObjectByName('大鱼之家').parent;
+  function clear(x:number,z:number,dx:number,dy:number,dz:number) {
+    assert.equal(floor(x,z,0,true),0);
+    const offset=new T.Vector3(dx,dy,dz);
+    const scale=world.clearance(new T.Vector3(origin+x,1.35,z),offset);
+    assert.ok(scale>.1 && scale<1,`boom at ${x},${z} extends past obstacle`);
+    assert.equal(ray(court,[origin+x,1.35,z],offset.toArray(),offset.length()*scale).length,0);
+  }
+  clear(.6,14,0,.25,-4);
+  world.update(s,s,1);scene.updateMatrixWorld();
+  clear(0,12,4,.24,0);
+  clear(-3,17,-6,.5,0);
+  clear(7.55,0,0,4,1);
+  clear(0,-6.5,.1,4,1);
+  clear(0,stops.hall.z,0,5,7);
+});
+
+test('furniture, garden walls, columns and planted banks are real solids with open doors between them', () => {
+  const {root} = makeManor(T,estate);
   root.updateMatrixWorld();
-  for (const height of [.3, 1.6]) {
-    const ray = new T.Raycaster(new T.Vector3(-52, height, 0), new T.Vector3(-1, 0, 0), 0, 14);
-    assert.equal(ray.intersectObject(root, true).length, 0, 'a wall crosses the gangway');
+  for (const {id,x,z} of [...estate.furniture,...estate.fittings]) {
+    assert.equal(floor(x,z,0),null,`walk through ${id}`);
+    assert.ok(ray(root,[x,3.25,z],[0,-1,0],3.13).length,`invisible ${id} at ${x},${z}`);
   }
+  for (const [x,z] of [[4,-8],[9,5],[-9,5],[2.16,-16],[3,1.5],[6,estate.gateZ]]) assert.equal(floor(x,z,0),null);
+  for (const [x,z] of [[0,-8],[9,1.5],[-9,1.5],[2.16,-12],[1.25,-9]]) assert.equal(floor(x,z,0),0);
+  for (const [x,z] of estate.trees) assert.equal(floor(x,z,0),null);
+  for (const k of [-1,1]) assert.equal(ray(root,[k*7.5,1.5,0],[0,1,0],3).length>0,true,'missing veranda');
 });
 
-test('the reading and painting cameras clear the stairs and leave room for the walker', () => {
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const world = Function(['coast', 'estate', 'estate-world'].map(script).join('\n') + '\nreturn estateWorld')();
-  const estate = world(T, new T.Scene());
-  for (const id of ['library', 'work']) {
-    const {x,y,z,yaw} = estate.stops[id];
-    const center = new T.Vector3(x + estate.origin, y + 1.35, z);
-    const boom = new T.Vector3(Math.sin(yaw), .192, Math.cos(yaw)).normalize().multiplyScalar(5.4);
-    boom.multiplyScalar(estate.clearance(center, boom));
-    assert.ok(boom.length() > 3.4, `${id} frames a close-up instead of a full figure`);
-    if (id === 'library') assert.ok(x + boom.x > -27.4, 'the return flight blocks the books');
-  }
+test('a reading return can move off a new seat but cannot start inside a desk, a wall or a missing floor', () => {
+  const chair = estate.fittings.find(f=>f.id==='stool');
+  const spare = estate.nearby(chair.x,chair.z,0,true);
+  assert.equal(estate.room(spare.x,spare.z),estate.room(chair.x,chair.z));
+  assert.equal(floor(spare.x,spare.z,0),0);
+  const desk = estate.furniture.find(f=>f.id==='desk');
+  assert.equal(estate.nearby(desk.x,desk.z,0,true),undefined);
+  assert.equal(estate.nearby(4,-8,0,true),undefined);
+  assert.equal(estate.nearby(stops.library.x,stops.library.z,4.2,true),undefined);
 });
 
-test('a low follow camera sees the walker in front of the study and guest room bookcases', () => {
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const world = Function(['coast', 'estate', 'estate-world'].map(script).join('\n') + '\nreturn estateWorld')();
-  const estate = world(T, new T.Scene());
-  const { root } = makeManor(T, survey());
+test('the follow lens frames a full figure at each house stop, without clipping a wall, partition, or bookshelf', () => {
+  const world = estateWorld(T,new T.Scene()), {root} = makeManor(T,estate);
   root.updateMatrixWorld();
-  for (const [x,z] of [[34,-1.25],[55.8,-36.45]]) {
-    const aim = new T.Vector3(x + estate.origin,1.35,z);
-    const offset = new T.Vector3(0,Math.sin(.06),-Math.cos(.06)).multiplyScalar(5.4);
-    offset.multiplyScalar(estate.clearance(aim,offset));
-    assert.ok(offset.length() > 3.4, 'the walker should still fit in the frame');
-    const ray = new T.Raycaster(new T.Vector3(x,1.35,z),offset.clone().normalize(),0,offset.length());
-    assert.equal(ray.intersectObject(root,true).length,0,`bookcase blocks the view at ${x},${z}`);
+  for (const id of ['home','hall','hearth','loft','library','work','cafe','camp']) {
+    const {x,z,yaw} = stops[id];
+    const pivot = new T.Vector3(origin+x,1.35,z);
+    for (const angle of [yaw,yaw+Math.PI/2,yaw+Math.PI,yaw-Math.PI/2]) {
+      const boom = new T.Vector3(Math.sin(angle),.192,Math.cos(angle)).normalize().multiplyScalar(5.4);
+      boom.multiplyScalar(world.clearance(pivot,boom));
+      if (angle===yaw) assert.ok(boom.length()>3.4,`${id} only ${boom.length()}m`);
+      assert.equal(ray(root,[x,1.35,z],boom.toArray(),boom.length()).length,0,`${id} angle ${angle}`);
+    }
+  }
+  let previous = 5.4;
+  for (let x=.75;x<=2.2;x+=.02) {
+    const k = world.clearance(new T.Vector3(origin-x,1.35,-10),new T.Vector3(0,1,5.3));
+    assert.ok(Math.abs(k*5.4-previous)<.25,'jump at jamb');
+    previous=k*5.4;
   }
 });
 
-test('the star finder sees through the roof and the west terrace ends at a working tide gauge', () => {
-  const estate = survey();
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const house = makeManor(T, estate);
-  house.root.updateMatrixWorld();
-  const ray = (x:number,y:number,z:number,dx:number,dy:number,dz:number) =>
-    new T.Raycaster(new T.Vector3(x,y,z), new T.Vector3(dx,dy,dz).normalize(), 0, 14)
-      .intersectObject(house.root, true);
-  assert.equal(ray(-29,2.2,-38.4,0,1,-.45).length, 0, 'blocked telescope');
-  for (let x=-66;x>=-74;x-=.1) assert.equal(estate.floor(x,32,0),0);
-  assert.equal(estate.floor(-79,32,0),null);
-  assert.equal(ray(-66,1.6,32,-1,0,0).length,0,'closed west wall');
+test('the outdoor telescope sees north and the sunset eyeline reaches the tidal pool', () => {
+  const house = makeManor(T,estate), {root} = house;
+  root.updateMatrixWorld();
+  const scope = estate.furniture.find(f=>f.id==='scope');
+  assert.equal(estate.room(scope.x,scope.z),undefined);
+  const camp=stops.camp;
+  const across=(scope.x-camp.x)*Math.cos(camp.yaw)-(scope.z-camp.z)*Math.sin(camp.yaw);
+  assert.ok(Math.abs(across)>.75,'the walker hides the tripod on arrival');
+  for (const dz of [0,-.45]) assert.equal(ray(root,[scope.x,2.2,scope.z-.4],[0,1,dz],28).length,0);
+  const {x,z} = stops.sunset;
+  assert.equal(ray(root,[x,1.6,z],[-1,0,0],12).length,0);
+  assert.equal(floor(x-5,z,0),null);
   const water = () => {
-    house.root.updateMatrixWorld();
-    return ray(-80,5,32,0,-1,0)[0].point.y;
+    root.updateMatrixWorld();
+    return ray(root,[x-5,5,z],[0,-1,0],6)[0].point.y;
   };
-  house.update(1,0,-74,32,0);
-  const low = water();
-  house.act('tide');
-  house.update(9,0,-74,32,0);
-  assert.ok(water() > low + .25 && water() < 0);
+  house.update(1,0,x,z,0);
+  const low=water();
+  house.act('tide'); house.update(9,0,x,z,0);
+  assert.ok(water()>low+.25 && water()<0);
+  house.act('resetTide'); house.update(19,0,x,z,0);
+  assert.ok(Math.abs(water()-low)<.01);
+  assert.ok(estate.water.length>=3);
+  for (const ring of estate.water) for (const [u,v] of ring) assert.ok(Math.max(Math.abs(u),Math.abs(v))<70);
 });
 
-test('climb and descend without snapping between stacked reading rooms', () => {
-  const { floor } = survey();
-  let y = 0;
-  for (let i = 0; i <= 140; i++) {
-    y = floor(-32.5, 7 - i / 10, y);
-    assert.ok(y != null && Math.abs(y - Math.min(4.2, Math.max(0, (i - 10) * .035))) < .001);
-  }
-  assert.equal(floor(-27, 0, y), 4.2);
-  assert.equal(floor(-27, 0, 0), 0);
-  assert.equal(floor(-27, 9, y), null);
-  assert.equal(floor(-32.5, 0, 4.2), null);
-  for (let i = 0; i <= 140; i++) y = floor(-32.5, -7 + i / 10, y);
-  assert.equal(y, 0);
-});
-
-test('all mapped landings are clear on the requested floor', () => {
-  const { stops, floor } = survey();
-  assert.equal(stops.library.y, 4.2);
-  for (const { x, z, y, label } of Object.values(stops) as any[]) assert.equal(floor(x, z, y), y, label);
-});
-
-test('the hall arrival frames the tea table on a phone and leaves room to walk towards it', () => {
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const { stops, floor, fittings, room } = survey();
-  const { x, z, yaw } = stops.hall;
-  const table = fittings.find((f:any) => f.id === 'low' && room(f.x, f.z) === 'hall');
-  const eye = new T.PerspectiveCamera(80, 390/844, .06, 100);
-  eye.position.set(x, 1.58, z);
-  eye.rotation.y = yaw;
-  eye.updateMatrixWorld();
-  const pot = new T.Vector3(table.x - .22, .65, table.z).project(eye);
-  assert.ok(Math.max(Math.abs(pot.x), Math.abs(pot.y), Math.abs(pot.z)) < 1, 'teapot out of frame');
-  for (let i = 0; i <= 30; i++) {
-    assert.equal(floor(x - i/10*Math.sin(yaw), z - i/10*Math.cos(yaw), 0), 0, `blocked after ${i/10}m`);
-  }
-});
-
-test('furniture stops the walker where the room is furnished, without stealing interactions', () => {
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const estate = survey();
-  const { root } = makeManor(T, estate);
+test('the study and tea counter leave space between the countertop and the hanging blinds', () => {
+  const {root}=makeManor(T,estate);
   root.updateMatrixWorld();
-  for (const [x, z] of [[-6,38], [6,36], [19,3], [22,-6], [-7,-38], [-3.2,-38.6], [-30.5,32]]) {
-    assert.equal(estate.floor(x,z,0), null, `walked through a furnishing at ${x},${z}`);
-    const above = new T.Raycaster(new T.Vector3(x,3,z), new T.Vector3(0,-1,0), 0, 2.7);
-    assert.ok(above.intersectObject(root,true).length, `invisible obstacle at ${x},${z}`);
+  for(const [x,z] of [[-5.3,-17.36],[14.64,-4.25]]) {
+    const hits=ray(root,[x,2.6,z],[0,-1,0],2.5);
+    assert.ok(hits.length && hits[0].point.y<1.45, 'cupboard blocks the window');
   }
-  const world = Function(['coast','estate','estate-world'].map(script).join('\n')+'\nreturn estateWorld')()(T, new T.Scene());
-  for (const [x,z,action] of [[-6,36,'guide'], [23,2.2,'desk'], [19.5,-1,'window'], [-3.2,-37.6,'lamp'], [-5,-35.8,'bed'], [-29,34,'tea']] as const) {
-    assert.equal(estate.floor(x,z,0), 0, `blocked ${action}`);
-    assert.equal(world.action({form:'fish',x:estate.origin+x,z,level:0}), action);
-  }
-  for (const x of [-1.5,1.5]) for (let z=71;z>14;z-=.2) assert.equal(estate.floor(x,z,0), 0);
 });
 
-test('the night lights reach both sides of the skywell from the threshold and the desk from behind the walker', () => {
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const manor = makeManor(T, survey());
-  const lights = manor.root.children.filter((o:any) => o.isPointLight);
-  const lit = (x:number,z:number) => lights.some((l:any) => l.intensity > 0 &&
-    Math.hypot(l.position.x-x,l.position.z-z) < 3.5 && l.color.r > l.color.b);
-  manor.update(0,1,0,52,0);
-  assert.ok(lit(0,45), 'the front of the hall goes dark in the approach court');
-  // The follow camera can still be outside, looking in through the door.
-  manor.update(1,1,0,47.3,0);
-  assert.ok(lit(-5,38) && lit(5,38));
-  manor.update(2,1,23,6.5,0);
-  assert.ok(lit(23,0));
-  manor.update(3,1,-5,-32,0);
-  assert.ok(lit(-3.2,-38.6));
-  manor.act('lamp');
-  manor.update(4,1,-5,-32,0);
-  assert.ok(!lit(-3.2,-38.6));
+test('a phone at the tea stop frames both the teapot and the coffee dripper in first person', () => {
+  const {x,z,yaw}=stops.cafe;
+  const eye=new T.PerspectiveCamera(80,390/844,.06,100);
+  eye.position.set(x,1.58,z);eye.rotation.y=yaw;eye.updateMatrixWorld();
+  const tea=estate.furniture.find(f=>f.id==='tea');
+  for(const [u,y,v] of [[-.81,.96,0],[.59,1.15,-.1]]) {
+    const p=new T.Vector3(tea.x+u,y,tea.z+v).project(eye);
+    assert.ok(Math.abs(p.x)<.9 && Math.abs(p.y)<.8 && Math.abs(p.z)<1,'drink out of frame');
+  }
 });
 
-test('stepping past the hall doorposts in follow view keeps the paving steadily lit', () => {
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const scene = new T.Scene();
-  const world = Function(['coast','estate','estate-rides','xiaoju','manor','estate-world'].map(script).join('\n')+'\nreturn estateWorld')()(T,scene);
-  const paving = new T.Vector3(1.5,.05,37.6);
-  function lightAt(x:number,z:number,direction:number) {
-    const eye = new T.Vector3(world.origin+x,1.35,z);
-    const boom = new T.Vector3(0,Math.sin(.19),direction*Math.cos(.19)).multiplyScalar(5.4);
-    const state = {x:eye.x,z,level:0,t:0,night:1,mode:'follow',view:1,form:'fish',yaw:0,speed:0};
-    eye.addScaledVector(boom,world.clearance(eye,boom));
-    world.update(state,eye,0);
-    const lights = scene.getObjectByName('大鱼之家').children.filter((o:any) => o.isPointLight);
-    const power = lights.reduce((sum:number,l:any) => {
-      const d = l.position.distanceTo(paving);
-      return sum + l.intensity * Math.max(0,1-(d/l.distance)**4)**2 / d**l.decay;
-    },0);
-    return {power,eye:eye.z};
+test('the roofs stay in place at the far fog edge, including when approached from the lake', () => {
+  const scene = new T.Scene(), world = estateWorld(T,scene);
+  scene.fog = new T.Fog(0,60,425);
+  const heights = (x:number,z:number) => {
+    const s = walker(x,z);
+    world.update(s,s,.1); scene.updateMatrixWorld();
+    const root = scene.getObjectByName('大鱼之家');
+    assert.ok(root?.visible && root.parent.visible,`missing home from ${x},${z}`);
+    const scope = estate.furniture.find(f=>f.id==='scope');
+    assert.ok(ray(root,[origin+scope.x,4,scope.z],[0,-1,0],3).length,'outdoor telescope disappeared');
+    // Compare the surveyed height to a millimetre; ridge tessellation changes with distance.
+    return estate.buildings.map(b=>Math.round(ray(root,[origin+b.x,16,b.z],[0,-1,0],13)[0]?.point.y*1000));
+  };
+  const near = heights(0,10);
+  assert.ok(near.every(h=>h>4000));
+  function triangles() {
+    let total=0;
+    scene.getObjectByName('大鱼之家').traverseVisible(mesh=>{
+      if(mesh.isInstancedMesh) total+=mesh.count*(mesh.geometry.index??mesh.geometry.attributes.position).count/3;
+    });
+    return total;
   }
-  for (const [z,dir] of [[33,-1],[43,1]]) for (const side of [-1,1]) {
-    let previous = lightAt(.87*side,z,dir);
-    for(let i=1;i<=84;i++) {
-      const x = side*(1.752-.021*Math.abs(42-i));
-      const {power,eye} = lightAt(x,z,dir);
-      assert.ok(power>1 && Math.abs(power-previous.power)<.45, `light at ${x},${z}: ${previous.power} → ${power}`);
-      assert.ok(Math.abs(eye-previous.eye)<.25, `camera jumped at ${x},${z}`);
-      previous = {power,eye};
+  const detail=triangles();
+  assert.deepEqual(heights(380,0),near);
+  assert.ok(triangles()<detail*.7,'full close-up tessellation at the horizon');
+  assert.deepEqual(heights(0,-420),near);
+  assert.deepEqual(heights(0,10),near);
+  assert.equal(triangles(),detail);
+});
+
+test('warm practical lights cover the approach and rooms without jumping when the camera crosses a doorway', () => {
+  const house = makeManor(T,estate);
+  const lights = house.root.children.filter(l=>l.isPointLight);
+  const points = ['desk','lamp','paint','tea'].map(id=>estate.furniture.find(f=>f.id===id));
+  const power = ({x,z})=>lights.reduce((sum,l)=>{
+    const d=l.position.distanceTo(new T.Vector3(x,.7,z));
+    return sum+l.intensity*Math.max(0,1-(d/l.distance)**4)**2/d**l.decay;
+  },0);
+  for (const f of points) {
+    house.update(0,1,f.x,f.z+3,0);
+    assert.ok(power(f)>.45,`unlit ${f.id}`);
+    if (f.id==='lamp') {
+      const on=power(f);
+      house.act('lamp');house.update(1,1,f.x,f.z+3,0);
+      assert.ok(power(f)<on*.6); house.act('lamp');
     }
   }
-});
-
-test('courtyard light changes gradually along the gate walk and across the side paths', () => {
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const manor = makeManor(T, survey());
-  const lights = manor.root.children.filter((o:any) => o.isPointLight);
-  const samples = [[0,65], [0,56], [0,45], [-6,38], [6,37], [0,31], [-8,18], [7,18]];
-  // Measure the light reaching fixed spots on the paving. A source can be
-  // reassigned freely while dark, but never jump between two lit rooms.
-  function illumination([x,z]:number[]) {
-    return lights.reduce((sum:number, light:any) => {
-      const d = light.position.distanceTo(new T.Vector3(x,.05,z));
-      const falloff = Math.max(0, 1-(d/light.distance)**4)**2;
-      return sum + light.intensity * falloff / d**light.decay;
-    }, 0);
-  }
-  function walk(x:number, z:number, dx:number, dz:number, steps:number) {
-    let previous:number[] | undefined;
-    for (let i=0;i<=steps;i++,x+=dx,z+=dz) {
-      manor.update(0,1,x,z,0); // Photography moves the eye with the clock stopped.
-      const levels = samples.map(illumination);
-      if (x===0 && z>=16 && z<=65) assert.ok(Math.max(...levels)>.25, `both room lights faded at ${z}`);
-      if (previous) for (const [j,value] of levels.entries()) {
-        assert.ok(Math.abs(value-previous[j])<.45, `light jumped at ${samples[j]} from eye ${x},${z}`);
-      }
-      previous = levels;
+  const samples = [...points,{x:0,z:estate.gateZ},{x:0,z:-6}];
+  for (const [x,z,dx,dz] of [[0,24,0,-.04],[-20,1.5,.04,0]]) {
+    let previous:number[]|undefined;
+    for (let i=0;i<=1000;i++) {
+      house.update(1,1,x+i*dx,z+i*dz,0);
+      const values=samples.map(power);
+      if (previous) values.forEach((v,j)=>assert.ok(Math.abs(v-previous![j])<.45,'light jump'));
+      previous=values;
     }
   }
-  walk(0,74,0,-.04,1550);
-  for (const z of [50,20]) walk(-15,z,.04,0,750);
 });
 
 test('Xiaoju looks at the walker, leans into a stroke, bats at the lure and settles back on the cushion', () => {
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const estate = survey();
   const house = makeManor(T, estate);
   const cat = estate.furniture.find((p:any) => p.id === 'cat');
   const desk = estate.stops.hearth;
   assert.ok(Math.hypot(desk.x-cat.x,desk.z-cat.z) < 3.4, 'out of reach from the desk');
   let time = 0;
   const frames = (n:number,x=0) => {
-    for (let i=0;i<n;i++) house.update(time+=1/30,0,23,6,0,cat.x+x,cat.z+1.5);
+    for (let i=0;i<n;i++) house.update(time+=1/30,0,desk.x,desk.z,0,cat.x+x,cat.z+1.5);
     house.root.updateMatrixWorld();
   };
   frames(30,-1.5);
@@ -259,7 +295,6 @@ test('Xiaoju looks at the walker, leans into a stroke, bats at the lure and sett
   house.act('nap');
   frames(45);
   assert.ok(pos(head).y < idle.y - .12);
-  // On the right cheek, a curled tail used to poke through the sleeping face.
   for(let i=0;i<20;i++){
     frames(7);
     const cheek = pos(head).add(new T.Vector3(.18,-.022,.32));
@@ -272,8 +307,7 @@ test('Xiaoju looks at the walker, leans into a stroke, bats at the lure and sett
 });
 
 test('reversing a stroke lets Xiaoju lean across instead of snapping to the other cheek', () => {
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const cat = Function(`${script('xiaoju')}\nreturn makeXiaoju`)()(T);
+  const cat = makeXiaoju(T);
   const head = cat.kitten.getObjectByName('小橘 · 头');
   let t = 0;
   const pose = () => cat.update(t+=1/60, 1/60, 0, 1.5);
@@ -284,6 +318,7 @@ test('reversing a stroke lets Xiaoju lean across instead of snapping to the othe
   cat.act('pet', {x:.12});
   pose();
   assert.ok(Math.abs(head.position.x-left)<.02, 'head jumped in one frame');
+  assert.ok(head.position.x < .025);
   for (let i=0;i<30;i++) pose();
   assert.ok(head.position.x > .025);
   for (let i=0;i<110;i++) pose();
@@ -291,13 +326,11 @@ test('reversing a stroke lets Xiaoju lean across instead of snapping to the othe
 });
 
 function visitXiaoju() {
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const world = Function(['coast','estate','estate-rides','xiaoju','manor','estate-world'].map(script).join('\n')+'\nreturn estateWorld')();
-  const scene = new T.Scene(), estate = world(T,scene);
+  const scene = new T.Scene(), world = estateWorld(T,scene);
   const camera = new T.PerspectiveCamera(47,390/844,.06,60);
-  estate.watch(camera,'cat');
+  world.watch(camera,'cat');
   const update = (t:number) => {
-    estate.update({x:estate.origin+23,z:2.2,level:0,t,night:0,form:'fish',yaw:0,speed:0},camera.position,.05);
+    world.update({...walker(stops.hearth.x,stops.hearth.z),t},camera.position,.05);
     scene.updateMatrixWorld();
   };
   update(0);
@@ -305,13 +338,13 @@ function visitXiaoju() {
   const pick = (v:any) => {
     const {x,y} = v.project(camera);
     assert.ok(Math.abs(x)<1 && Math.abs(y)<1);
-    return estate.pointCat(camera,x,y,false);
+    return world.pointCat(camera,x,y,false);
   };
-  return { T, scene, estate, camera, update, centre, pick };
+  return { scene, estate:world, camera, update, centre, pick };
 }
 
 test('tapping a visible paw lifts that paw alone, then it comes back down on the cushion', () => {
-  const { T, scene, estate, update, pick } = visitXiaoju();
+  const { scene, estate, update, pick } = visitXiaoju();
   const paws = ['小橘 · 前爪','小橘 · 左前爪'].map(name => scene.getObjectByName(name));
   const head = scene.getObjectByName('小橘 · 头');
   let t = 0;
@@ -358,7 +391,7 @@ test('Xiaoju settles between visits even when the wide walking view leaves the s
 });
 
 test('only the sleeping cat can be stroked, not the empty cushion or the put-away feather', () => {
-  const { T, scene, estate, update, centre, pick } = visitXiaoju();
+  const { scene, estate, update, centre, pick } = visitXiaoju();
   const lure = new T.Vector3(-.32,.46,.336);
   estate.act('play');
   estate.act('lure',lure);
@@ -368,78 +401,4 @@ test('only the sleeping cat can be stroked, not the empty cushion or the put-awa
   assert.ok(pick(scene.getObjectByName('小橘 · 头').getWorldPosition(new T.Vector3())));
   assert.ok(!pick(centre.clone().add(lure)), 'the hidden feather wakes Xiaoju');
   assert.ok(!pick(centre.clone().add(new T.Vector3(-.34,0,.24))), 'empty silk wakes Xiaoju');
-});
-
-test('the opening frustum excludes library furniture behind the fog but still sees the gate', () => {
-  const T = runInNewContext(`${script('three.min')}\nTHREE`);
-  const estate = survey();
-  const house = makeManor(T, estate);
-  const camera = new T.PerspectiveCamera(47, 1100 / 620, .22, 55.4);
-  camera.position.set(0, 2.37, 79.3);
-  camera.lookAt(0, 1.35, 74);
-  camera.updateMatrixWorld();
-  const frustum = new T.Frustum().setFromProjectionMatrix(
-    new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  house.update(1, 0, 0, 79.3, 0);
-  house.root.updateMatrixWorld();
-  const point = new T.Matrix4();
-  let gate = 0, library = 0;
-  house.root.traverseVisible((mesh: any) => {
-    if (!mesh.isInstancedMesh || !frustum.intersectsObject(mesh)) return;
-    for (let i = 0; i < mesh.count; i++) {
-      mesh.getMatrixAt(i, point);
-      const x = point.elements[12], z = point.elements[14];
-      if (Math.abs(x) < 7 && Math.abs(z - 60) < 5) gate++;
-      if (Math.abs(x + 27) < 9 && Math.abs(z) < 9) library++;
-    }
-  });
-  assert.ok(gate > 0);
-  assert.equal(library, 0);
-});
-
-test('the return flight rises south to the archive, leaving ground level clear', () => {
-  const { floor } = survey();
-  let y = 4.2;
-  for (let i = 0; i <= 140; i++) {
-    const z = i / 10 - 7;
-    assert.equal(floor(-29, z, 0), 0);
-    y = floor(-29, z, y);
-    assert.ok(y != null);
-  }
-  assert.equal(y, 8.4);
-  assert.equal(floor(-27, 9, y), null);
-  assert.equal(floor(-29, 0, y), null);
-  for (let i = 0; i <= 140; i++) y = floor(-29, 7 - i / 10, y);
-  assert.equal(y, 4.2);
-});
-
-test('moon gates, courtyard walls and trunks leave only real gaps open', () => {
-  const { floor } = survey();
-  for (const side of [-1, 1]) {
-    assert.equal(floor(side * 26, 53, 0), 0);
-    assert.equal(floor(side * 22, 53, 0), null);
-    assert.equal(floor(side * 12, 58, 0), null);
-  }
-  assert.equal(floor(8, 22, 0), null);
-});
-
-test('the gate, skywell, bridge, reading room and study form one walkable route', () => {
-  const { floor } = survey();
-  let x = 0, z = 74, y = 0;
-  for (const [u, v, height] of [
-    [0, 15, 0], [16, 15, 0], [16, 0, 0], [-16, 0, 0], [-16, 11, 0],
-    [-27, 11, 0], [-27, 7, 0], [-32.5, 7, 0], [-32.5, -7, 4.2],
-    [-23, -7, 4.2], [-23, 0, 4.2], [-23, -7, 4.2], [-32.5, -7, 4.2],
-    [-32.5, 7, 0], [-27, 7, 0], [-27, 11, 0], [-16, 11, 0], [-16, 0, 0],
-    [16, 0, 0], [16, 9, 0], [27, 9, 0], [27, 2, 0], [23, 2, 0],
-  ]) {
-    const count = Math.ceil(Math.hypot(u - x, v - z) * 10);
-    for (let i = 1; i <= count; i++) {
-      const a = x + (u - x) * i / count, b = z + (v - z) * i / count;
-      y = floor(a, b, y, true);
-      assert.notEqual(y, null, `blocked at ${a},${b}`);
-    }
-    assert.equal(y, height);
-    x = u; z = v;
-  }
 });

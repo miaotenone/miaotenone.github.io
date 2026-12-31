@@ -17,10 +17,10 @@ function estateLife({paper,reader,show,seal,notify,signal}){
   }
   function download(url){
     const link=document.createElement('a');
-    link.href=url;link.download='画舫小品.'+(url.startsWith('data:image/webp')?'webp':'png');link.click();
+    link.href=url;link.download='书斋小品.'+(url.startsWith('data:image/webp')?'webp':'png');link.click();
   }
   function paint(){
-    const root=open('life-art','画舫','泊舟作画');
+    const root=open('life-art','画案','临窗作画');
     root.innerHTML=`<div class="life-tools">
       <div role="group" aria-label="墨色">${inks.map(([name,color],i)=>`<button aria-label="${name}" title="${name}" aria-pressed="${i===ink}" style="--pigment:${color}"></button>`).join('')}</div>
       <label>笔锋 <input type="range" min="2" max="42" value="${width}" aria-label="笔锋粗细"><output>${width}</output></label>
@@ -129,12 +129,12 @@ function estateLife({paper,reader,show,seal,notify,signal}){
     const root=open('life-art','画册','最近钤印');
     let image=temporaryPrint;
     try{image ||= localStorage.getItem(printKey)}catch{}
-    root.innerHTML=`<div class="life-sheet"><p>画册尚空。去画舫落几笔，钤印后收在这里。</p></div>
-      <div class="life-actions"><button>合上画册</button><button hidden>导出</button><button class="main">去画舫作画</button></div>`;
+    root.innerHTML=`<div class="life-sheet"><p>画册尚空。去书斋落几笔，钤印后收在这里。</p></div>
+      <div class="life-actions"><button>合上画册</button><button hidden>导出</button><button class="main">去书斋作画</button></div>`;
     const [close,save,work]=root.querySelectorAll('button');
     close.onclick=()=>reader.close();work.onclick=paint;
     if(!/^data:image\/(webp|png);base64,/.test(image))return;
-    const img=new Image();img.alt='画舫最近一次钤印的作品';
+    const img=new Image();img.alt='书斋最近一次钤印的作品';
     img.onload=()=>{root.querySelector('.life-sheet').replaceChildren(img);save.hidden=false};
     img.onerror=()=>{root.querySelector('p').textContent='这幅画暂时无法打开。'};
     img.src=image;save.onclick=()=>download(image);
