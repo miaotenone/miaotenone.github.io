@@ -6,11 +6,17 @@ function riceTerraces(T,k){
   const {span,pick,solid,surface,puff,tree}=k;
   const soil=surface('梯田田埂'),water=surface('梯田水面',k.water);
   const stems=[],tints=[],crew=[],color=new T.Color();
-  function clump(x,y,z,h,c,lean){
-    color.set(c);
+  // Pick a point along (u) and across (v) two adjacent sections. Match the
+  // diagonal used by join() so even the narrowest, twisted crowns support roots.
+  function clump(left,right,u,v,h,tint,lean){
+    const j=Math.floor(v),t=v-j;
+    const a=left[j],b=u>t?right[j]:left[j+1],c=right[j+1];
+    const wa=1-max(u,t),wb=abs(u-t),wc=Math.min(u,t);
+    const x=wa*a[0]+wb*b[0]+wc*c[0],y=wa*a[1]+wb*b[1]+wc*c[1],z=wa*a[2]+wb*b[2]+wc*c[2];
+    color.set(tint);
     for(let i=0;i<3;i++){
-      const a=lean+i*2.1,b=cos(a)*.042,d=sin(a)*.042;
-      stems.push(x-b,y,z-d,x+b,y,z+d,x+d*5,y+h*(i===0?1:.74),z-b*5);
+      const angle=lean+i*2.1,dx=cos(angle)*.042,dz=sin(angle)*.042;
+      stems.push(x-dx,y,z-dz,x+dx,y,z+dz,x+dz*5,y+h*(i===0?1:.74),z-dx*5);
       for(const f of [.42,.69,1.42])tints.push(color.r*f,color.g*f,color.b*f);
     }
   }
@@ -41,66 +47,70 @@ function riceTerraces(T,k){
   // The last, widest paddy receives the runoff from the higher fields. A
   // curved strip of rushes at the foot makes its shoreline legible on foot.
   let wet,verge;
-  const front=[];
+  const rims=lines[0].map(([x,z])=>{
+    if(abs(x)>=39)return null;
+    const basin=1-(x/39)**2,near=z+(17.7+1.11*sin(x*.41)-z)*basin;
+    return [[x,.052,near],[x,.17,near+.21],[x,-.08,near+.85]];
+  });
   for(const [j,[x,z]] of lines[0].entries()){
-    const basin=max(0,1-(x/39)**2),near=z+(17.7+1.11*sin(x*.41)-z)*basin;
-    front.push([x,near]);
-    if(!basin){wet=verge=null;continue}
-    const y=.052;
+    const rim=rims[j];
+    if(!rim){wet=verge=null;continue}
+    const [,y,near]=rim[0];
     wet=join(water,wet,[water.vertex([x,y,near],0x4b7357),water.vertex([x,y,z+(near-z)*.75],0x69a9a3),
       water.vertex([x,y,z+(near-z)*.28],0x9dcacc),water.vertex([x,y,z],0x446760)]);
-    verge=join(soil,verge,[soil.vertex([x,y,near],0x584b2b),soil.vertex([x,.17,near+.21],0x989141),
-      soil.vertex([x,-.08,near+.85],0x658032)]);
+    verge=join(soil,verge,[soil.vertex(rim[0],0x584b2b),soil.vertex(rim[1],0x989141),soil.vertex(rim[2],0x658032)]);
     for(let q=0;q<9;q++){
-      const t=span(-.35,.35);
-      clump(x+t,.08,near+.19+t*.25,span(.06,.33),pick([0x90a347,0xb3ae58,0x61973d]),q);
+      const u=span(rims[j-1] ? -.5 : 0,rims[j+1] ? .5 : 0),left=u<0?j-1:j;
+      clump(rims[left],rims[left+1],u<0?1+u:u,.56+q*.1,span(.06,.33),pick([0x90a347,0xb3ae58,0x61973d]),q);
     }
     if(abs(x)>7&&j%3===0)puff(x,.18,near+.27,1.46,span(.57,1.17),1.5,0x5d7b34);
   }
   for(let i=0;i<tiers;i++){
     const y=heights[i],lo=i?heights[i-1]:-.12;
     const worker=crewSites.find(([level])=>level===i);
-    let bank,mirror,crop,field,count=0;
+    function section(j){
+      const [x,z]=lines[i][j],[u,v]=lines[i+1][j],lip=.075+.037*sin(j*.27+i*.71);
+      const dx=u-x,dz=v-z,at=(f,h=y)=>[x+f*dx,h,z+f*dz];
+      return {at,dx,dz,crown:[at(.08,y+lip),at(.17,y+lip-.01)],pool:[at(.21),at(.54),at(1)]};
+    }
+    let bank,mirror,crop,field,count=0,next=section(0);
     for(let j=0;j<=n;j++){
-      const [x,z]=lines[i][j],[u,v]=lines[i+1][j];
-      const at=(f,h=y)=>[x+f*(u-x),h,z+f*(v-z)];
-      const lip=.075+.037*sin(j*.27+i*.71),turf=pick([0x869743,0x8f9541,0x73833a]);
+      const {at,dx,dz,crown,pool}=next,turf=pick([0x869743,0x8f9541,0x73833a]);
       // A steep earthen riser with a narrow undulating grass crown. The top
       // shrinks to a hairline along deep curves instead of a rigid riser.
       const moss=sin(i*.8+j*.21)+cos(j*.56+i*.47)>.33;
       bank=join(soil,bank,[soil.vertex(at(0,lo),moss?0x4f682e:0x59472a),soil.vertex(at(.047,y-.14),moss?0x829835:0xa38045,span(.74,1.21)),
-        soil.vertex(at(.08,y+lip),turf),soil.vertex(at(.17,y+lip-.01),0xb0a658),soil.vertex(at(.21),0x777639)]);
+        soil.vertex(crown[0],turf),soil.vertex(crown[1],0xb0a658),soil.vertex(pool[0],0x777639)]);
       const start=count--<=0;
       if(start){
         count=Math.floor(span(8,26));crop=span()<.35?pick(seeded):null;
         field=crop||pick(flooded);
         // Separate parcels within a contour by a small cross-dike.
         if(j!==0&&j!==n){
-          const dx=u-x,dz=v-z;
           const [X,Y,Z]=at(.59);
           k.box(X,Y+.043,Z,.22,.12,.83*Math.hypot(dx,dz),0x8c8a48,Math.atan2(dx,dz));
         }
       }
-      const row=[water.vertex(at(.21),field,.68),water.vertex(at(.54),field,1.08),water.vertex(at(1),field,.6)];
+      const row=[water.vertex(pool[0],field,.68),water.vertex(pool[1],field,1.08),water.vertex(pool[2],field,.6)];
       mirror=join(water,mirror,row);
       if(j===0||j===n){
         const side=edge[j===0?0:1];
-        side.push(at(0,lo),at(.08,y+lip),at(.21,y+.1),at(1,y+.1));
+        side.push(at(0,lo),crown[0],at(.21,y+.1),at(1,y+.1));
       }
       if(j===n)continue;
+      next=section(j+1);
       const blades=i<12?4:2;
       for(let q=0;q<blades;q++){
-        const [X,Y,Z]=at(.095,y+lip-.018);
-        clump(X+span(-.48,.48),Y,Z+span(-.12,.12),span(.09,.26),turf,span(0,6));
+        clump(crown,next.crown,span(.03,.97),span(.1,.9),span(.09,.26),turf,span(0,6));
       }
       if(worker&&j===worker[1]){
         const [X,Y,Z]=at(.58);
         crew.push({x:X,y:Y,z:Z,job:worker[2],yaw:span(-1.28,1.28)});
       }else if(crop||span()<.07){
-        const rows=crop?(i<12?4:2):1;
-        for(let l=0;l<rows;l++)for(let col=0;col<(i<12?3:2);col++){
-          const f=.26+.66*(l+span(.14,.82))/rows,[X,Y,Z]=at(f);
-          clump(X+col*.31,Y,Z,span(.23,.54),crop||0x769837,span(0,6));
+        const rows=crop?(i<12?4:2):1,cols=i<12?3:2;
+        for(let l=0;l<rows;l++)for(let col=0;col<cols;col++){
+          const v=.12+1.7*(l+span(.14,.82))/rows;
+          clump(pool,next.pool,(col+.5)/cols,v,span(.23,.54),crop||0x769837,span(0,6));
         }
       }
     }
@@ -143,20 +153,60 @@ function riceTerraces(T,k){
       prev=join(soil,prev,row);
     }
   }
-  soil.bake();water.bake();
+  survey([soil.bake(),water.bake()]);
   const rice=new T.BufferGeometry();
   rice.setAttribute('position',new T.Float32BufferAttribute(stems,3));
   rice.setAttribute('color',new T.Float32BufferAttribute(tints,3));rice.computeVertexNormals();
   const shoots=new T.Mesh(rice,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
   shoots.name='稻穗';shoots.receiveShadow=true;k.yard.add(shoots);
-  // Overlap the discs inside the paddies; use a closer survey on the curved
-  // lower edge, so the visitor can stand at the foot of each valley.
-  for(let x=-104;x<=104;x+=13)for(let z=-90;z<=-12;z+=13)solid.push([x,z,13]);
-  for(const [x,z] of front.filter((_,j)=>j%4===0)){
-    for(let v=z-2.35;v>=-12;v-=6)solid.push([x,v,4.8]);
-  }
-  for(const s of [-1,1])for(let x=88;x<=111;x+=5)for(let z=-10;z<=13;z+=6)solid.push([s*x,z,5]);
   farmHands(T,k,crew);
+
+  // Survey once at half-metre spacing. Project only the part of each triangle
+  // above grade, including the irregular toe of each flank and the rear slope.
+  function survey(meshes){
+    const {min,ceil,floor,sqrt}=Math;
+    const scale=2,ox=120*scale,oz=105*scale,width=2*ox,origin=oz*width+ox;
+    const depth=new Uint8Array(width*135*scale);
+    for(const {geometry} of meshes){
+      const p=geometry.attributes.position.array,index=geometry.index.array;
+      for(let i=0;i<index.length;i+=3){
+        const a=index[i]*3,b=index[i+1]*3,c=index[i+2]*3;
+        const x=scale*p[a],z=scale*p[a+2],u=scale*p[b],v=scale*p[b+2],s=scale*p[c],t=scale*p[c+2];
+        const area=(u-x)*(t-z)-(v-z)*(s-x);
+        if(!area)continue;
+        const endX=max(x,u,s),endZ=max(z,v,t),startZ=ceil(min(z,v,t));
+        for(let j=ceil(min(x,u,s));j<=endX;j++)for(let k=startZ;k<=endZ;k++){
+          const f=((j-x)*(t-z)-(k-z)*(s-x))/area,g=((k-z)*(u-x)-(j-x)*(v-z))/area;
+          if(f>=0&&g>=0&&f+g<=1&&(1-f-g)*p[a+1]+f*p[b+1]+g*p[c+1]>0)depth[origin+j+k*width]=1;
+        }
+      }
+    }
+    // Two sweeps give the Chebyshev distance to open ground, a conservative
+    // radius for each cell. The site's empty outer border pads both sweeps.
+    for(let i=0;i<depth.length;i++)if(depth[i]){
+      depth[i]=1+min(depth[i-1],depth[i-width],depth[i-width-1],depth[i-width+1]);
+    }
+    for(let i=depth.length-1;i>=0;i--)if(depth[i]){
+      depth[i]=min(depth[i],1+min(depth[i+1],depth[i+width],depth[i+width-1],depth[i+width+1]));
+    }
+    // Fit the perimeter first, then fill any interior gaps. Search inwards
+    // for the largest disc that still reaches the uncovered sample.
+    const covered=new Uint8Array(depth.length);
+    for(const perimeter of [true,false])for(let i=0;i<depth.length;i++){
+      if(!depth[i]||covered[i]||(perimeter&&depth[i]>1))continue;
+      let centre=i;
+      for(const dir of [1,-1,width,-width])for(let d=1;depth[i+dir*d]>=d;d++){
+        if(depth[i+dir*d]>depth[centre])centre=i+dir*d;
+      }
+      const r=depth[centre];
+      solid.push([(centre%width-ox)/scale,(floor(centre/width)-oz)/scale,r/scale]);
+      // Allow a quarter metre between samples and discs for a .74 m walker.
+      for(let dz=-r;dz<=r;dz++){
+        const row=centre+dz*width,dx=floor(sqrt((r+.5)**2-dz*dz));
+        covered.fill(1,row-dx,row+dx+1);
+      }
+    }
+  }
 }
 
 // Joint transforms stay off-scene. Only three instance buffers are submitted for the crew.

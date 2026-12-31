@@ -160,3 +160,33 @@ test('Honghe: dozens of level flooded fields span the mountainside behind an imp
   }
   checkWater(site,water);
 });
+
+test('Honghe: walkers can reach the inlets but cannot enter the ridge or either flank', () => {
+  const site = create('terraces'), radius = .74;
+  const bank = site.root.getObjectByName('梯田田埂');
+  for (const [x,z] of [[6.5,-102.25],[-112,-102.25],[112,-102.25],[-115,-51],[115,-51],[-110,14],[110,14]]) {
+    const ray = new T.Raycaster(new T.Vector3(x,50,z),new T.Vector3(0,-1,0));
+    assert.ok(ray.intersectObject(bank)[0]?.point.y>0, `missing hillside at ${x},${z}`);
+    assert.ok(clearance(site,x,z)<radius, `walker under hillside at ${x},${z}`);
+  }
+  assert.ok(clearance(site,50,.8)>4, 'blocked well before the eastern bank');
+  for (const [x,z] of [[50,-4.5],[58,4],[-64,6],[-36,6],[-115.7,-6],[115.7,-6],[-117,-60],[117,-60],[6.5,-104.5]]) {
+    assert.ok(clearance(site,x,z)>radius, `invisible bank at ${x},${z}`);
+  }
+});
+
+test('Honghe: grass and rice take root on the rendered banks and flooded fields', () => {
+  const site = create('terraces');
+  const ground = ['梯田田埂','梯田水面'].map(name => site.root.getObjectByName(name));
+  const blades = site.root.getObjectByName('稻穗').geometry.attributes.position;
+  assert.ok(blades.count/9>30000, 'sparse planting');
+  // Sample across the full slope. Three blades share each root; its centre
+  // is the midpoint of the first blade's base, independent of lean.
+  const ray = new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+  for (let i=0;i<blades.count;i+=9*541) {
+    const x=(blades.getX(i)+blades.getX(i+1))/2, z=(blades.getZ(i)+blades.getZ(i+1))/2;
+    ray.ray.origin.set(x,50,z);
+    const hit = ray.intersectObjects(ground)[0];
+    assert.ok(hit && Math.abs(hit.point.y-blades.getY(i))<.05, `detached root at ${x},${z}`);
+  }
+});
