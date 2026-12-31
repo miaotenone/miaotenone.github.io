@@ -82,7 +82,9 @@ function estateWorld(T,scene,environment){
     return hit;
   }
   function station(s){
-    return estateRides.stations.find(a=>hypot(s.x-origin-a.landX,s.z-a.landZ)<2.5);
+    const x=s.x-origin,z=s.z;
+    return estateRides.stations.find(a=>hypot(x-a.landX,z-a.landZ)<2.5||
+      a.kind==='bike'&&hypot(x-a.x,z-a.parkZ)<2.5);
   }
   function toggleRide(s,notify){
     const x=s.x-origin,z=s.z;
@@ -94,11 +96,11 @@ function estateWorld(T,scene,environment){
     if(s.form==='bike')return 'fish';
     const stand=station(s);
     if(!stand)return;
-    s.x=origin+stand.x;s.z=stand.z;s.yaw=stand.kind==='boat'?0:-PI/2;
+    s.x=origin+stand.x;s.z=stand.z;s.yaw=stand.yaw;
     return stand.kind;
   }
   // A pitched boom can dip below the pivot or rise above a lamp's tassel.
-  const fixtures=islandEstate.fittings.concat(furniture);
+  const fixtures=islandEstate.fittings.concat(furniture,islandEstate.hardware);
   for(const [x,y,z,s,indoor] of islandEstate.lanterns){
     fixtures.push({x,z,y:y-.705*s,w:.63*s,d:.63*s,h:1.115*s},
       {x,z,y:y+.41*s,w:.036,d:.036,h:indoor?4.56-y-.41*s:.415*s});

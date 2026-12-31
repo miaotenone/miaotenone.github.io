@@ -37,6 +37,7 @@ test('every landing and every interaction can be reached on foot from the south 
   const world = estateWorld(T,new T.Scene());
   const actions = new Set(['desk','window','cat','lamp','bed','vinyl','books','paint','tea','scope','sunset','guide']);
   const destinations = new Map(Object.entries(stops));
+  for(const {label,landX:x,landZ:z} of estateRides.stations)destinations.set(label,{x,z});
   // Flood from the actual road at less than a body radius, never jumping over a wall.
   const key = (x:number,z:number) => (x+65)*4*512+(z+65)*4;
   const seen = new Set<number>(), queue = [[0,48]];

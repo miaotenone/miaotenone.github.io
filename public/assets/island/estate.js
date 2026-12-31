@@ -42,6 +42,23 @@ const islandEstate=(()=>{
     [[-47,37],[28,37],[36,29],[36,-26],[28,-34],[-47,-34],[-55,-26],[-55,29],[-47,37]],
     [[-55,6.5],[-47,6.5]],[[36,-12],[29,-12]]
   ];
+  // Mount on the track, park beyond its north shoulder. Returning the loan
+  // then leaves the entire rideable strip available for a dismount.
+  const hardware=[];
+  function rack(x,z,landX,label,yaw=-Math.PI/2){
+    const parkZ=z-4,railX=x+Math.sign(x-landX)*.36;
+    // The parked bike faces north; its tyres span z=-1.286 to +.636.
+    hardware.push({x,z:parkZ-.325,w:.6,d:1.93,y:0,h:1.18},
+      {x:railX,z:parkZ,w:.13,d:1.37,y:0,h:.86});
+    return {kind:'bike',x,z,landX,landZ:z-1.8,parkZ,railX,label,yaw};
+  }
+  const south=rack(4,37,2.6,'南门车架');
+  const dock={kind:'boat',x:-33.5,z:6.5,landX:-30.5,landZ:6.5,label:'西岸小舟',yaw:0};
+  const stations=[south,rack(-47,6.5,-46,'莲塘西岸',Math.PI/2),rack(29,-12,28,'东边竹林'),dock];
+  for(const k of [-1,1]){
+    hardware.push({x:dock.landX,z:dock.z+k*1.95,w:.22,d:.36,y:0,h:.58});
+    for(const x of [-31.2,-27.3])hardware.push({x,z:dock.z+k*2.68,w:.29,d:.29,y:0,h:.65});
+  }
   const furniture=[
     ['desk',-5.3,-15.1,2.4,1.1],['cat',-3.34,-14.73,1.08,.88],['window',-8.56,-13,.55,2],
     ['bed',4.55,-16.27,2.4,2],['lamp',6.45,-16.87,.8,.72],['vinyl',7.38,-10,1.5,.9],
@@ -83,7 +100,7 @@ const islandEstate=(()=>{
     lamp:1.45,desk:1.55,window:1.65,reading:1.66,pathLamp:1.86,scope:2.1,table:1.72,
     settle:1.174,windowSeat:1.174,cat:1.24,tea:1.2,vinyl:1,low:1.11,chest:2.29,stool:.54,bench:.54,planter:.85};
   const pieces=list=>list.map(([id,x,z,w,d])=>({id,x,z,w,d,y:0,h:heights[id]}));
-  const active=pieces(furniture),fixed=pieces(fittings),solids=active.concat(fixed);
+  const active=pieces(furniture),fixed=pieces(fittings),solids=active.concat(fixed,hardware);
   const stationary=active.filter(f=>f.id!=='cat'&&f.id!=='lamp');
   const stop=(label,x,z,yaw=0)=>({label,x,z,yaw,y:0});
   const stops={
@@ -91,7 +108,7 @@ const islandEstate=(()=>{
     loft:stop('卧室',4.55,-14.07,-.22),library:stop('藏书斋',-16.9,5.05,1.96),
     work:stop('画案',-14.75,-1.42,.21),cafe:stop('临水茶室',14.45,1.76,.046),
     camp:stop('观星台',0,-22.1,.34),sunset:stop('落日露台',-30,28,Math.PI/2),
-    dock:stop('小舟埠',-30.5,6.5,Math.PI/2),bike:stop('南门车架',2.6,35.7,-Math.PI/2)
+    dock:stop('小舟埠',dock.landX,dock.landZ,Math.PI/2),bike:stop(south.label,south.landX,south.landZ,-.3)
   };
   const contains=(x,z)=>Math.abs(x)<=70&&Math.abs(z)<=70;
   const within=(b,x,z,pad=0)=>Math.abs(x-b.x)<b.w/2+pad&&Math.abs(z-b.z)<b.d/2+pad;
@@ -146,5 +163,5 @@ const islandEstate=(()=>{
     }
   }
   return {origin,gateZ,gateGap,opening,lintel,buildings,shelters,walls,posts,trees,pools,water,decks,paths,lanterns,
-    furniture:active,fittings:fixed,stops,contains,room,terrace,sweep,floor,nearby};
+    furniture:active,fittings:fixed,stations,hardware,stops,contains,room,terrace,sweep,floor,nearby};
 })();

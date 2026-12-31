@@ -1,13 +1,6 @@
 // Estate-local metres. The rider faces -Z at yaw zero; t is in seconds.
 const estateRides = (() => {
   'use strict';
-  const stations = [
-    {kind:'bike', x:4, z:37, landX:2.6, landZ:35.7, label:'南门车架'},
-    {kind:'bike', x:-47, z:6.5, landX:-46, landZ:6.5, label:'莲塘西岸'},
-    {kind:'bike', x:29, z:-12, landX:28, landZ:-12, label:'东边竹林'},
-    {kind:'boat', x:-33.5, z:6.5, landX:-30.5, landZ:6.5, label:'西岸小舟'},
-  ];
-
   function bankGap(x,z) {
     const [,pool] = islandEstate.pools, [,dock] = islandEstate.decks;
     return Math.min(pool.w/2-Math.abs(x-pool.x),pool.d/2-Math.abs(z-pool.z),
@@ -162,13 +155,13 @@ const estateRides = (() => {
     });
 
     const racks = batch('racks');
-    const supplies = stations.map(station => {
-      const {kind,x,z,landX} = station, isBike = kind === 'bike';
+    const supplies = islandEstate.stations.map(station => {
+      const {kind,x,landX,railX} = station, isBike = kind === 'bike';
+      const z = isBike ? station.parkZ : station.z;
       const supply = (isBike ? bike : boat).clone();
       supply.name = `${kind}-supply`;
       supply.position.set(x,isBike ? 0 : -.45,z);
       if (isBike) {
-        const railX = x + Math.sign(x-landX)*.36;
         for (const s of sides) {
           const post = [railX,.79,z+s*.62];
           racks.rod(green,.035,[railX,0,post[2]],post);
@@ -235,5 +228,6 @@ const estateRides = (() => {
     }
     return {root,update};
   }
-  return {canRide,stations,build};
+  // The two scripts load concurrently; defer access to the shared survey.
+  return {canRide,get stations(){return islandEstate.stations},build};
 })();
