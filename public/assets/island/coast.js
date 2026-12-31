@@ -21,7 +21,7 @@ const islandCoast=(()=>{
   ];
 
   // Pre-bin coastline edges and lane capsules so movement only visits local segments.
-  const shore=new Map(),lanes=new Map(),slopes=new Map();
+  const shore=new Map(),lanes=new Map(),slopes=new Map(),beaches=new Map();
   function index(map,key,item){
     if(!map.has(key))map.set(key,[]);
     map.get(key).push(item);
@@ -92,23 +92,24 @@ const islandCoast=(()=>{
   }
   // Index the actual rock faces. A vertical ray only needs to check the
   // triangles in one cell; overlapping mountain skirts use the higher face.
-  function slope(a,b,c){
+  function slope(a,b,c,grid=slopes){
     const u=b[0]-a[0],v=b[2]-a[2],p=c[0]-a[0],q=c[2]-a[2],det=u*q-v*p;
     if(abs(det)<1e-6)return;
     const face={a,u,v,p,q,det,dy:b[1]-a[1],dh:c[1]-a[1]};
     for(let i=floor(min(a[0],b[0],c[0])/32);i<=floor(max(a[0],b[0],c[0])/32);i++)
-      for(let j=floor(min(a[2],b[2],c[2])/32);j<=floor(max(a[2],b[2],c[2])/32);j++)index(slopes,cell(i,j),face);
+      for(let j=floor(min(a[2],b[2],c[2])/32);j<=floor(max(a[2],b[2],c[2])/32);j++)index(grid,cell(i,j),face);
   }
-  function elevation(x,z){
-    const faces=slopes.get(cell(floor(x/32),floor(z/32)));
-    if(!faces)return 0;
-    let h=0;
+  function height(grid,x,z,h){
+    const faces=grid.get(cell(floor(x/32),floor(z/32)));
+    if(!faces)return h;
     for(const {a,u,v,p,q,det,dy,dh} of faces){
       const X=x-a[0],Z=z-a[2],s=(X*q-Z*p)/det,t=(Z*u-X*v)/det;
       if(s>=0&&t>=0&&s+t<=1)h=max(h,a[1]+s*dy+t*dh);
     }
     return h;
   }
+  const beach=(x,z)=>height(beaches,x,z,-Infinity);
+  const elevation=(x,z)=>height(slopes,x,z,0);
 
   const wind={value:0},storm={value:0},time={value:0},phase={value:0},ridges=[],trunks=[];
   function breeze(t,uniforms){
@@ -165,7 +166,11 @@ const islandCoast=(()=>{
     const grain=new T.DataTexture(pixels,256,256);
     grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.generateMipmaps=grain.needsUpdate=true;
     grain.magFilter=T.LinearFilter;grain.minFilter=T.LinearMipmapLinearFilter;
-    const sea=mesh(new T.PlaneGeometry(3600,3600,72,72),new T.MeshLambertMaterial({color:0x619c9d}),'Sea');
+    // Leave a hole under the mainland. Even at spring tide the court pools
+    // have their own levels and cannot share a depth sample with the ocean.
+    const ocean=new T.Shape([[-1800,-1800],[-1800,1800],[1800,1800],[1800,-1800]].map(([x,y])=>new T.Vector2(x,y)));
+    ocean.holes.push(new T.Path(outline.map(([x,z])=>new T.Vector2(x,-z))));
+    const sea=mesh(new T.ShapeGeometry(ocean),new T.MeshLambertMaterial({color:0x619c9d}),'Sea');
     sea.rotation.x=-PI/2;
     sea.position.y=-.96;
     sea.material.onBeforeCompile=s=>{
@@ -280,16 +285,29 @@ const islandCoast=(()=>{
     }
     // A gently shelving intertidal strip. Its intersection with the moving
     // sea leaves a dark wet margin that widens on the ebb.
-    const edge=outline.map(([x,z])=>[x,.018,z]);
-    const shallows=outline.map(([x,z])=>[x*1.0065,-1.12,z*1.0065]);
+    const strands=[];
+    outline.forEach(([x,z],i)=>{
+      const [u,v]=outline[(i+1)%outline.length],steps=Math.ceil(hypot(u-x,v-z)/1.8);
+      for(let j=0;j<steps;j++)strands.push([x+(u-x)*j/steps,z+(v-z)*j/steps]);
+    });
+    const edge=strands.map(([x,z])=>[x,.018,z]);
+    const shallows=strands.map(([x,z])=>{
+      const k=1.0065+.0014*sin(x*.58+z*.41)*sin(z*.24-x*.21)+.00064*sin(z*1.9+x*1.5);
+      return [x*k,-1.12,z*k];
+    });
     const inset=outline.map(([x,z])=>{
       const s=.982+.009*rand();
       return [x*s,.018,z*s];
     });
+    outline.forEach(([x,z],i)=>{
+      const j=(i+1)%outline.length,[u,v]=outline[j];
+      quad(tile(x,z),[x,.018,z],[u,.018,v],inset[j],inset[i],rand()<.5?0xdac898:0xd4c393);
+    });
+    beaches.clear();
     edge.forEach((p,i)=>{
       const j=(i+1)%edge.length,q=edge[j],batch=tile(p[0],p[2]);
-      quad(batch,p,q,inset[j],inset[i],rand()<.5?0xdac898:0xd4c393);
       quad(batch,p,q,shallows[j],shallows[i],0xb39f79);
+      slope(p,q,shallows[j],beaches);slope(shallows[j],shallows[i],p,beaches);
     });
 
     const hills=[[-640,-592,90,129,59],[-499,-661,98,82,63],[-382,-684,142,102,77],
@@ -337,7 +355,7 @@ const islandCoast=(()=>{
           }
         }
         if(world.y<.015){
-          float run=world.y-tide+.043*grit.g+.05*sin(phase*2.5+world.x*.38+world.z*.21+grit.x);
+          float run=world.y-tide-.085+.095*grit.g+.108*sin(phase*2.5+world.x*.38+world.z*.21+grit.x);
           diffuseColor.rgb*=.58+.32*smoothstep(.04,.52,run);
           diffuseColor.rgb+=vec3(.65,.75,.71)*(1.-smoothstep(.01,.081,abs(run-.052)))*(.7+.5*grit.b);
         }`);
@@ -392,6 +410,8 @@ const islandCoast=(()=>{
       for(let i=0;i<72;i++){
         const x=(a+rand())*size,z=(b+rand())*size;
         if((abs(x+670)<64&&abs(z)<45)||!inside(x,z)||!inside(x*1.023,z*1.023)||road(x,z,4))continue;
+        // Leave the west-facing viewing corridor from the tide staff open.
+        if(x< -725&&abs(z-28)<10+(-725-x)*.32)continue;
         if(sites.some(o=>abs(x-o.x)<o.rx&&abs(z-o.z)<o.rz||
           abs(x-o.x-o.dx)<12&&z>o.z&&z<o.z+100))continue;
         const density=sin(x*.026+sin(z*.043))+cos(z*.032+x*.013)+.54*sin(x*.081-z*.058);
@@ -442,5 +462,5 @@ const islandCoast=(()=>{
     };
     return group;
   }
-  return {outline,roads,sites,ridges,trunks,bounds,land,road,elevation,build,breeze,wind,time,canopy};
+  return {outline,roads,sites,ridges,trunks,bounds,land,road,elevation,beach,build,breeze,wind,time,canopy};
 })();

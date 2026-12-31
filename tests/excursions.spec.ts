@@ -91,6 +91,29 @@ test('the terrace landing looks down across the water surfaces and keeps the far
   expect(view).toBeGreaterThan(19);
 });
 
+test('a walker descends the exposed beach at low tide and starts swimming at the advancing waterline',async({page})=>{
+  const result=await page.evaluate(()=>{
+    const {trip,world,stepTrip}=window as any;
+    const sea=world.getObjectByName('Sea');
+    trip.travel('beach');
+    sea.position.y=-.73;
+    trip.state.x=797;
+    stepTrip(.016);
+    const low=trip.snapshot();
+    const resume=trip.restore(low);
+    sea.position.y=-.12;
+    stepTrip(.016);
+    const high=trip.snapshot();
+    return {low,resume,high};
+  });
+  expect(result.low.form).toBe('fish');
+  expect(result.low.level).toBeLessThan(-.2);
+  expect(result.resume).toBe(true);
+  expect(result.high.form).toBe('orca');
+  expect(result.high.bank.x).toBeLessThan(796);
+});
+
+
 test('photography holds the walker still but the waves keep moving',async({page})=>{
   const result=await page.evaluate(async()=>{
     const {trip,world}=window as any;

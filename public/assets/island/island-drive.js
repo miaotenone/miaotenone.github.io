@@ -10,7 +10,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
   const light=printLight(T,scene,camera,canvas,signal),van=mailvan(T);
   const estate=estateWorld(T,scene,environment),outer=outerIsles();
   const sea=scene.getObjectByName('Sea');
-  const {bounds,land:allowed}=islandCoast;
+  const {bounds,land,beach}=islandCoast;
+  const allowed=(x,z)=>land(x,z)||beach(x,z)>=sea.position.y;
   scene.add(van.root);
   // Terrain and silhouettes exist before the first frame. Only skip updates
   // once even the nearest edge of a site is beyond the clear-weather horizon.
@@ -532,7 +533,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
        !within(saved.trackYaw,-1e6,1e6)||!within(saved.firstPitch,-1.4,1.4))return false;
     const level=saved.level;
     const gate=saved.gate===true;
-    if(!Number.isFinite(level)||level<0)return false;
+    if(!Number.isFinite(level)||level<-.73)return false;
     const position=kind==='fish'?returnPoint(saved,level,gate):saved;
     const bank=returnPoint(saved.bank,0,gate);
     if(!safePose(position,kind,level,gate)||!safePose(bank,'fish',ground(bank.x,bank.z),gate)||
@@ -698,6 +699,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
   indexSolids(solid);
   const raised=portraits.filter(site=>site.floor);
   function ground(x,z){
+    const sand=beach(x,z);
+    if(Number.isFinite(sand))return min(0,sand);
     for(const {root:{position:p},floor,radius} of raised){
       if(abs(x-p.x)<radius&&abs(z-p.z)<radius)return floor(x-p.x,z-p.z);
     }
@@ -804,9 +807,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
       }
       s.level=level;
     }
-    const land=allowed(s.x,s.z),wet=!land;
+    const dry=land(s.x,s.z),wet=!dry&&beach(s.x,s.z)<sea.position.y;
     if(wet)s.level=0;
-    if(land&&!gardenRide()&&(!estate.inside(s.x,s.z)||s.level===0)){
+    if(dry&&!gardenRide()&&(!estate.inside(s.x,s.z)||s.level===0)){
       bankPose.x=s.x;bankPose.z=s.z;bankPose.yaw=s.yaw+PI;lastBank=bankPose;
     }
     if(wet&&s.form!=='orca'){

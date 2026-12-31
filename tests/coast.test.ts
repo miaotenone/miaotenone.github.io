@@ -73,6 +73,16 @@ test('the public beach is clear of trunks and the pine line has passable gaps be
   }
 });
 
+test('the open sea reaches the beach but never floods the courtyard, boat pond or tide staff',()=>{
+  const T=runInNewContext(`${source('three.min')}\nTHREE`);
+  const world=coast.build(T),sea=world.getObjectByName('Sea');
+  sea.position.y=-.12;
+  world.updateMatrixWorld();
+  const wet=(x:number,z:number)=>new T.Raycaster(new T.Vector3(x,3,z),new T.Vector3(0,-1,0)).intersectObject(sea).length>0;
+  for(const [x,z] of [[-670,2],[-704,6.5],[-706,28],[0,0]])assert.ok(!wet(x,z),`flooded ${x},${z}`);
+  for(const [x,z] of [[796,0],[-908,30],[0,1050],[0,-1030]])assert.ok(wet(x,z),`dry sea: ${x},${z}`);
+});
+
 test('hills support the camera on the rendered surface and keep the roads and landings level', () => {
   const T=runInNewContext(`${source('three.min')}\nTHREE`);
   const world=coast.build(T);
