@@ -23,10 +23,87 @@ function printLight(T,scene,camera,canvas,signal){
   const ultra={value:0},indoor={value:0},aa={value:0},texel={value:new T.Vector2()},clip={value:new T.Vector4()};
   const depth={value:sheet.depthTexture},source={value:new T.Vector3()},dawn={value:0},wind={value:0};
   const cloudCover={value:0},rain={value:0},snow={value:0},fog={value:0},afterglow={value:0},starVisibility={value:1},windScale={value:1};
+  const seconds={value:0},flow={value:new T.Vector2()},drift={value:new T.Vector2()},eyeWorld={value:new T.Matrix4()};
+  scene.fog=new T.Fog(0x9887b5,24,60);
+  const mist={value:scene.fog.color},overcast={value:0};
   const viewDepth=`
     uniform highp sampler2D depth;uniform vec4 clip;uniform vec3 source;
     float distanceAt(vec2 uv){return clip.x/(clip.y-clip.z*texture2D(depth,uv).x);}
     float luminance(vec3 c){return dot(c,vec3(.23,.65,.12));}`;
+  const noise=`
+    float speck(vec2 p){vec3 v=fract(vec3(p.xyx)*vec3(.143,.153,.191));v+=dot(v,v.yzx+19.);return fract((v.x+v.y)*v.z);}
+    float wash(vec2 p){vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);return mix(mix(speck(i),speck(i+vec2(1,0)),f.x),mix(speck(i+vec2(0,1)),speck(i+1.),f.x),f.y);}`;
+
+  // Share the estate survey between falling drops and the surfaces they hit.
+  // Only roofs within reach of the weather volume need testing on the GPU.
+  const estate=typeof islandEstate==='undefined'?null:islandEstate;
+  const buildings=estate?.buildings||[],capacity=Math.max(1,buildings.length);
+  const roofs={value:Array.from({length:capacity},()=>new T.Vector4())};
+  const heights={value:new Float32Array(capacity)},roofCount={value:0};
+  function nearbyRoofs(eye){
+    let count=0;
+    for(const {x,z,w,d,h} of buildings){
+      const worldX=estate.origin+x;
+      if(Math.abs(eye.x-worldX)>w/2+42||Math.abs(eye.z-z)>d/2+42)continue;
+      roofs.value[count].set(worldX,z,w/2,d/2);heights.value[count++]=h;
+    }
+    roofCount.value=count;
+  }
+  const exposure=`
+    uniform int roofCount;uniform vec4 roofs[${capacity}];uniform float heights[${capacity}];
+    bool sheltered(vec3 p){
+      for(int i=0;i<roofCount;i++){
+        vec4 r=roofs[i];
+        // Keep the top face exposed despite depth quantization at the roofline.
+        if(p.y<heights[i]-.005&&all(lessThan(abs(p.xz-r.xy),r.zw)))return true;
+      }
+      return false;
+    }`;
+  // One instanced draw in world space. Wrap in a box around the viewer,
+  // fading at the seam; moving the eye doesn't drag the precipitation along.
+  const air=new T.Scene(),flakes=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1,1));
+  const shower=new T.Mesh(flakes,new T.ShaderMaterial({
+    uniforms:{seconds,flow,drift,rain,snow,night,texel,depth,clip,roofs,heights,roofCount},
+    transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+    vertexShader:noise+exposure+`
+      uniform float seconds,rain,snow;uniform vec2 flow,drift,texel;
+      varying vec2 p;varying float strength,ice;
+      void main(){
+        float id=float(gl_InstanceID);
+        vec3 seed=vec3(speck(vec2(id,4.)),speck(vec2(id,7.)),speck(vec2(id,12.)));
+        ice=step(rain,speck(vec2(id,17.))*(rain+snow));
+        float size=speck(vec2(id,29.)),speed=mix(8.+4.*size,1.+.8*size,ice);
+        vec3 box=vec3(42.,28.,42.);
+        vec3 offset=seed*box;
+        offset.y-=speed*seconds;
+        offset.xz+=drift*(.78+.42*size)+ice*.44*sin(seed.xy*60.+seconds*vec2(1.6,1.1));
+        offset=mod(offset-cameraPosition+box*.5,box)-box*.5;
+        vec3 world=cameraPosition+offset;
+        vec3 edge=smoothstep(.36*box,.5*box,abs(offset));
+        strength=(1.-max(max(edge.x,edge.y),edge.z))*smoothstep(.72,2.2,length(offset));
+        if(sheltered(world))strength=0.;
+        vec4 eye=viewMatrix*vec4(world,1.);
+        float pixel=-2.*eye.z*texel.y/projectionMatrix[1][1];
+        vec3 velocity=mat3(viewMatrix)*vec3(flow.x,-speed,flow.y);
+        vec2 stroke=velocity.z*eye.xy-velocity.xy*eye.z;
+        vec2 right=normalize(vec2(-stroke.y,stroke.x)+.00001);
+        float width=clamp(pixel*1.5,.006,.045);
+        vec3 streak=vec3(right*position.x*width,0.)+velocity*position.y*.032;
+        eye.xyz+=mix(streak,position*max(pixel*2.,.027+.061*size),ice);
+        strength*=mix(.32+.33*size,.66+.33*size,ice);
+        p=position.xy*2.;gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:viewDepth+`uniform float night;uniform vec2 texel;varying vec2 p;varying float strength,ice;
+      void main(){
+        // Compare view depths since the scenery pass can trim its far plane.
+        if(1./gl_FragCoord.w>distanceAt(gl_FragCoord.xy*texel))discard;
+        float alpha=strength*(1.-smoothstep(.08,1.,dot(p,p)));
+        vec3 color=mix(vec3(.72,.86,.96),vec3(1.12,1.18,1.21),ice);
+        gl_FragColor=vec4(color*(1.-night*(.56-.16*ice)),alpha);
+        #include <colorspace_fragment>
+      }`
+  }));
+  shower.frustumCulled=false;air.add(shower);
   // Project a view ray into the directional light once, then walk it up to
   // the first surface. Alpha of the existing 1/4 bloom buffer holds scattered
   // light, so this doesn't add a render target, draw or second shadow map.
@@ -82,8 +159,94 @@ function printLight(T,scene,camera,canvas,signal){
       gl_FragColor=c;
     }`);
   const print=shader({tex:{value:sheet.texture},a:{value:targets[1].texture},b:{value:targets[3].texture},
-    depth,clip,source,night,texel,indoor,ultra,aa,wind,cloudCover,rain,snow,fog,afterglow},viewDepth+`
-    uniform sampler2D tex,a,b;uniform float night,indoor,ultra,aa,wind,cloudCover,rain,snow,fog,afterglow;uniform vec2 texel;
+    depth,clip,source,night,texel,indoor,ultra,aa,cloudCover,rain,snow,fog,mist,
+    sight,eyeWorld,seconds,drift,roofs,heights,roofCount},viewDepth+noise+exposure+`
+    uniform sampler2D tex,a,b;uniform float night,indoor,ultra,aa,cloudCover,rain,snow,fog,seconds;
+    uniform vec2 texel,sight,drift;uniform mat4 eyeWorld;uniform vec3 mist;
+    // A cell has one impact site per cycle. The bright pin at contact
+    // opens into a pair of receding rings, in metres along the surface.
+    float impact(vec2 xz,float pixel){
+      vec2 tile=mat2(.89,.456,-.456,.89)*xz*1.47,cell=floor(tile);
+      float t=seconds*(1.27+.74*speck(cell+7.))+speck(cell)*8.;
+      vec2 seed=cell+floor(t)*.731;
+      vec2 delta=fract(tile)-.21-.58*vec2(speck(seed),speck(seed+3.1));
+      float age=fract(t),r=length(delta),width=.012+min(.038,pixel);
+      float radius=(.14+.10*speck(seed+2.))*age;
+      float wave=abs(r-radius);
+      float ring=1.-smoothstep(0.,width,wave);
+      ring+=.43*(1.-smoothstep(0.,width,abs(r-radius+.052)));
+      float splash=(1.-smoothstep(.01,.055,r))*(1.-smoothstep(.02,.15,age));
+      return (ring*(1.-age)*(.63+.36*delta.y/max(.001,r))+splash)*step(speck(seed+6.),rain*.78);
+    }
+    // Trace a short reflected ray against the existing depth buffer. On a
+    // hit, reproject to the measured depth to avoid bands between steps.
+    vec3 reflection(vec3 ray,float z,float ripple){
+      vec3 bounce=reflect(ray,vec3(0.,1.,0.))*mat3(eyeWorld);
+      vec3 sky=mist*1.32;
+      if(bounce.z>-.1||z>18.)return sky;
+      vec2 start=(v*2.-1.)*sight*z;
+      vec2 offset=vec2(.003,.016)*ripple;
+      float stepZ=.55;
+      for(int i=0;i<5;i++){
+        vec2 uv=.5+.5*(start+stepZ*bounce.xy)/((z-stepZ*bounce.z)*sight)+offset;
+        if(any(greaterThan(abs(uv-.5),vec2(.5))))break;
+        float hit=distanceAt(uv);
+        if(hit>z+.08&&hit<z-stepZ*bounce.z){
+          uv=.5+.5*(start+(z-hit)/bounce.z*bounce.xy)/(hit*sight)+offset;
+          float edge=max(abs(uv.x-.5),abs(uv.y-.5));
+          return mix(texture2D(tex,uv).rgb,sky,.11+.89*smoothstep(.41,.5,edge));
+        }
+        stepZ*=2.;
+      }
+      return sky;
+    }
+    vec3 weather(vec3 c,float z){
+      // Unproject the visible surface, including custom rock, water and
+      // bridge shaders. No extra scene traversal or material replacements.
+      vec3 ray=mat3(eyeWorld)*vec3((v*2.-1.)*sight,-1.);
+      vec3 p=eyeWorld[3].xyz+ray*z;
+      vec3 n=cross(dFdx(p),dFdy(p));
+      float up=n.y/max(.00000001,length(n));
+      if(z>=clip.y-.01)return c;
+      float range=length(ray)*z;
+      float clear=1.-smoothstep(30.,42.,range);
+      bool covered=clear>0.&&sheltered(p);
+      if(cloudCover>.01&&range<90.&&!covered){
+        vec2 q=(p.xz-drift*.83)*.054;
+        float bank=wash(q)+.32*wash(q*2.7);
+        float shade=smoothstep(.85-.75*cloudCover,1.2-.67*cloudCover,bank);
+        c*=1.-shade*(1.-smoothstep(60.,90.,range))*.35*(1.-.67*night)*min(1.,cloudCover*3.);
+      }
+      if(max(rain,snow)>.01&&up>.74&&clear>0.&&!covered){
+        float facing=clear*smoothstep(.74,.98,up);
+        float grain=.61*wash(p.xz*1.35)+.24*wash(p.xz*6.4)+.15*wash(p.xz*26.);
+        // Below grade the sea and tide pools already have their own specular
+        // response: add impacts, but don't paint snow or puddles onto water.
+        float ground=smoothstep(-.13,-.04,p.y);
+        if(rain>.01){
+          float pool=smoothstep(.32,.68,grain);
+          float angle=1.-clamp(-normalize(ray).y,0.,1.);
+          float drops=impact(p.xz,range*texel.y*sight.y*2.);
+          vec3 wet=c;
+          if(ground>0.){
+            float sheen=(.48+.52*pool)*(.056+.77*angle*angle);
+            vec3 image=reflection(ray,z,grain-.5+drops);
+            wet=mix(c,mix(c*.52,image,sheen),ground);
+          }
+          wet+=vec3(.59,.72,.86)*drops*(1.-.56*night)*(1.-smoothstep(10.,24.,range));
+          c=mix(c,wet,facing*rain);
+        }
+        if(snow>.01){
+          float dust=smoothstep(.44-.37*snow,.86-.37*snow,grain);
+          vec3 powder=mist*(.9+.46*grain)+.53*c;
+          c=mix(c,powder,.87*snow*dust*facing*ground);
+        }
+      }
+      // Depth extinction also reaches water meshes that don't use Three fog.
+      float air=range/(1.+max(0.,eyeWorld[3].y-8.)*.05);
+      float veil=fog*smoothstep(3.,32.,air)+(.74*rain+.89*snow)*smoothstep(5.,78.,air);
+      return mix(c,mist,min(1.,veil));
+    }
     // Opposed differences cancel on a slope. Limit the radius in world space
     // so distant silhouettes cannot cast a dark outline onto the landscape.
     float crease(float z,vec2 stepUV,float radius){
@@ -137,21 +300,7 @@ function printLight(T,scene,camera,canvas,signal){
         float reach=exp(-dot(q,q)*2.8)*smoothstep(3.,17.,z)*(1.-smoothstep(34.,clip.y-4.,z));
         c+=vec3(.156,.069,.018)*ultra*source.z*reach*bloom.a*(1.-.85*vermilion);
       }
-      vec3 hazeTint=mix(vec3(.58,.66,.72),vec3(.065,.10,.15),night);
-      c=mix(c,hazeTint,clamp(fog*.46+rain*.10+snow*.08,0.,.88)*(1.-indoor));
-      if(rain>.01&&indoor<.5){
-        vec2 rp=vec2(gl_FragCoord.x+gl_FragCoord.y*.24+wind*70.,gl_FragCoord.y/29.);
-        float id=floor(rp.x),lane=fract(rp.y);
-        float drop=fract(sin(id*127.1+floor(rp.y)*311.7)*43758.5453);
-        float streak=step(.965,drop)*smoothstep(.08,.26,lane)*(1.-smoothstep(.5,.72,lane));
-        c+=vec3(.5,.6,.68)*rain*streak*.34;
-      }
-      if(snow>.01&&indoor<.5){
-        vec2 sp=gl_FragCoord.xy/23.+vec2(wind*14.,wind*31.);
-        vec2 fp=fract(sp)-.5,cell=floor(sp);
-        float flake=step(.94,fract(sin(cell.x*12.9+cell.y*78.2)*4375.5))*smoothstep(.13,.02,length(fp));
-        c+=vec3(.88,.93,1.)*snow*flake*.8;
-      }
+      if(indoor<.5&&max(max(cloudCover,fog),max(rain,snow))>.01)c=weather(c,z);
       c*=1.055-.24*dot(p,p)-.058*indoor;
       c=pow(max(vec3(0.),c),vec3(1.04,1.047,1.035));
       c+=mix(vec3(.005,.008,.010),vec3(.005,.007,.012),night)*(1.-smoothstep(.0,.31,luminance(c)));
@@ -168,14 +317,14 @@ function printLight(T,scene,camera,canvas,signal){
   const key=new T.DirectionalLight(),fill=new T.HemisphereLight(0xffffff,0xffcbd6,1.5);
   key.castShadow=true;key.target.position.set(1,0,1);
   Object.assign(key.shadow.camera,{left:-23,right:23,top:23,bottom:-23,near:.6,far:92});
-  scene.add(key,key.target,fill);scene.fog=new T.Fog(0x9887b5,24,60);
+  scene.add(key,key.target,fill);
   // The offscreen sheet records the visibility of opaque scenery in its alpha
   // channel. Fill the remaining space with a single continuous sky and ridge
   // panorama before drawing transparent effects. No second depth buffer.
   renderer.setClearAlpha(0);
   const sun={value:new T.Vector3()},mistStart={value:46},ink={value:new T.Color()};
   const sky=new T.Mesh(new T.SphereGeometry(1,112,56),new T.ShaderMaterial({
-    uniforms:{mist:{value:scene.fog.color},night,dusk,sun,ink,mistStart,dawn,wind,ultra,cloudCover,rain,snow,fog,afterglow,starVisibility},
+    uniforms:{mist,night,dusk,sun,ink,mistStart,dawn,wind,ultra,cloudCover,overcast,rain,snow,fog,afterglow,starVisibility},
     transparent:true,depthWrite:false,side:T.BackSide,blending:T.CustomBlending,
     blendSrc:T.OneMinusDstAlphaFactor,blendDst:T.DstAlphaFactor,
     vertexShader:`varying vec3 ray;uniform float mistStart;
@@ -184,8 +333,8 @@ function printLight(T,scene,camera,canvas,signal){
         // Early depth rejection keeps the landscape shader off the foreground.
         p.z=p.w*(projectionMatrix[3][2]/mistStart-projectionMatrix[2][2]);gl_Position=p;
       }`,
-    fragmentShader:`varying vec3 ray;uniform vec3 mist,sun,ink;uniform float dusk,night,dawn,wind,ultra;
-      uniform float cloudCover,rain,snow,fog,afterglow,starVisibility;
+    fragmentShader:noise+`varying vec3 ray;uniform vec3 mist,sun,ink;uniform float dusk,night,dawn,wind,ultra;
+      uniform float cloudCover,overcast,rain,snow,fog,afterglow,starVisibility;
       uniform sampler2D farInk,midInk,nearInk,foothills;
       vec3 ridge(vec3 base,sampler2D layer,float u,float v,float facing,vec3 rim){
         // At ±π the longitude wraps by a full turn. Keep only the local
@@ -204,8 +353,6 @@ function printLight(T,scene,camera,canvas,signal){
         vec3 paint=brush.rgb*ink*vec3(.72,.85,.96)+rim*(edge*.62+.11*brush.r+.24*max(0.,spur));
         return mix(base,paint,brush.a*step(0.,v)*step(v,1.));
       }
-      float speck(vec2 p){vec3 v=fract(vec3(p.xyx)*vec3(.143,.153,.191));v+=dot(v,v.yzx+19.);return fract((v.x+v.y)*v.z);}
-      float wash(vec2 p){vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);return mix(mix(speck(i),speck(i+vec2(1,0)),f.x),mix(speck(i+vec2(0,1)),speck(i+1.),f.x),f.y);}
       void main(){
         vec3 d=normalize(ray);float y=d.y,r=distance(d,sun);
         float moon=smoothstep(.40,.95,night),fire=dusk*(1.-moon);
@@ -225,7 +372,7 @@ function printLight(T,scene,camera,canvas,signal){
         q.x+=1.7*wash(vec2(side*12.,y*23.+wind));
         float vapor=.41*wash(q)+.29*wash(q*2.27+vec2(.37*wind,2.73))+.185*wash(q*4.75)+.115*wash(q*10.5);
         if(ultra>.5)vapor+=.036*(wash(q*19.8)-.5);
-        float veil=smoothstep(.40-.22*cloudCover,.66-.14*cloudCover,vapor)*smoothstep(.014,.105,y)*(1.-.71*exp(-r*13.));
+        float veil=smoothstep(.53-.34*cloudCover,.76-.23*cloudCover,vapor)*smoothstep(.014,.105,y)*(1.-.71*exp(-r*13.));
         float gilded=1.-smoothstep(.495,.707,vapor);
         vec3 cloud=mix(vec3(1.08,1.11,1.06),mix(vec3(.41,.105,.086),vec3(1.72,.77,.188),gilded),fire);
         cloud=mix(cloud,vec3(.083,.128,.197),moon);
@@ -250,6 +397,11 @@ function printLight(T,scene,camera,canvas,signal){
         disk=mix(disk,vec3(1.06,1.35,1.74)*lunar,moon);
         c+=mix(vec3(1.,.60,.22),vec3(.32,.47,.70),moon)*exp(-abs(r-radius)*62.)*.55;
         c=mix(c,disk,1.-smoothstep(radius-edge,radius+edge,r));
+        // A low illuminated underside at night; steel blue ridges by day.
+        // Let the last warm band of twilight show beneath the cloud deck.
+        vec3 ceiling=mist*mix(vec3(.46,.53,.65),vec3(1.19,1.21,1.24),smoothstep(.20,.77,vapor));
+        ceiling+=glow*fire*(.15+.52*east)*exp(-abs(y-.08)*6.);
+        c=mix(c,ceiling,overcast*(.74+.26*smoothstep(.01,.14,y)));
 
         // The last stretch of river continues below the finite water mesh.
         // Reflect each ring about the waterline at its own apparent distance.
@@ -300,6 +452,8 @@ function printLight(T,scene,camera,canvas,signal){
           c+=mix(glow,vec3(1.,.74,.39),dawn)*under*trail*(.35+5.6*smoothstep(.03,.29,ripples+.36*(chop-.5)))*(.36+fire);
           c+=glow*under*(.024+.063*east)*smoothstep(.12,.41,ripples);
         }
+        float blanket=max(fog,min(1.,.85*rain+snow));
+        c=mix(c,mist,blanket*(1.-smoothstep(.03,.43,y)*(1.-fog)));
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`
@@ -438,20 +592,22 @@ function printLight(T,scene,camera,canvas,signal){
     foothills:pineBank()
   });
   const c=x=>new T.Color(x);
-  function set(h,env){
+  function set(h,env,weather=env){
     const clamp=a=>Math.min(1,Math.max(0,a));
+    rain.value=clamp(weather?.rain??0);snow.value=clamp(weather?.snow??0);fog.value=clamp(weather?.fog??0);
+    cloudCover.value=clamp(weather?.cloud??0);
+    overcast.value=Math.max(T.MathUtils.smoothstep(cloudCover.value,.45,1),rain.value,snow.value,fog.value);
+    starVisibility.value=clamp(weather?.starVisibility??1-overcast.value);
+    // Open-Meteo reports km/h and meteorological *from* bearings. North is -Z.
+    const speed=weather?.wind??14,angle=(weather?.windDirection??288)*Math.PI/180;
+    windScale.value=weather?T.MathUtils.clamp(.35+speed/22,.35,2.4):1;
+    flow.value.set(-Math.sin(angle),Math.cos(angle)).multiplyScalar(Math.min(8,speed/5));
     let n,m,dawnValue;
     if(env&&env.sun){
       n=night.value=clamp(env.night??0);
       m=dusk.value=clamp(Math.max(env.dusk??0,env.dawn??0));
       dawnValue=clamp(env.dawn??0);
       afterglow.value=clamp(env.afterglow??0);
-      cloudCover.value=clamp(env.cloud??0);
-      rain.value=clamp(env.rain??0);
-      snow.value=clamp(env.snow??0);
-      fog.value=clamp(env.fog??0);
-      starVisibility.value=clamp(env.starVisibility??1);
-      windScale.value=clamp(.35+(env.wind??0)/22,.35,2.4);
       const elevation=(env.sun.elevation??0)*Math.PI/180,azimuth=(env.sun.azimuth??180)*Math.PI/180;
       const level=Math.cos(elevation);
       sun.value.set(Math.sin(azimuth)*level,Math.sin(elevation),Math.cos(azimuth)*level).normalize();
@@ -459,23 +615,27 @@ function printLight(T,scene,camera,canvas,signal){
       const u=Math.abs(12.01-h);
       n=night.value=clamp((u-5.04)/2.44);m=dusk.value=clamp(1-Math.abs(u-5.82)/2.25);
       dawnValue=h<12?clamp(m*1.28)*(1-n*n):0;
-      afterglow.value=0;cloudCover.value=0;rain.value=0;snow.value=0;fog.value=0;starVisibility.value=1;windScale.value=1;
+      afterglow.value=0;
       const high=(1-m)*(1-n);
       sun.value.set(h<12?1:-1,.19-.065*m-.014*n+1.31*high*high,-.22-.56*high*high).normalize();
     }
     dawn.value=dawnValue;
     const tint=(day,sunset,moon)=>c(day).lerp(c(sunset),m).lerp(c(moon),n*n);
-    const high=(1-m)*(1-n),cover=cloudCover.value,morning=env?(dawnValue>.5):(h<12);
+    const high=(1-m)*(1-n),cover=overcast.value,morning=env?(dawnValue>.5):(h<12);
     fill.color.copy(tint(0xe1f3ff,0xf6efe7,0x87a8cf));fill.groundColor.copy(tint(0xbac2ae,0xbfab99,0x394957));
-    fill.intensity=(1.68-.62*n+.08*m)*(1-.15*cover);
+    fill.color.lerp(c(0xc2d7eb),cover*.56*(1-n));
+    fill.intensity=(1.68-.62*n+.08*m)*(1+.16*cover-.22*rain.value);
     key.color.copy(tint(0xfff4d9,morning?0xffc17a:0xffad72,0xadc9eb));
-    key.intensity=(2.72+1.32*m-1.57*n)*(1-.28*cover);
+    key.intensity=(2.72+1.32*m-1.57*n)*(1-.91*cover);
     // Keep the backlight above the visual horizon to let it reach between
     // the eaves. Hours and shadow tracking share the same moving origin.
     key.position.set(sun.value.x,.50+.61*high+.26*n,sun.value.z)
       .setLength(36).add(key.target.position);
-    const fogTint=tint(0xd5eae5,morning?0xffd5a9:0xf0b198,0x334961).lerp(c(0x697b85),Math.max(rain.value,fog.value)*.45);
-    scene.fog.color.copy(fogTint);
+    const fogTint=tint(0xd5eae5,morning?0xffd5a9:0xf0b198,0x334961);
+    fogTint.lerp(tint(0x9fb4c6,0xd0937a,0x435973),cover*.76);
+    fogTint.lerp(tint(0x8197ab,0xa2827b,0x394f6c),rain.value);
+    fogTint.lerp(tint(0xd9e4e7,0xe6cabe,0x536985),Math.max(fog.value,snow.value));
+    mist.value.copy(fogTint);
     ink.value.copy(tint(0xf0fffc,0xffe9df,0x7389a6));
     return n;
   }
@@ -505,15 +665,17 @@ function printLight(T,scene,camera,canvas,signal){
     targets.forEach((r,i)=>{const s=i<2?4:12;r.setSize(Math.ceil(w/s),Math.ceil(h/s))});
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   }
-  let reflect;
+  let reflect,lastTime=performance.now();
   function render(world=scene,eye=camera){
     indoor.value=world===scene?0:1;
-    wind.value=performance.now()*.000009*windScale.value;
-    const baseNear=scene.fog.near,baseFar=scene.fog.far;
-    const veil=indoor.value?0:Math.min(.65,fog.value*.85+rain.value*.32+snow.value*.32);
-    if(veil>0){
-      scene.fog.near=Math.max(5,baseNear*(1-veil*.45));
-      scene.fog.far=baseFar*(1-veil);
+    const now=performance.now(),dt=(now-lastTime)*.001;lastTime=now;
+    seconds.value+=dt;wind.value+=dt*.038*windScale.value;
+    drift.value.addScaledVector(flow.value,dt);
+    const amount=Math.min(1,rain.value+snow.value);
+    shower.visible=!indoor.value&&amount>.01;
+    if(shower.visible||cloudCover.value>.01)nearbyRoofs(eye.position);
+    if(shower.visible){
+      flakes.instanceCount=Math.round((low?6400:ultra.value?18000:12000)*Math.sqrt(amount));
     }
     mistStart.value=scene.fog.far-14;
     // Opaque mapped surfaces beyond the last bank of fog must not punch
@@ -525,21 +687,22 @@ function printLight(T,scene,camera,canvas,signal){
       if(!indoor.value)reflect?.(renderer,eye,sheet.width,sheet.height,low?.2:ultra.value?.5:1/3);
       renderer.setRenderTarget(sheet);
       renderer.render(world,eye);
+      eyeWorld.value.copy(eye.matrixWorld);
+      const p=eye.projectionMatrix.elements;sight.value.set(1/p[0],1/p[5]);
     }finally{
-      scene.fog.near=baseNear;scene.fog.far=baseFar;
       if(trim){eye.far=far;eye.updateProjectionMatrix()}
     }
     const point=source.value.copy(sun.value).transformDirection(eye.matrixWorldInverse);
     if(!indoor.value&&point.z<-.1&&dusk.value>0){
       point.applyMatrix4(eye.projectionMatrix).multiplyScalar(.5).addScalar(.5);
       const border=Math.min(point.x,point.y,1-point.x,1-point.y);
-      point.z=T.MathUtils.smoothstep(border,0,.095)*dusk.value*(1-night.value*night.value);
+      point.z=T.MathUtils.smoothstep(border,0,.095)*dusk.value*(1-night.value*night.value)*(1-overcast.value);
     }else point.z=0;
     if(point.z>0&&ultra.value&&key.shadow.map){
       sunShadow.value=key.shadow.map.texture;
       shadowView.value.multiplyMatrices(key.shadow.matrix,eye.matrixWorld);
-      const m=eye.matrixWorld.elements,p=eye.projectionMatrix.elements;
-      heightRow.value.set(m[1],m[5],m[9],m[13]);sight.value.set(1/p[0],1/p[5]);
+      const m=eye.matrixWorld.elements;
+      heightRow.value.set(m[1],m[5],m[9],m[13]);
     }else sunShadow.value=null;
     // All five opaque passes overwrite every pixel with depth testing off.
     const autoClear=renderer.autoClear;
@@ -551,6 +714,9 @@ function printLight(T,scene,camera,canvas,signal){
         renderer.setRenderTarget(r);renderer.render(post,ortho);
       }
       renderer.setRenderTarget(null);quad.material=print;renderer.render(post,ortho);
+      // Fog and surface treatments belong to the scenery behind a drop.
+      // Draw the near volume last, against the same resolved scene depth.
+      if(shower.visible)renderer.render(air,eye);
     }finally{renderer.autoClear=autoClear}
   }
   function follow(x,z){
@@ -559,5 +725,5 @@ function printLight(T,scene,camera,canvas,signal){
     key.target.position.set(x,0,z);
   }
   resize();return {render,set,applyQuality,get low(){return low},resize,renderer,follow,sun,mistStart,mountains:sky.material.uniforms.nearInk,setRiver(draw){reflect=draw},
-    uniforms:{night,dusk,dawn,sun,afterglow,cloudCover,rain,snow,fog,starVisibility,mistStart}};
+    uniforms:{night,dusk,dawn,sun,afterglow,cloudCover,rain,snow,fog,windScale,starVisibility,mistStart}};
 }

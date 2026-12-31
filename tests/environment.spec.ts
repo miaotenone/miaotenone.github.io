@@ -11,21 +11,147 @@ const risingTide = [0.42,0.37,0.35,0.38,0.48,0.62,0.78,0.91,1.0,1.03,0.99,0.9,0.
 function weather(code = 3, cloud = 96) {
   return {
     current: {
-      time: '2026-12-31T17:50', weather_code: code, temperature_2m: 9.5,
-      cloud_cover: cloud, wind_speed_10m: 18.4, relative_humidity_2m: 78, is_day: 0,
+      time: '2026-12-31T17:45', interval: 900, weather_code: code, temperature_2m: 9.5,
+      cloud_cover: cloud, wind_speed_10m: 18.4, wind_direction_10m: 280, relative_humidity_2m: 78,
+      rain: code === 95 ? 1.7 : 0, snowfall: 0, showers: 0, visibility: 15000,
     },
     daily: { sunrise: ['2026-12-31T07:19'], sunset: ['2026-12-31T17:44'] },
-    hourly: {
-      time: hours,
-      cloud_cover: hours.map(() => cloud),
-      weather_code: hours.map(() => code),
-    },
   };
 }
 
 function tide() {
-  return { hourly: { time: hours, sea_level_height_mm: risingTide, sea_level_height_msl: risingTide } };
+  return { hourly: { time: hours, sea_level_height_msl: risingTide } };
 }
+
+// Render controlled sight lines through the production WebGL pipeline. A
+// nonzero survey origin catches accidental use of local roof coordinates.
+test('weather reaches exposed ground and the view through a window, but stops at a roof and walls', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.setViewportSize({ width: 480, height: 300 });
+  await page.route('**/weather-test.html', route => route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }));
+  await page.goto('./weather-test.html');
+  for (const name of ['three.min', 'print-light']) await page.addScriptTag({ url: `./assets/island/${name}.js` });
+  const result = await page.evaluate(() => {
+    const T = (window as any).THREE;
+    const building = { x: 16, z: 25, w: 12, d: 8, h: 5 };
+    const origin = 484, x = origin + building.x, z = building.z;
+    (window as any).islandEstate = { origin, buildings: [building] };
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera(60, 1, .2, 420);
+    let ms = 0;
+    performance.now = () => ms;
+    const light = (window as any).printLight(T, scene, camera, document.querySelector('canvas'));
+    light.applyQuality('low');
+    scene.fog.near = 100; scene.fog.far = 315;
+    const canvas = light.renderer.domElement, gl = light.renderer.getContext();
+    const slab = (width: number, height: number, depth: number, dx: number, y: number, dz: number) => {
+      const mesh = new T.Mesh(new T.BoxGeometry(width, height, depth), new T.MeshBasicMaterial({ color: 0x504c42 }));
+      mesh.position.set(x + dx, y, z + dz); scene.add(mesh);
+      return mesh;
+    };
+    const wall = slab(6, 5, .2, -3, 2.5, -3.9);
+    const background = slab(100, 50, .2, 0, 25, -24);
+    const ground = slab(100, .2, 100, 0, -.1, 0);
+    camera.position.set(x, 2, z);
+    const u = light.uniforms;
+    function render(weather: object, step = 0) {
+      ms += step;
+      light.set(12, undefined, weather);
+      light.render();
+      const data = new Uint8Array(canvas.width * canvas.height * 4);
+      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      return data;
+    }
+    // readPixels starts at the bottom left. Compare the opaque wall with
+    // the open right half where a second wall stands beyond the eaves.
+    function difference(a: Uint8Array, b: Uint8Array, left: number, bottom: number, w: number, h: number, threshold = 10) {
+      let changed = 0;
+      for (let j = bottom; j < bottom + h; j++) for (let i = left; i < left + w; i++) {
+        const k = (j * canvas.width + i) * 4 + 1;
+        if (Math.abs(a[k] - b[k]) > threshold) changed++;
+      }
+      return changed / (w * h);
+    }
+    const rain = { cloud: 1, rain: 1, wind: 45 }, snow = { cloud: 1, snow: 1, wind: 4 };
+    const weather = [rain, snow].map(sample => {
+      const a = render(sample), b = render(sample, 260);
+      return { wall: difference(a, b, 30, 145, 160, 130), window: difference(a, b, 275, 145, 160, 130), wind: u.windScale?.value };
+    });
+    const dry = render({}), foggy = render({ fog: 1 });
+    const near = difference(dry, foggy, 30, 145, 160, 130), far = difference(dry, foggy, 275, 145, 160, 130);
+    // Distant terrain may disappear in low visibility while nearby flakes
+    // in front of it must still be visible from the room.
+    background.position.z -= 24;
+    const whiteout = { ...snow, fog: .94 };
+    const foreground = difference(render(whiteout), render(whiteout, 260), 275, 160, 160, 110, 5);
+    background.position.z += 24;
+    wall.visible = false;
+    // Look straight down across the eave, isolating the opaque surface
+    // from airborne particles so streaks cannot stand in for rain impacts.
+    const draw = light.renderer.render.bind(light.renderer);
+    light.renderer.render = (world: any, eye: any) => {
+      world.traverse((o: any) => { if (o.material?.transparent) o.material.visible = false; });
+      draw(world, eye);
+    };
+    camera.position.set(x, 4, z - building.d / 2); camera.rotation.x = -Math.PI / 2;
+    const bare = render({}), wet = render(rain), later = render(rain, 190), frozen = render(snow);
+    const dryFloor = difference(wet, later, 20, 20, 440, 100);
+    const impacts = difference(wet, later, 20, 180, 440, 100, 24);
+    const sheen = difference(bare, wet, 20, 180, 440, 100);
+    const powder = difference(frozen, wet, 20, 180, 440, 100, 30);
+    // Allow millimetre-scale differences between the surveyed height and
+    // the roof surface, e.g. from reconstruction at long view distances.
+    const roof = slab(building.w, .2, building.d, 0, building.h - .101, 0);
+    camera.position.set(x, 4 + building.h, z); camera.rotation.x += .32;
+    const rooftop = difference(render({}), render(snow), 20, 20, 440, 100, 30);
+    roof.visible = false;
+    camera.position.set(x, 4, z - building.d / 2); camera.rotation.x = -Math.PI / 2;
+    const broken = {cloud: .65, wind: 55};
+    const shaded = render(broken), sunlit = render(broken, 3000);
+    const sheltered = difference(shaded, sunlit, 20, 20, 440, 100, 4);
+    camera.position.x += 16;
+    const shadows = difference(render(broken), render(broken, 3000), 0, 0, 480, 300, 4);
+    // A coloured facade should actually be reflected in wet pavement.
+    camera.position.y = 1.6; camera.rotation.x = 0;
+    const facade = slab(9, 6, .3, 16, 3, -14);
+    const unlit = render(rain);
+    facade.material.color.set(0x00ff00);
+    const reflected = difference(unlit, render(rain), 145, 0, 190, 90, 15);
+    // Tide and river planes sit below grade: snow must not fill them in.
+    ground.position.y -= .8;
+    const thawed = difference(render({cloud: 1}), render({cloud: 1, snow: 1}), 145, 0, 190, 70, 35);
+    light.set(23, undefined, { rain: .8, wind: 60, sun: {elevation: 75}, night: 0 });
+    const preview = { night: u.night.value, rain: u.rain.value, wind: u.windScale?.value };
+    light.set(12);
+    return { weather, near, far, foreground, dryFloor, impacts, sheen, powder, rooftop, shadows, reflected, thawed, sheltered, preview, reset: u.rain.value,
+      visibility: [scene.fog.near, scene.fog.far, camera.far] };
+  });
+  expect(errors).toEqual([]);
+  for (const [index, sample] of result.weather.entries()) {
+    expect(sample.window, `${index ? 'snow' : 'rain'} beyond the window`).toBeGreaterThan(.005);
+    expect(sample.wall, 'no drops between the eye and the interior wall').toBeLessThan(.001);
+  }
+  expect(result.weather[0].wind).toBeGreaterThan(1);
+  expect(result.weather[1].wind).toBeLessThan(1);
+  expect(result.near).toBeLessThan(.01);
+  expect(result.far).toBeGreaterThan(.9);
+  expect(result.foreground, 'snow just outside stays visible against distant fog').toBeGreaterThan(.003);
+  expect(result.dryFloor).toBeLessThan(.001);
+  expect(result.impacts).toBeGreaterThan(.003);
+  expect(result.sheen).toBeGreaterThan(.25);
+  expect(result.powder).toBeGreaterThan(.4);
+  expect(result.rooftop, 'snow settles on top of the roof').toBeGreaterThan(.65);
+  expect(result.shadows).toBeGreaterThan(.05);
+  expect(result.sheltered, 'a roof blocks passing cloud shadows').toBeLessThan(.001);
+  expect(result.reflected, 'the wet ground reflects the illuminated wall').toBeGreaterThan(.15);
+  expect(result.thawed, 'water remains visible through snowfall').toBeLessThan(.01);
+  expect(result.preview.night).toBeGreaterThan(.9);
+  expect(result.preview.rain).toBeCloseTo(.8);
+  expect(result.preview.wind).toBeGreaterThan(1);
+  expect(result.reset).toBe(0);
+  expect(result.visibility).toEqual([100, 315, 420]);
+});
 
 async function openEnv(
   page: Page,
