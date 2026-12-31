@@ -889,6 +889,10 @@ function makeCove(T,scene,sun,mountains={value:null},monument,terrain=islandGrou
     const start=seed;draw();seed=start;
     for(let i=0;i<steps;i++)rand();
   }
+  // Independent planting: draw without advancing the shared placement stream.
+  function preserve(draw){
+    const start=seed;draw();seed=start;
+  }
   function puff(x,y,z,w,palette){
     decorate(()=>cloud(x,y,z,w,palette,broad),235*7+4);
   }
@@ -1462,7 +1466,7 @@ function makeCove(T,scene,sun,mountains={value:null},monument,terrain=islandGrou
   const standard=riverStandards(T,{yard,canvas,box,pole,ball,beam,xyz,shine,time});
   standard(-10.1,.58,4.8,-1,.14);standard(-.2,-1,4.78,1,.14);
   solid.push([-10.1,.58,.32],[-.2,-1,.32]);
-  const updateOuter=outer.build({yard,monument,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,stoneMat,sector,standard,willow,ginkgo,bamboo,blackPine,river,gallery,mineral,time});
+  const updateOuter=outer.build({yard,monument,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,preserve,stoneMat,sector,standard,willow,ginkgo,bamboo,blackPine,river,gallery,mineral,time});
   let monumentCell=monument&&sectors.find(cell=>cell.part===monument.mesh);
   // 三潭印月 and 迎客松. The bay keeps the famous West Lake mark: three stone
   // lantern pagodas standing in the water, each a plinth, a drum with five lit

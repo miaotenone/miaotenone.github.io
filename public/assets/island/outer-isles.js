@@ -314,6 +314,9 @@ function outerIsles(T){
       // One sheet and paving mask for the entire site, including its landing.
       const {x,z}=headland||o,w=max(headland?.w||0,abs(x-o.x)+o.w),h=max(headland?.h||0,abs(z-o.z)+o.h);
       const side=2*max(w,h)+8,scale=1024/side;
+      // Two adjacent lotus ponds sit west of the front approach.
+      const ponds=id==='former'?[[x-5.5,house+6.65],[x-10.6,house+6.65]]:null;
+      const inPond=(u,v,pad=1)=>!!ponds&&ponds.some(([px,pz])=>((u-px)/(2.25*pad))**2+((v-pz)/(1.15*pad))**2<1);
       const g=canvas(1024);g.setTransform(scale,0,0,scale,512-x*scale,512-z*scale);
       const turf=({granary:['#ab9142','#d4af4a','#77893e'],sunrise:['#65834d','#839e58','#486c45'],opera:['#6d8449','#a1ab5d','#5a763d'],silk:['#53836a','#84a664','#356951']})[id]||
         (id==='camp'?['#53795c','#879f69','#356b53']:id==='work'?['#788d59','#96a56b','#63815b']:['#648958','#8ca963','#9bad76']);
@@ -375,6 +378,13 @@ function outerIsles(T){
         // Keep the berth clear: the camera sits on the park spot at every stop.
         if(hypot(u-o.park[0],v-o.park[1])<5.4)continue;
         if(id==='work'&&v>z+8&&abs(u-x-4)<5.5){wash(u,v,1.75,'#9f793e80');continue}
+        // Keep the ponds and explicit bamboo/pine backdrop clear while
+        // reserving the same stream draws so later islands do not shift.
+        if(id==='former'&&(inPond(u,v,1.24)||v<house-4.6&&abs(u-x)<10.5||abs(u-x-1)<5.2&&v>house-1&&v<house+20)){
+          const woody=j%4===0||v<house-5&&j%3===0;
+          decorate(()=>{},woody?9894:235*7+4);
+          continue;
+        }
         if(id==='camp'&&j%4!==0)pine(u,v,s*1.05);
         else if(j%4===0||v<house-5&&j%3===0)tree(u,v,s,pick(id==='work'?[coral,apricot]:[moss,lime,apricot]));
         else puff(u,.38,v,span(.34,.78),pick([lime,moss,coral]));
@@ -386,7 +396,7 @@ function outerIsles(T){
         const u=span(x-w,x+w),v=span(z-h,z+h);
         if(coast(o,u,v)>-.58||!o.outdoor&&abs(u-x)<5.46&&abs(v-house)<3.89||road(u,v)<span(2.32,3.06))continue;
         const c=colors[sin(u)+cos(v)>1?1:sin(v-u)>.2?0:2],r=span(.14,.5);
-        const paved=mask[Math.floor(512+(v-z)*scale)*1024+Math.floor(512+(u-x)*scale)]>0;
+        const paved=mask[Math.floor(512+(v-z)*scale)*1024+Math.floor(512+(u-x)*scale)]>0||inPond(u,v,1.12);
         const len=r*min(1,.38+max(0,road(u,v)-2.5)*.7);
         for(let m=0;!paved&&m<3;m++){
           const a=j+m*2.4,b=.02+.014*sin(j*3.7+m),dx=sin(a),dz=cos(a),h=len*(.88+.27*sin(a*3));
@@ -414,6 +424,7 @@ function outerIsles(T){
       geom.computeVertexNormals();const floor=new T.Mesh(geom,flagstones(g,mask,o));floor.receiveShadow=true;yard.add(floor);
       if(o.outdoor){orangeGrove(T,k,o);return}
       const group=buildings[id]=id==='former'?formerHouse(T):o.north?halls[id]:models[id];group.position.set(x,0,house);yard.add(group);
+      if(id==='former')formerGrounds(T,k,o,group);
       if(o.north||id==='former')return;
       for(const s of [-1,1]){
         const start=stick(x+s*5.95,house+3.45,4.12),end=stick(x+s*8.2,house-3.65,4.76);
