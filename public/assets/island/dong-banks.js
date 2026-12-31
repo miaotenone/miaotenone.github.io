@@ -85,6 +85,14 @@ function youthMonument(T,k,plinth){
   geometry.computeBoundingBox();
   const ratio=height/geometry.boundingBox.max.y;
   geometry.scale(ratio,ratio,ratio);
+  // Match the swept, asymmetric outline of the local scan approximation.
+  const vertices=geometry.attributes.position;
+  for(let i=0;i<vertices.count;i++){
+    const x=vertices.getX(i),y=vertices.getY(i);
+    const taper=T.MathUtils.smoothstep(y,2.6,4.1);
+    vertices.setX(i,x*(1-taper*(x<0?.19:.45)));
+  }
+  geometry.computeBoundingBox();geometry.computeVertexNormals();
   const statue=new T.Mesh(geometry,granite);
   statue.name='青年毛泽东艺术雕塑';statue.rotation.y=plinth.yaw;
   statue.position.set(plinth.x,plinth.y,plinth.z);statue.scale.setScalar((32-plinth.y)/height);
@@ -187,9 +195,20 @@ async function orangeGrove(T,k,loadMonument){
     }
   }
   if(!loadMonument)return;
+  let watching=false,upgrade;
+  k.focus=distance=>{
+    watching=distance<355;
+    if(!watching&&upgrade)upgrade();
+  };
   let model;
   try{model=await loadMonument()}catch{return}
   if(!model?.near)return;
-  statue.geometry.dispose();statue.material.dispose();
-  statue.geometry=model.near.geometry;statue.material=model.near.material;
+  // A slow transfer must not replace a face in the middle of a photograph.
+  // Commit the upgrade before first sight or when well behind the fog line.
+  upgrade=()=>{
+    statue.geometry.dispose();statue.material.dispose();
+    statue.geometry=model.near.geometry;statue.material=model.near.material;
+    upgrade=null;
+  };
+  if(!watching)upgrade();
 }

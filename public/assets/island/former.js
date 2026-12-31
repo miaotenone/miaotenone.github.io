@@ -192,8 +192,8 @@ function formerHouse(T,k){
     box(leaf,0xc69349,-s*.71,.94,.075,.08,.145,.04);
   }
   box(porch,dark,0,2.21,1.105,2.18,.14,.23);
-  box(porch,timber,0,2.57,1.15,2.38,.59,.12);
-  k.sign(0,2.57,-4.848,2.31,.54,0,'毛泽东同志故居','#221817','#ffda83');
+  box(porch,timber,0,2.57,1.15,1.37,.59,.12);
+  k.sign(0,2.57,-4.848,1.3,.54,0,'故居','#221817','#ffda83');
   for(const [p,b] of batches){
     const geo=new T.BufferGeometry();
     for(const key of ['position','normal','color'])geo.setAttribute(key,new T.Float32BufferAttribute(b[key],3));

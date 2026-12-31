@@ -83,6 +83,14 @@ function islandPortrait(T,id,loadMonument){
     diffuseColor.rgb*=.61+.44*gleam+.29*ripples.g;
     diffuseColor.rgb+=vec3(1.3,1.1,.75)*smoothstep(.27,.44,ripples.r)*gleam*(1.-darkness);`,
     {vertexColors:true,side:T.DoubleSide});
+  // Reserve half alpha in the opaque scene buffer for open water. Rice fields
+  // and lotus pools can be at any elevation above the sea.
+  const poolShader=water.onBeforeCompile;
+  water.onBeforeCompile=s=>{
+    poolShader(s);
+    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`#include <opaque_fragment>
+      gl_FragColor.a=.5;`);
+  };
 
   // One draw per primitive/material pair, irrespective of planting density.
   const cube=new T.BoxGeometry(),post=new T.CylinderGeometry(.39,.5,1,7);
@@ -173,8 +181,8 @@ function islandPortrait(T,id,loadMonument){
   }
   batches.clear();
   const animate=k.farmUpdate;
-  function update(t,n=0){time.value=t;night.value=n;animate?.(t)}
-  return {root,solid,update,ready};
+  function update(t,n=0,distance){time.value=t;night.value=n;animate?.(t);k.focus?.(distance)}
+  return {root,solid,update,ready,floor:k.floor};
 }
 
 // Yan'an, Ling Shan Temple pagoda. The high first stage has two portals;
@@ -198,13 +206,23 @@ function pagodaHill(T,k){
     const a=hill.vertex([x,y,z],col,span(.76,1.15));
     if(i&&j)hill.quad(a-54,a-1,a,a-53);
   }
-  hill.bake();solid.push([0,0,52]);
+  hill.bake();solid.push([0,0,6.2]);
   // Summit pavement, central stone stairs and squat capped balusters.
   for(let i=-9;i<=9;i++)box(0,summit-.034,i,2*Math.round(Math.sqrt(111-i*i)),.1,.99,0xb7ae92);
-  const steps=80;
+  const steps=80,tread=(foot-landing)/steps;
+  // Share the surveyed flight with the walker. Only the approach between
+  // the balusters and the summit pavement are passable on the wooded hill.
+  k.floor=(x,z)=>{
+    const r=hypot(x,z);
+    if(r>foot+.74)return 0;
+    if(r<9.6)return summit;
+    if(abs(x)>1.7||z<0)return null;
+    const i=max(0,min(steps,Math.round((z-landing)/tread)));
+    return summit*(1-i/steps);
+  };
   for(let i=0;i<=steps;i++){
-    const h=summit*(1-i/steps),z=landing+i*.5;
-    box(0,h-.11,z,5.4,.33,.5,i%3?0xbbae91:0xaca390);
+    const h=summit*(1-i/steps),z=landing+i*tread;
+    box(0,h-.11,z,5.4,.33,tread,i%3?0xbbae91:0xaca390);
     box(0,h+.033,z+.248,5.43,.044,.054,0xd4c9b2);
     if(i%8)continue;
     for(const s of [-1,1]){

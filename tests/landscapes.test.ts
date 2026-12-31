@@ -7,8 +7,9 @@ const asset = (file:string) => new URL(`../public/assets/island/${file}`, import
 const T = runInNewContext(`${readFileSync(asset('three.min.js'), 'utf8')}\nTHREE`);
 // Text rasterisation is the only browser operation; transforms, triangulation,
 // bounds and ray tests run on the island's actual version of Three.
+const inscriptions:string[]=[];
 const document = {createElement: () => ({getContext: () => ({
-  fillRect() {}, strokeRect() {}, fillText() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+  fillRect() {}, strokeRect() {}, fillText(text:string) { inscriptions.push(text); }, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
   createLinearGradient: () => ({addColorStop() {}}), createRadialGradient: () => ({addColorStop() {}}),
 })})};
 const scripts = ['former','dong-banks','north-court','landscapes'].map(file => asset(`${file}.js`));
@@ -59,6 +60,17 @@ test('Orange Isle: the 32 m carving stays in place through a late upgrade and an
   const {promise,resolve} = Promise.withResolvers<unknown>();
   const site = create('orange',()=>promise);
   const statue = site.root.getObjectByName('青年毛泽东艺术雕塑');
+  const original=statue.geometry;
+  const headSpan=()=>{
+    const p=statue.geometry.attributes.position;
+    const xs=[];
+    for(let i=0;i<p.count;i++){
+      const height=statue.position.y+p.getY(i)*statue.scale.y;
+      if(height>=18&&height<=28)xs.push(p.getX(i)*statue.scale.x);
+    }
+    return Math.max(...xs)-Math.min(...xs);
+  };
+  const initialWidth=headSpan();
   const height = () => new T.Box3().setFromObject(statue,true).max.y;
   assert.ok(Math.abs(height()-32)<.01 && Math.abs(statue.rotation.y-.42)<1e-6);
   assert.ok(new T.Box3().setFromObject(site.root.getObjectByName('橘子洲头 · 基座')).getSize(new T.Vector3()).x>=83);
@@ -71,10 +83,14 @@ test('Orange Isle: the 32 m carving stays in place through a late upgrade and an
   const geo = new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(positions,3));
   const near = new T.Mesh(geo,new T.MeshStandardMaterial());
   site.root.position.set(-120,0,88);
+  site.update(13,0,42);
   resolve({near,far:near});
   await site.ready;
+  assert.equal(statue.geometry===original,true,'do not change silhouette in front of a visitor');
+  site.update(14,0,380);
   site.root.updateMatrixWorld(true);
   assert.equal(statue.geometry,geo);
+  assert.ok(Math.abs(initialWidth-headSpan())<1.5,`fallback head spans ${initialWidth} m`);
   assert.ok(Math.abs(height()-32)<.01 && statue.getWorldPosition(new T.Vector3()).x===-120);
   const offline = create('orange',async()=>{throw Error('offline')});
   await offline.ready;
@@ -82,7 +98,9 @@ test('Orange Isle: the 32 m carving stays in place through a late upgrade and an
 });
 
 test('Shaoshan: the courtyard opens between two inhabited wings and the lotus pools exclude walkers', () => {
+  inscriptions.length=0;
   const site = create('former');
+  assert.deepEqual(inscriptions,['故居']);
   const house = new T.Box3().setFromObject(site.root.getObjectByName('故居'),true).getSize(new T.Vector3());
   assert.ok(house.x*house.z>=550 && house.x*house.z<700 && house.y>4 && house.y<8);
   assert.ok(clearance(site,0,0)>1.5);
@@ -108,7 +126,13 @@ test('Ling Shan Temple pagoda: a 44 m octagon stands on a solid wooded hill', ()
     const face = new T.Raycaster(start,axis.negate()).intersectObject(tower,true)[0];
     assert.ok(Math.abs(12-face.distance-5.55)<.15);
   }
-  for (const [x,z] of [[0,0],[15,18],[-22,-5],[0,38]]) assert.ok(clearance(site,x,z)<0);
+  assert.ok(clearance(site,0,0)<0);
+  for (const [x,z] of [[15,18],[-22,-5],[3,38]]) assert.equal(site.floor(x,z),null);
+  for(let z=12;z<=52;z+=.5){
+    const ray=new T.Raycaster(new T.Vector3(0,20,z),new T.Vector3(0,-1,0));
+    const step=ray.intersectObject(site.root,true)[0];
+    assert.ok(Math.abs(step.point.y-site.floor(0,z))<.06,`floating tread at ${z}`);
+  }
 });
 
 test('Honghe: dozens of level flooded fields span the mountainside behind an impassable bank', () => {
