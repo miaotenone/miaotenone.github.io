@@ -165,6 +165,9 @@ function makeXiaoju(T){
     if(id==='paw')pawSide=point.paw;
   }
   function update(t,dt,x,z){
+    // A slow frame can span an entire greeting. Give the short gestures
+    // several visible poses; waking up after a visit still uses wall time.
+    if(mode==='paw'||mode==='pet')dt=min(dt,.1);
     elapsed+=dt;
     const ease=rate=>1-exp(-rate*dt),visitor=Math.hypot(x,z)<4.9;
     const play=mode==='play',nap=mode==='nap'||!visitor;

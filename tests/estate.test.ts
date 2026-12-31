@@ -416,6 +416,20 @@ test('tapping a visible paw lifts that paw alone, then it comes back down on the
   }
 });
 
+test('a delayed render cannot swallow a tap or a stroke on Xiaoju', () => {
+  const { scene, estate, update } = visitXiaoju();
+  const paw = scene.getObjectByName('小橘 · 前爪'), head = scene.getObjectByName('小橘 · 头');
+  const rest = paw.position.y;
+  estate.act('paw',{paw:-1});
+  update(.82);
+  update(1.64);
+  assert.ok(paw.position.y > rest+.095,'missed paw tap on slow frames');
+  estate.act('pet',{x:-.12});
+  update(3);
+  update(4.36);
+  assert.ok(head.position.x < -.025,'missed stroke on slow frames');
+});
+
 test('Xiaoju settles between visits even when the wide walking view leaves the study', () => {
   const { scene, estate, camera, update } = visitXiaoju();
   const paw = scene.getObjectByName('小橘 · 前爪'), head = scene.getObjectByName('小橘 · 头');
