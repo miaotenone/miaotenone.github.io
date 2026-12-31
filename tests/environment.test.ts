@@ -152,37 +152,60 @@ test('WMO weather codes supply rain, snow and fog when measurements are missing'
   assert.ok(drizzle.rain > 0 && drizzle.rain < 0.6, `drizzle ${drizzle.rain}`);
 });
 
+async function observed(code: number, readings: Record<string, number | null>, fields?: Set<string>) {
+  const weather = weatherFixture(code, code === 0 ? 0 : 90);
+  Object.assign(weather.current, { interval: 900, rain: 0, showers: 0, snowfall: 0, visibility: 16000 }, readings);
+  const env = load()({
+    now: () => new Date('2026-12-31T17:50:00+08:00'), autoRefresh: false,
+    fetchImpl: (url: string) => {
+      if (url.includes('marine-api')) return jsonResponse(tideFixture());
+      new URL(url).searchParams.get('current')!.split(',').forEach(field => fields?.add(field));
+      return jsonResponse(weather);
+    },
+  });
+  const result = await env.refresh();
+  env.dispose();
+  return result;
+}
+
 test('the current 15-minute amounts and visibility refine the same WMO conditions', async () => {
-  const islandEnvironment = load();
   const fields = new Set<string>();
-  const sample = async (code: number, readings: Record<string, number | null>) => {
-    const weather = weatherFixture(code);
-    Object.assign(weather.current, { interval: 900, rain: 0, showers: 0, snowfall: 0, visibility: 16000 }, readings);
-    const env = islandEnvironment({
-      now: () => new Date('2026-12-31T17:50:00+08:00'), autoRefresh: false,
-      fetchImpl: (url: string) => {
-        if (url.includes('marine-api')) return jsonResponse(tideFixture());
-        new URL(url).searchParams.get('current')!.split(',').forEach(field => fields.add(field));
-        return jsonResponse(weather);
-      },
-    });
-    const result = await env.refresh();
-    env.dispose();
-    return result;
-  };
-  const light = await sample(61, { rain: .05 });
-  const heavy = await sample(61, { rain: 1.5, showers: .5, wind_direction_10m: 271 });
+  const light = await observed(61, { rain: .05 }, fields);
+  const heavy = await observed(61, { rain: 1.5, showers: .5, wind_direction_10m: 271 });
   assert.equal(heavy.windDirection, 271);
   assert.ok(light.rain > 0 && heavy.rain > light.rain + .3 && heavy.rain <= 1);
   assert.equal(heavy.snow, 0);
-  const snow = await sample(71, { snowfall: .65, visibility: 420 });
-  assert.ok(snow.snow > (await sample(71, { snowfall: .02 })).snow);
+  const snow = await observed(71, { snowfall: .65, visibility: 420 });
+  assert.ok(snow.snow > (await observed(71, { snowfall: .02 })).snow);
   assert.equal(snow.rain, 0);
   assert.ok(snow.fog > .5 && light.fog === 0);
-  assert.equal((await sample(0, {visibility: null})).fog, 0);
-  assert.ok((await sample(80, {showers: 2})).rain > .7);
+  assert.equal((await observed(0, {visibility: null})).fog, 0);
+  assert.ok((await observed(80, {showers: 2})).rain > .7);
   for (const field of ['rain', 'showers', 'snowfall', 'visibility', 'wind_direction_10m']) assert.ok(fields.has(field), field);
 });
+
+test('observed fog and precipitation override fair labels but retain the reported code and storm warnings', async () => {
+  const haze = await observed(0, { visibility: 300 });
+  assert.ok(haze.fog > .9);
+  assert.equal(haze.weather.label, '雾');
+  assert.equal(haze.weather.code, 0);
+  assert.match((await observed(0, { rain: .4 })).weather.label, /雨/);
+  assert.match((await observed(1, { showers: .4 })).weather.label, /雨/);
+  assert.match((await observed(3, { snowfall: .4 })).weather.label, /雪/);
+  assert.equal((await observed(95, { rain: .4, visibility: 300 })).weather.label, '雷雨');
+  assert.equal((await observed(66, { rain: .4 })).weather.label, '冻雨');
+  assert.equal((await observed(0, { visibility: 3400, rain: 0, snowfall: 0 })).weather.label, '晴');
+});
+
+for (const [code, field, effect] of [[61, 'rain', 'rain'], [80, 'showers', 'rain'], [71, 'snowfall', 'snow']] as const) {
+  test(`${field} intensity increases from measured zero to light precipitation; missing readings use WMO`, async () => {
+    const intensity = async (amount: number | null) => (await observed(code, { [field]: amount }))[effect];
+    const missing = await intensity(null), zero = await intensity(0), light = await intensity(.05);
+    assert.ok(light > zero, `0 → .05: ${zero} → ${light}`);
+    assert.ok(missing > zero, `missing ${missing}, measured zero ${zero}`);
+    assert.ok(await intensity(.4) > light);
+  });
+}
 
 test('a marine-only cache does not prevent a second page recovering live weather', async () => {
   const islandEnvironment = load();
@@ -227,6 +250,64 @@ test('reopening a nine-minute-old reading schedules the next refresh in one minu
   });
   assert.equal((await env.refresh()).source, 'live');
   assert.equal(delay, 60000);
+  env.dispose();
+});
+
+test('a 23:58 cache cannot supply yesterday’s sunrise and tides at 00:03 Beijing time', async () => {
+  const storage = memoryStorage(), at = Date.parse('2026-12-31T23:58:00+08:00');
+  storage.setItem('dirj-environment:v1', JSON.stringify({ at, weather: weatherFixture(), marine: tideFixture() }));
+  const weather = weatherFixture(0, 0), marine = tideFixture();
+  weather.current.time = '2027-01-01T00:00';
+  weather.daily = { sunrise: ['2027-01-01T07:20'], sunset: ['2027-01-01T17:45'] };
+  marine.hourly.time = hours.map(time => time.replace('2026-12-31', '2027-01-01'));
+  const env = load()({
+    storage, now: () => new Date('2026-12-31T16:03:00Z'), autoRefresh: false,
+    fetchImpl: (url: string) => jsonResponse(url.includes('marine-api') ? marine : weather),
+  });
+  assert.equal(env.sample().source, 'offline');
+  const fresh = await env.refresh();
+  assert.equal(fresh.weather.label, '晴');
+  assert.equal(fresh.sun.sunrise, Date.parse('2027-01-01T07:20:00+08:00'));
+  assert.equal(fresh.tide.source, 'live');
+  env.dispose();
+});
+
+test('a live reading schedules refresh at Beijing midnight when it comes before the ten-minute TTL', async () => {
+  let delay = 0;
+  const env = load({ setTimeout: (_: unknown, ms: number) => { delay = ms; return 1; } })({
+    now: () => new Date('2026-12-31T15:58:00Z'),
+    fetchImpl: (url: string) => jsonResponse(url.includes('marine-api') ? tideFixture() : weatherFixture()),
+  });
+  await env.refresh();
+  assert.equal(delay, 120000);
+  env.dispose();
+});
+
+test('a tab waiting for the midnight refresh uses today’s solar estimate and drops the expired tide', async () => {
+  const env = load()({
+    now: () => new Date('2026-12-31T23:58:00+08:00'), autoRefresh: false,
+    fetchImpl: (url: string) => jsonResponse(url.includes('marine-api') ? tideFixture() : weatherFixture()),
+  });
+  assert.equal((await env.refresh()).tide.source, 'live');
+  const midnight = new Date('2027-01-01T00:00:00+08:00');
+  const next = env.sample(midnight);
+  assert.equal(next.tide.source, 'offline');
+  assert.ok(next.sun.sunrise > midnight.getTime() && next.sun.sunset > next.sun.sunrise);
+  assert.equal(env.sample(new Date('2027-01-01T07:00:00+08:00')).phase, 'dawn');
+  env.dispose();
+});
+
+test('a response crossing midnight cannot renew the previous forecast day for another ten minutes', async () => {
+  let delay = -1, now = new Date('2026-12-31T23:59:59+08:00');
+  const env = load({ setTimeout: (_: unknown, ms: number) => { delay = ms; return 1; } })({
+    now: () => now,
+    fetchImpl: (url: string) => jsonResponse(url.includes('marine-api') ? tideFixture() : weatherFixture()),
+  });
+  const pending = env.refresh();
+  now = new Date('2027-01-01T00:00:01+08:00');
+  const result = await pending;
+  assert.ok(result.sun.sunrise > now.getTime());
+  assert.equal(delay, 0);
   env.dispose();
 });
 

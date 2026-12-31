@@ -19,6 +19,10 @@ function islandEnvironment(options={}){
   const {sin,cos,tan,atan2,acos,sqrt,PI,abs,min,max,round}=Math;
   const clamp=(v,lo,hi)=>min(hi,max(lo,v));
   const rad=deg=>deg*PI/180;
+  // Both one-day forecasts roll over at midnight in Asia/Shanghai.
+  const DAY=86400000,OFFSET=TZ*3600000;
+  const beijingDay=ms=>Math.floor((ms+OFFSET)/DAY);
+  const expiresAt=ms=>min(ms+TTL,(beijingDay(ms)+1)*DAY-OFFSET);
   let weather=null,marine=null,fetchedAt=0,disposed=false,timer,pending,activeController=null,activeTimeout=null;
   let sampleRevision=0,sampleCache=null,marineCache=null;
   const listeners=new Set();
@@ -28,7 +32,8 @@ function islandEnvironment(options={}){
     try{
       const saved=JSON.parse(storage.getItem(CACHE)||'null');
       if(!saved||typeof saved!=='object')return null;
-      if(!Number.isFinite(saved.at)||now().getTime()-saved.at<0||now().getTime()-saved.at>=TTL)return null;
+      const ms=now().getTime();
+      if(!Number.isFinite(saved.at)||ms<saved.at||ms>=expiresAt(saved.at))return null;
       if(saved.weather&&!validateWeather(saved.weather))return null;
       if(saved.marine&&!validateMarine(saved.marine))return null;
       if(!saved.weather&&!saved.marine)return null;
@@ -61,7 +66,7 @@ function islandEnvironment(options={}){
     return Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(text)?text:text+(text.length<=16?':00':'')+'+08:00');
   }
   function beijing(date){
-    const d=new Date(date.getTime()+TZ*3600000);
+    const d=new Date(date.getTime()+OFFSET);
     return {year:d.getUTCFullYear(),month:d.getUTCMonth(),day:d.getUTCDate(),
       hour:d.getUTCHours()+d.getUTCMinutes()/60+d.getUTCSeconds()/3600};
   }
@@ -70,7 +75,7 @@ function islandEnvironment(options={}){
   function solar(date){
     const {year,month,day,hour:clock}=beijing(date);
     const start=Date.UTC(year,0,1),today=Date.UTC(year,month,day);
-    const doy=round((today-start)/86400000)+1;
+    const doy=round((today-start)/DAY)+1;
     const g=2*PI/365*(doy-1+(clock-12)/24);
     const eq=229.18*(.000075+.001868*cos(g)-.032077*sin(g)-.014615*cos(2*g)-.040849*sin(2*g));
     const decl=.006918-.399912*cos(g)+.070257*sin(g)-.006758*cos(2*g)+.000907*sin(2*g)-.002697*cos(3*g)+.00148*sin(3*g);
@@ -84,7 +89,7 @@ function islandEnvironment(options={}){
     let sunrise=NaN,sunset=NaN;
     if(abs(cosH)<=1){
       const half=acos(cosH)*180/PI;
-      const dayStart=Date.UTC(year,month,day)-TZ*3600000;
+      const dayStart=today-OFFSET;
       sunrise=dayStart+(noon-4*half)*60000;
       sunset=dayStart+(noon+4*half)*60000;
     }
@@ -93,13 +98,22 @@ function islandEnvironment(options={}){
   function liveSun(date){
     const sun=solar(date);
     if(weather?.daily){
+      // A background tab may resume before the midnight refresh completes.
+      const day=beijingDay(date.getTime());
       const rise=stamp(weather.daily.sunrise?.[0]),set=stamp(weather.daily.sunset?.[0]);
-      if(Number.isFinite(rise))sun.sunrise=rise;
-      if(Number.isFinite(set))sun.sunset=set;
+      if(beijingDay(rise)===day)sun.sunrise=rise;
+      if(beijingDay(set)===day)sun.sunset=set;
     }
     return sun;
   }
-  function weatherLabel(code){
+  function weatherLabel(code,rain,snow,fog){
+    // A sky-cover code can coexist with measured precipitation or low visibility.
+    if(code<=3){
+      if(rain&&snow)return '雨夹雪';
+      if(snow)return '雪';
+      if(rain)return '雨';
+      if(fog>=.5)return '雾';
+    }
     if(code===0)return '晴';
     if(code===1)return '晴间多云';
     if(code===2)return '多云';
@@ -120,21 +134,30 @@ function islandEnvironment(options={}){
   }
   function precipitation(code,current){
     let rain=0,snow=0,fog=0;
+    const showerCode=code>=80&&code<=82;
     if(code===45)fog=.82;else if(code===48)fog=.72;
     else if(code>=51&&code<=55)rain=.28;else if(code===56||code===57)rain=.4;
     else if(code===61)rain=.45;else if(code===63)rain=.64;else if(code===65)rain=.88;
     else if(code===66||code===67)rain=.55;
     else if(code>=71&&code<=77)snow=code===71?.55:code===73?.75:.9;
-    else if(code>=80&&code<=82)rain=code===80?.48:code===81?.68:.9;
+    else if(showerCode)rain=code===80?.48:code===81?.68:.9;
     else if(code>=85&&code<=86)snow=code===85?.65:.85;
     else if(code>=95)rain=code===95?.82:.95;
     // Open-Meteo gives amounts over the current interval, in mm of liquid
-    // and cm of snow. Keep WMO cues for trace amounts rounded down to zero.
+    // and cm of snow. Missing data uses the WMO estimate; an explicit zero
+    // under a precipitation code only suggests a trace lost to rounding.
     const perHour=3600/max(1,finite(current?.interval)??900);
-    const liquid=(finite(current?.rain)??0)+(finite(current?.showers)??0);
-    const flakes=finite(current?.snowfall)??0,visibility=finite(current?.visibility);
-    if(liquid>0)rain=max(.65*rain,min(1,.14+.28*sqrt(liquid*perHour)));
-    if(flakes>0)snow=max(.65*snow,min(1,.2+.48*sqrt(flakes*perHour)));
+    function intensity(amount,cue,trace,scale){
+      if(amount===null)return cue;
+      if(amount<=0)return min(cue,trace);
+      return clamp(trace+scale*sqrt(amount*perHour),.65*cue,1);
+    }
+    const steady=finite(current?.rain),showers=finite(current?.showers);
+    const liquid=intensity((steady??0)+(showers??0),rain,.14,.28);
+    // Zero showers says nothing about missing steady rain, and vice versa.
+    rain=(showerCode?showers:steady)===null?max(rain,liquid):liquid;
+    snow=intensity(finite(current?.snowfall),snow,.2,.48);
+    const visibility=finite(current?.visibility);
     if(visibility!==null)fog=max(fog,clamp(1-visibility/3500,0,1));
     return {rain,snow,fog};
   }
@@ -148,7 +171,7 @@ function islandEnvironment(options={}){
       const times=marineCache.times,levels=marineCache.levels;
       if(times&&levels){
         const first=times[0],last=times[times.length-1];
-        if(ms>=first&&ms<=last+3600000){
+        if(ms>=first&&ms<last+3600000){
           const at=clamp(ms,first,last);
           let i=0;while(i<times.length-2&&times[i+1]<at)i++;
           const t0=times[i],t1=times[i+1],u=t1>t0?clamp((at-t0)/(t1-t0),0,1):0;
@@ -206,7 +229,7 @@ function islandEnvironment(options={}){
     const starVisibility=clamp(1-cloud*.92-rain*.5-snow*.4-fog*.7,0,1);
     return {
       source:weather?'live':'offline',updatedAt:fetchedAt,
-      weather:{code,label:weatherLabel(code),temperature,humidity,wind,windDirection,cloud,rain,snow,fog},
+      weather:{code,label:weatherLabel(code,rain,snow,fog),temperature,humidity,wind,windDirection,cloud,rain,snow,fog},
       sun:{elevation:e,azimuth:sun.azimuth,sunrise,sunset,hour:clock},
       phase,night,dusk,dawn,afterglow,starVisibility,
       cloud,rain,snow,fog,wind,windDirection,
@@ -225,10 +248,13 @@ function islandEnvironment(options={}){
   function schedule(){
     if(!autoRefresh||disposed)return;
     clearTimeout(timer);
-    timer=setTimeout(refresh,max(0,fetchedAt+TTL-now().getTime()));
+    timer=setTimeout(refresh,max(0,expiresAt(fetchedAt)-now().getTime()));
     timer.unref?.();
   }
   async function fetchAll(fresh){
+    // A request started before midnight can finish on the next forecast day.
+    // Recovering a missing half must also preserve the original expiry.
+    const requestedAt=fresh?.at??now().getTime();
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
     activeController=controller;
     activeTimeout=timeout;
@@ -240,8 +266,7 @@ function islandEnvironment(options={}){
       if(disposed)return;
       weather=w.status==='fulfilled'&&validateWeather(w.value)?w.value:null;
       marine=m.status==='fulfilled'&&validateMarine(m.value)?m.value:null;
-      // A recovered half of a pair must not extend the other half's TTL.
-      fetchedAt=fresh?.at??now().getTime();
+      fetchedAt=requestedAt;
       sampleRevision++;sampleCache=null;marineCache=null;
       writeCache();
     }finally{
