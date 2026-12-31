@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-function load() {
+function load(globals = {}) {
   const path = 'public/assets/island/environment.js';
   assert.ok(existsSync(path), 'Missing live environment module');
   const source = readFileSync(path, 'utf8');
-  return runInNewContext(`${source}\nislandEnvironment`, { AbortController, setTimeout, clearTimeout });
+  return runInNewContext(`${source}\nislandEnvironment`, { AbortController, setTimeout, clearTimeout, ...globals });
 }
 
 function memoryStorage() {
@@ -125,7 +125,7 @@ test('sunset afterglow fades, night is dark, and clear skies reveal stars', asyn
   env.dispose();
 });
 
-test('WMO weather codes map to rain, snow and fog overlays', async () => {
+test('WMO weather codes supply rain, snow and fog when measurements are missing', async () => {
   const islandEnvironment = load();
   const now = new Date('2026-12-31T12:00:00+08:00');
   const sample = async (code: number) => {
@@ -150,6 +150,96 @@ test('WMO weather codes map to rain, snow and fog overlays', async () => {
   assert.equal(fog.weather.label, '雾');
   const drizzle = await sample(51);
   assert.ok(drizzle.rain > 0 && drizzle.rain < 0.6, `drizzle ${drizzle.rain}`);
+});
+
+test('the current 15-minute amounts and visibility refine the same WMO conditions', async () => {
+  const islandEnvironment = load();
+  const fields = new Set<string>();
+  const sample = async (code: number, readings: Record<string, number | null>) => {
+    const weather = weatherFixture(code);
+    Object.assign(weather.current, { interval: 900, rain: 0, showers: 0, snowfall: 0, visibility: 16000 }, readings);
+    const env = islandEnvironment({
+      now: () => new Date('2026-12-31T17:50:00+08:00'), autoRefresh: false,
+      fetchImpl: (url: string) => {
+        if (url.includes('marine-api')) return jsonResponse(tideFixture());
+        new URL(url).searchParams.get('current')!.split(',').forEach(field => fields.add(field));
+        return jsonResponse(weather);
+      },
+    });
+    const result = await env.refresh();
+    env.dispose();
+    return result;
+  };
+  const light = await sample(61, { rain: .05 });
+  const heavy = await sample(61, { rain: 1.5, showers: .5, wind_direction_10m: 271 });
+  assert.equal(heavy.windDirection, 271);
+  assert.ok(light.rain > 0 && heavy.rain > light.rain + .3 && heavy.rain <= 1);
+  assert.equal(heavy.snow, 0);
+  const snow = await sample(71, { snowfall: .65, visibility: 420 });
+  assert.ok(snow.snow > (await sample(71, { snowfall: .02 })).snow);
+  assert.equal(snow.rain, 0);
+  assert.ok(snow.fog > .5 && light.fog === 0);
+  assert.equal((await sample(0, {visibility: null})).fog, 0);
+  assert.ok((await sample(80, {showers: 2})).rain > .7);
+  for (const field of ['rain', 'showers', 'snowfall', 'visibility', 'wind_direction_10m']) assert.ok(fields.has(field), field);
+});
+
+test('a marine-only cache does not prevent a second page recovering live weather', async () => {
+  const islandEnvironment = load();
+  const storage = memoryStorage();
+  const now = () => new Date('2026-12-31T17:50:00+08:00');
+  const first = islandEnvironment({
+    now, storage, autoRefresh: false,
+    fetchImpl: (url: string) => url.includes('marine-api') ? jsonResponse(tideFixture()) : jsonResponse({}, false),
+  });
+  assert.equal((await first.refresh()).source, 'offline');
+  first.dispose();
+  const calls: string[] = [];
+  const second = islandEnvironment({
+    now, storage, autoRefresh: false,
+    fetchImpl: (url: string) => { calls.push(url); return jsonResponse(weatherFixture(63)); },
+  });
+  const recovered = await second.refresh();
+  assert.equal(recovered.source, 'live');
+  assert.ok(recovered.rain > 0);
+  assert.equal(recovered.tide.source, 'live');
+  assert.equal(calls.length, 1);
+  second.dispose();
+});
+
+test('simultaneous refresh callers both receive the completed live observation', async () => {
+  const env = load()({
+    now: () => new Date('2026-12-31T17:50:00+08:00'), autoRefresh: false,
+    fetchImpl: (url: string) => url.includes('marine-api') ? jsonResponse(tideFixture()) : jsonResponse(weatherFixture()),
+  });
+  const results = await Promise.all([env.refresh(), env.refresh()]);
+  assert.deepEqual(results.map(s => s.source), ['live', 'live']);
+  env.dispose();
+});
+
+test('reopening a nine-minute-old reading schedules the next refresh in one minute', async () => {
+  const storage = memoryStorage();
+  const at = Date.parse('2026-12-31T17:50:00+08:00');
+  storage.setItem('dirj-environment:v1', JSON.stringify({ at, weather: weatherFixture(), marine: tideFixture() }));
+  let delay = 0;
+  const env = load({ setTimeout: (_: unknown, ms: number) => { delay = ms; return 1; } })({
+    storage, now: () => new Date(at + 9 * 60000),
+  });
+  assert.equal((await env.refresh()).source, 'live');
+  assert.equal(delay, 60000);
+  env.dispose();
+});
+
+test('a blocked sessionStorage getter does not disable live conditions', async () => {
+  const source = readFileSync('public/assets/island/environment.js', 'utf8');
+  const create = runInNewContext(`Object.defineProperty(globalThis, 'sessionStorage', {get(){throw Error('access denied')}});\n${source}\nislandEnvironment`,
+    { AbortController, setTimeout, clearTimeout });
+  const instance = create({
+    now: () => new Date('2026-12-31T17:50:00+08:00'), autoRefresh: false,
+    fetchImpl: (url: string) => url.includes('marine-api') ? jsonResponse(tideFixture()) : jsonResponse(weatherFixture()),
+  });
+  assert.equal((await instance.refresh()).source, 'live');
+  instance.dispose();
 });
 
 test('missing measurements stay null instead of becoming zero degrees', async () => {

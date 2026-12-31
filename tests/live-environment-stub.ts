@@ -15,7 +15,8 @@ export async function stubLiveEnvironment(page: Page) {
     json: {
       current: {
         weather_code: 0, cloud_cover: 0, temperature_2m: 18,
-        wind_speed_10m: 3.6, relative_humidity_2m: 58,
+        wind_speed_10m: 3.6, wind_direction_10m: 285, relative_humidity_2m: 58,
+        interval: 900, rain: 0, showers: 0, snowfall: 0, visibility: 16000,
       },
     },
   }));

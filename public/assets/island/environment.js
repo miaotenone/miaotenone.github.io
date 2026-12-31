@@ -7,17 +7,19 @@ function islandEnvironment(options={}){
   const {
     signal,
     fetchImpl = typeof fetch==='function'?fetch.bind(globalThis):null,
-    storage = typeof sessionStorage!=='undefined'?sessionStorage:null,
     now = ()=>new Date(),
     autoRefresh = true,
   } = options;
-  const WEATHER='https://api.open-meteo.com/v1/forecast?latitude=28.23&longitude=112.94&current=weather_code,temperature_2m,cloud_cover,wind_speed_10m,relative_humidity_2m,is_day&daily=sunrise,sunset&hourly=cloud_cover,weather_code&timezone=Asia%2FShanghai&forecast_days=1';
+  let storage=options.storage;
+  // In privacy mode even reading the sessionStorage property can throw.
+  if(storage===undefined)try{storage=globalThis.sessionStorage}catch{}
+  const WEATHER='https://api.open-meteo.com/v1/forecast?latitude=28.23&longitude=112.94&current=weather_code,temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m,relative_humidity_2m,rain,showers,snowfall,visibility&daily=sunrise,sunset&timezone=Asia%2FShanghai&forecast_days=1';
   const MARINE='https://marine-api.open-meteo.com/v1/marine?latitude=18.25&longitude=109.51&hourly=sea_level_height_msl&timezone=Asia%2FShanghai&forecast_days=1';
-  const CACHE='dirj-environment:v1',TTL=10*60*1000,REFRESH=10*60*1000,TZ=8,LAT=28.23,LON=112.94;
+  const CACHE='dirj-environment:v1',TTL=10*60*1000,TZ=8,LAT=28.23,LON=112.94;
   const {sin,cos,tan,atan2,acos,sqrt,PI,abs,min,max,round}=Math;
   const clamp=(v,lo,hi)=>min(hi,max(lo,v));
   const rad=deg=>deg*PI/180;
-  let weather=null,marine=null,fetchedAt=0,disposed=false,timer,ticking=false,activeController=null,activeTimeout=null;
+  let weather=null,marine=null,fetchedAt=0,disposed=false,timer,pending,activeController=null,activeTimeout=null;
   let sampleRevision=0,sampleCache=null,marineCache=null;
   const listeners=new Set();
 
@@ -116,7 +118,7 @@ function islandEnvironment(options={}){
     if(code>=95)return '雷雨';
     return '多云';
   }
-  function precipitation(code){
+  function precipitation(code,current){
     let rain=0,snow=0,fog=0;
     if(code===45)fog=.82;else if(code===48)fog=.72;
     else if(code>=51&&code<=55)rain=.28;else if(code===56||code===57)rain=.4;
@@ -126,6 +128,14 @@ function islandEnvironment(options={}){
     else if(code>=80&&code<=82)rain=code===80?.48:code===81?.68:.9;
     else if(code>=85&&code<=86)snow=code===85?.65:.85;
     else if(code>=95)rain=code===95?.82:.95;
+    // Open-Meteo gives amounts over the current interval, in mm of liquid
+    // and cm of snow. Keep WMO cues for trace amounts rounded down to zero.
+    const perHour=3600/max(1,finite(current?.interval)??900);
+    const liquid=(finite(current?.rain)??0)+(finite(current?.showers)??0);
+    const flakes=finite(current?.snowfall)??0,visibility=finite(current?.visibility);
+    if(liquid>0)rain=max(.65*rain,min(1,.14+.28*sqrt(liquid*perHour)));
+    if(flakes>0)snow=max(.65*snow,min(1,.2+.48*sqrt(flakes*perHour)));
+    if(visibility!==null)fog=max(fog,clamp(1-visibility/3500,0,1));
     return {rain,snow,fog};
   }
   function sampleTide(ms){
@@ -181,9 +191,8 @@ function islandEnvironment(options={}){
     const current=weather?.current;
     const code=finite(current?.weather_code)??0;
     const cloud=current?clamp((finite(current.cloud_cover)??0)/100,0,1):0;
-    const rainSnowFog=precipitation(code);
-    const {rain,snow,fog}=rainSnowFog;
-    const wind=finite(current?.wind_speed_10m)??0;
+    const {rain,snow,fog}=precipitation(code,current);
+    const wind=max(0,finite(current?.wind_speed_10m)??0),windDirection=finite(current?.wind_direction_10m);
     const temperature=finite(current?.temperature_2m);
     const humidity=finite(current?.relative_humidity_2m);
     const sunrise=sun.sunrise,sunset=sun.sunset;
@@ -197,10 +206,10 @@ function islandEnvironment(options={}){
     const starVisibility=clamp(1-cloud*.92-rain*.5-snow*.4-fog*.7,0,1);
     return {
       source:weather?'live':'offline',updatedAt:fetchedAt,
-      weather:{code,label:weatherLabel(code),temperature,humidity,wind,cloud,rain,snow,fog},
+      weather:{code,label:weatherLabel(code),temperature,humidity,wind,windDirection,cloud,rain,snow,fog},
       sun:{elevation:e,azimuth:sun.azimuth,sunrise,sunset,hour:clock},
       phase,night,dusk,dawn,afterglow,starVisibility,
-      cloud,rain,snow,fog,wind,
+      cloud,rain,snow,fog,wind,windDirection,
       tide:sampleTide(ms),
     };
   }
@@ -209,13 +218,17 @@ function islandEnvironment(options={}){
   }
   async function fetchJson(url,controller){
     if(typeof fetchImpl!=='function')throw new Error('fetch unavailable');
-    const response=await fetchImpl(url,{signal:controller.signal,headers:{Accept:'application/json'}});
+    const response=await fetchImpl(url,{signal:controller.signal,cache:'no-store',headers:{Accept:'application/json'}});
     if(!response.ok)throw new Error(`HTTP ${response.status}`);
     return response.json();
   }
-  async function fetchAll(){
-    if(ticking||disposed)return;
-    ticking=true;
+  function schedule(){
+    if(!autoRefresh||disposed)return;
+    clearTimeout(timer);
+    timer=setTimeout(refresh,max(0,fetchedAt+TTL-now().getTime()));
+    timer.unref?.();
+  }
+  async function fetchAll(fresh){
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
     activeController=controller;
     activeTimeout=timeout;
@@ -223,28 +236,21 @@ function islandEnvironment(options={}){
     const abort=()=>controller.abort();
     signal?.addEventListener?.('abort',abort,{once:true});
     try{
-      const [w,m]=await Promise.allSettled([fetchJson(WEATHER,controller),fetchJson(MARINE,controller)]);
+      const [w,m]=await Promise.allSettled([fresh?.weather||fetchJson(WEATHER,controller),fresh?.marine||fetchJson(MARINE,controller)]);
       if(disposed)return;
-      let changed=false;
-      if(w.status==='fulfilled'&&validateWeather(w.value)){if(weather!==w.value){weather=w.value;changed=true}}
-      else if(weather){weather=null;changed=true}
-      if(m.status==='fulfilled'&&validateMarine(m.value)){if(marine!==m.value){marine=m.value;changed=true}}
-      else if(marine){marine=null;changed=true}
-      if(changed){marineCache=null}
-      fetchedAt=now().getTime();
-      sampleRevision++;sampleCache=null;
+      weather=w.status==='fulfilled'&&validateWeather(w.value)?w.value:null;
+      marine=m.status==='fulfilled'&&validateMarine(m.value)?m.value:null;
+      // A recovered half of a pair must not extend the other half's TTL.
+      fetchedAt=fresh?.at??now().getTime();
+      sampleRevision++;sampleCache=null;marineCache=null;
       writeCache();
     }finally{
-      clearTimeout(timeout);signal?.removeEventListener?.('abort',abort);ticking=false;
+      clearTimeout(timeout);signal?.removeEventListener?.('abort',abort);
       if(activeController===controller)activeController=null;
       if(activeTimeout===timeout)activeTimeout=null;
       if(!disposed){
         notify();
-        if(autoRefresh){
-          clearTimeout(timer);
-          timer=setTimeout(()=>{refresh()},REFRESH);
-          timer.unref?.();
-        }
+        schedule();
       }
     }
   }
@@ -252,15 +258,17 @@ function islandEnvironment(options={}){
   if(cached){weather=cached.weather||null;marine=cached.marine||null;fetchedAt=cached.at;sampleRevision++}
   function refresh(){
     if(disposed)return Promise.resolve(build(now()));
+    if(pending)return pending;
     const fresh=readCache();
-    if(fresh){
-      weather=fresh.weather||null;marine=fresh.marine||null;fetchedAt=fresh.at;
+    if(fresh?.weather&&fresh.marine){
+      weather=fresh.weather;marine=fresh.marine;fetchedAt=fresh.at;
       sampleRevision++;sampleCache=null;marineCache=null;
-      if(autoRefresh&&!timer){timer=setTimeout(()=>refresh(),REFRESH);timer.unref?.()}
+      schedule();
       const summary=build(now());
       notify();return Promise.resolve(summary);
     }
-    return fetchAll().then(()=>build(now()));
+    pending=fetchAll(fresh).then(()=>build(now())).finally(()=>{pending=null});
+    return pending;
   }
   function subscribe(fn){
     listeners.add(fn);return ()=>listeners.delete(fn);
