@@ -285,3 +285,31 @@ test('dawn and sunrise fall on the eastern horizon', async () => {
   assert.ok(dawn.sun.azimuth !== dawn.sun.azimuth + 1);
   env.dispose();
 });
+
+
+test('disposing the environment aborts requests in flight and stops notifying', async () => {
+  const islandEnvironment = load();
+  let aborted = false, signals = 0, changed = 0;
+  const env = islandEnvironment({
+    now: () => new Date('2026-12-31T17:50:00+08:00'), storage: memoryStorage(), autoRefresh: false,
+    fetchImpl: (_url: string, options: { signal: AbortSignal }) => {
+      signals++;
+      return new Promise((_resolve, reject) => {
+        options.signal.addEventListener('abort', () => {
+          aborted = true;
+          reject(new Error('aborted'));
+        }, { once: true });
+      });
+    },
+  });
+  env.subscribe(() => { changed++; });
+  const pending = env.refresh();
+  await Promise.resolve();
+  env.dispose();
+  assert.equal(signals, 2);
+  await pending;
+  assert.equal(aborted, true);
+  assert.equal(changed, 0);
+  const offline = await env.refresh();
+  assert.equal(offline.source, 'offline');
+});

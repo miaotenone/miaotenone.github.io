@@ -17,7 +17,7 @@ function islandEnvironment(options={}){
   const {sin,cos,tan,atan2,acos,sqrt,PI,abs,min,max,round}=Math;
   const clamp=(v,lo,hi)=>min(hi,max(lo,v));
   const rad=deg=>deg*PI/180;
-  let weather=null,marine=null,fetchedAt=0,disposed=false,timer,ticking=false;
+  let weather=null,marine=null,fetchedAt=0,disposed=false,timer,ticking=false,activeController=null;
   let sampleRevision=0,sampleCache=null,marineCache=null;
   const listeners=new Set();
 
@@ -217,6 +217,7 @@ function islandEnvironment(options={}){
     if(ticking||disposed)return;
     ticking=true;
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
+    activeController=controller;
     timeout.unref?.();
     const abort=()=>controller.abort();
     signal?.addEventListener?.('abort',abort,{once:true});
@@ -233,6 +234,7 @@ function islandEnvironment(options={}){
       writeCache();
     }finally{
       clearTimeout(timeout);signal?.removeEventListener?.('abort',abort);ticking=false;
+      if(activeController===controller)activeController=null;
       if(!disposed){
         notify();
         if(autoRefresh){
@@ -262,6 +264,8 @@ function islandEnvironment(options={}){
   }
   function dispose(){
     disposed=true;clearTimeout(timer);listeners.clear();
+    activeController?.abort();activeController=null;
+    signal?.removeEventListener?.('abort',dispose);
   }
   signal?.addEventListener?.('abort',dispose,{once:true});
   function sample(at=now()){

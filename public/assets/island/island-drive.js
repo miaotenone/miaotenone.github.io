@@ -1151,8 +1151,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   }
   function frame(ms){
     if(signal.aborted)return;
+    if(document.hidden){raf=0;last=ms;return}
     raf=requestAnimationFrame(frame);
-    if(document.hidden||state.paused){last=ms;return}
+    if(state.paused){last=ms;return}
     const idle=state.t>=activeUntil&&!change&&!stick&&!drag&&!keys.size&&!state.y&&abs(state.speed)<.08;
     if(!refresh&&!presses.size&&ms-last<(idle?30:14))return;
     const dt=min(.072,(ms-last)*.001);last=ms;
@@ -1182,11 +1183,16 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   environment.refresh();
   const clock=setInterval(()=>{if(!state.period)day(0)},15000);
   window.addEventListener('resize',resize,{signal});window.addEventListener('blur',halt,{signal});
-  document.addEventListener('visibilitychange',()=>{halt();if(!state.period)day(0)},{signal});
+  let raf;
+  function start(){if(!raf&&!signal.aborted)raf=requestAnimationFrame(frame)}
+  document.addEventListener('visibilitychange',()=>{
+    halt();
+    if(document.hidden){cancelAnimationFrame(raf);raf=0}
+    else{last=performance.now();start()}
+    if(!state.period)day(0);
+  },{signal});
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;halt()},{signal});
   canvas.addEventListener('webglcontextrestored',()=>{contextLost=false;resize()},{signal});
-  let raf;
-  function start(){raf=requestAnimationFrame(frame)}
   function dispose(){
     controller.abort();unsubscribeEnvironment();environment.dispose();cancelAnimationFrame(raf);clearInterval(clock);halt();
     canvas.onpointerup=canvas.onpointercancel=canvas.onpointerdown=canvas.onpointermove=null;
