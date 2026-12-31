@@ -110,6 +110,35 @@ const islandCoast=(()=>{
     return h;
   }
 
+  const wind={value:0},storm={value:0},time={value:0},phase={value:0},ridges=[],trunks=[];
+  function breeze(t,uniforms){
+    phase.value+=max(0,t-time.value)*(.48+.53*uniforms.windScale.value);
+    time.value=t;
+    wind.value=uniforms.windScale.value;
+    storm.value=uniforms.rain.value;
+  }
+  // Break up the silhouette with sprays of several hundred leaves. The same
+  // cutout works on the camphors, the roadside groves and the hillside woods.
+  function canopy(T,span){
+    const mask=new Uint8Array(128*128*4);
+    for(let i=0;i<240;i++){
+      const angle=i*2.4,d=span(0,51),x=64+d*cos(angle),y=64+d*sin(angle);
+      const light=span(.46,.87)+.25*(y/64-.5);
+      for(let j=0;j<30;j++){
+        const u=floor(x+span(-10,10)),v=floor(y+span(-9,9));
+        const c=min(255,light*span(187,305));
+        for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+          if(a*a+b*b>5||u+a<0||u+a>127||v+b<0||v+b>127)continue;
+          const n=4*(u+a+(v+b)*128);
+          mask[n]=mask[n+1]=mask[n+2]=c;mask[n+3]=255;
+        }
+      }
+    }
+    const spray=new T.DataTexture(mask,128,128);
+    spray.magFilter=T.LinearFilter;spray.minFilter=T.LinearMipmapLinearFilter;
+    spray.generateMipmaps=spray.needsUpdate=true;
+    return spray;
+  }
   function build(T){
     const group=new T.Group(),tiles=new Map(),palette=new Map();
     let seed=74351;
@@ -124,11 +153,39 @@ const islandCoast=(()=>{
       group.add(obj);
       return obj;
     }
-    // Clipping two island-wide triangles can put the sea in front of the
-    // moon pond at eye level. Keep depth interpolation local to 1 km cells.
+    // A tile of crossing capillary ripples, sampled at several scales. Keep
+    // the broad swells independent of the moving texture and its repeats.
+    const pixels=new Uint8Array(256*256*4);
+    for(let i=0;i<65536;i++){
+      const x=(i%256)*PI/128,z=floor(i/256)*PI/128;
+      const wave=sin(x*5+z*2+1.8*sin(z*3-x*2))+.58*cos(x*8-z*4+sin(z*7));
+      const chop=sin(z*27+x*4+2*wave)+.61*cos(x*12-z*13+wave)+.41*sin(z*53+x*20);
+      pixels.set([128+75*wave,128+58*chop,rand()*255,255],i*4);
+    }
+    const grain=new T.DataTexture(pixels,256,256);
+    grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.generateMipmaps=grain.needsUpdate=true;
+    grain.magFilter=T.LinearFilter;grain.minFilter=T.LinearMipmapLinearFilter;
     const sea=mesh(new T.PlaneGeometry(3600,3600,72,72),new T.MeshLambertMaterial({color:0x619c9d}),'Sea');
     sea.rotation.x=-PI/2;
     sea.position.y=-.96;
+    sea.material.onBeforeCompile=s=>{
+      Object.assign(s.uniforms,{wind,storm,phase,grain:{value:grain}});
+      s.vertexShader='varying vec2 swell;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        swell=position.xy;`);
+      s.fragmentShader='varying vec2 swell;uniform sampler2D grain;uniform float phase,wind,storm;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        vec2 p=mat2(.92,.39,-.39,.92)*swell;
+        vec2 swellA=texture2D(grain,p*.029+phase*vec2(.016,-.011)).rg-.5;
+        vec2 swellB=texture2D(grain,p.yx*vec2(.057,.098)+phase*vec2(-.027,.018)+.025*swellA).rg-.5;
+        vec2 chop=texture2D(grain,p*vec2(.13,.18)-phase*vec2(.014,.035)+.022*swellB).rg-.5;
+        float facet=dot(swellA,vec2(.34,.53))+dot(swellB,vec2(.56,.71))+.45*chop.y;
+        float grazing=1.-abs(normalize(vViewPosition)*mat3(viewMatrix)).y;
+        float silver=smoothstep(.26,.63,facet+.13*chop.x+.11*swellB.y);
+        vec3 jade=mix(vec3(.042,.198,.216),vec3(.15,.443,.433),.47+swellA.x);
+        vec3 sky=vec3(.44,.64,.68);
+        diffuseColor.rgb=mix(jade,sky,clamp(pow(grazing,4.)*.78+facet*(.52+wind*.18),0.,1.));
+        diffuseColor.rgb+=silver*vec3(.81,.93,.82)*(1.-storm*.64);
+        diffuseColor.rgb*=1.-storm*.42;`);
+    };
 
     // Cut the water footprints before triangulation. World-space UVs keep grass
     // grain continuous even across the long triangles beside the canal.
@@ -141,13 +198,13 @@ const islandCoast=(()=>{
     lawn.setAttribute('uv',new T.Float32BufferAttribute(points.flatMap(([x,z])=>[x/64,z/64]),2));
     lawn.setIndex(faces.flatMap(([a,b,c])=>[a,c,b]));
     lawn.computeVertexNormals();
-    const pixels=new Uint8Array(256*256*4);
+    const grassPixels=new Uint8Array(256*256*4);
     for(let i=0;i<65536;i++){
       const x=(i%256)*PI/128,z=floor(i/256)*PI/128;
       const n=9*cos(x+sin(z*2))*sin(3*z+x)+5*sin(9*x+2*z)*cos(7*z)+17*(rand()-.5);
-      pixels.set([139+n,169+n,102+n*.7,255],i*4);
+      grassPixels.set([139+n,169+n,102+n*.7,255],i*4);
     }
-    const grass=new T.DataTexture(pixels,256,256);
+    const grass=new T.DataTexture(grassPixels,256,256);
     grass.wrapS=grass.wrapT=T.RepeatWrapping;
     grass.colorSpace=T.SRGBColorSpace;
     grass.generateMipmaps=true;
@@ -173,7 +230,7 @@ const islandCoast=(()=>{
       tri(batch,c,d,a,tint);
     }
     function ribbon(path,w,y,tint){
-      let left,right;
+      let left,right,along=0;
       const normals=path.slice(1).map(([x,z],i)=>{
         const [a,b]=path[i],length=hypot(x-a,z-b);
         return [(z-b)/length,(a-x)/length];
@@ -184,14 +241,20 @@ const islandCoast=(()=>{
         const [u,v]=normals[i]||(closed?normals[0]:normals.at(-1));
         const scale=w/max(.5,1+a*u+b*v),dx=(a+u)*scale,dz=(b+v)*scale;
         const l=[x+dx,y,z+dz],r=[x-dx,y,z-dz];
-        if(i)quad(tile(x,z),left,right,r,l,tint);
+        if(i){
+          const batch=tile(x,z),next=along+hypot(x-path[i-1][0],z-path[i-1][1]);
+          const uv=batch.uv??=[];
+          uv.push(w,along,-w,along,-w,next,-w,next,w,next,w,along);
+          quad(batch,left,right,r,l,tint);
+          along=next;
+        }
         left=l;right=r;
       });
     }
     roads.forEach((path,i)=>{
       const y=.028+.006*i;
-      ribbon(path,widths[i],y,0xb29972);
-      ribbon(path,widths[i]-.46,y+.003,i<3?0xdac49d:0xc9b287);
+      ribbon(path,widths[i],y,0xa59a7b);
+      ribbon(path,widths[i]-.46,y+.003,i?0x928e7e:0x797a73);
     });
     for(const o of sites){
       const end=ring.reduce((best,p)=>hypot(p[0]-o.x-o.dx,p[1]-o.z-o.dz)<hypot(best[0]-o.x-o.dx,best[1]-o.z-o.dz)?p:best);
@@ -215,8 +278,10 @@ const islandCoast=(()=>{
     function stem(batch,x,z,y,r,h,tint,n=5){
       join(batch,section(x,z,y,r,r,n,0),section(x,z,y+h,r*.78,r*.78,n,0),tint);
     }
-    // A narrow sand shelf, a dark undercut and a pale tide line.
+    // A gently shelving intertidal strip. Its intersection with the moving
+    // sea leaves a dark wet margin that widens on the ebb.
     const edge=outline.map(([x,z])=>[x,.018,z]);
+    const shallows=outline.map(([x,z])=>[x*1.0065,-1.12,z*1.0065]);
     const inset=outline.map(([x,z])=>{
       const s=.982+.009*rand();
       return [x*s,.018,z*s];
@@ -224,20 +289,20 @@ const islandCoast=(()=>{
     edge.forEach((p,i)=>{
       const j=(i+1)%edge.length,q=edge[j],batch=tile(p[0],p[2]);
       quad(batch,p,q,inset[j],inset[i],rand()<.5?0xdac898:0xd4c393);
-      quad(batch,p,q,[q[0],-1,q[2]],[p[0],-1,p[2]],0x988366);
+      quad(batch,p,q,shallows[j],shallows[i],0xb39f79);
     });
-    ribbon([...outline,outline[0]],2.6,-.78,0xa4d4c3);
 
-    const ridges=[[-640,-592,90,129,59],[-499,-661,98,82,63],[-382,-684,142,102,77],
+    const hills=[[-640,-592,90,129,59],[-499,-661,98,82,63],[-382,-684,142,102,77],
       [-336,-265,189,117,62],[-192,-310,186,132,84],[-110,-170,237,201,103],
       [48,-268,193,199,108],[193,-182,159,151,75],[327,-97,144,132,57],[475,-119,133,76,49],
       [-555,262,128,162,62],[-401,333,182,131,71],[-286,299,145,199,75],[-123,387,202,168,94],
       [67,413,190,175,63],[145,372,135,128,43],[476,339,108,101,48]];
-    slopes.clear();
-    for(const ridge of ridges){
+    slopes.clear();ridges.length=0;
+    for(const ridge of hills){
       const scale=setback(...ridge);
       if(scale<.12)continue;
       for(let i=2;i<5;i++)ridge[i]*=scale;
+      ridges.push(ridge);
       const [x,z,rx,rz,h]=ridge;
       const batch=tile(x,z),phase=rand()*PI;
       let base=section(x,z,-.3,rx,rz,17,phase,.22);
@@ -250,65 +315,115 @@ const islandCoast=(()=>{
       }
     }
     const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true});
-    function bake({xyz,rgb},name){
+    material.onBeforeCompile=s=>{
+      Object.assign(s.uniforms,{grain:{value:grain},phase,tide:{get value(){return sea.position.y}}});
+      s.vertexShader='varying vec2 lane;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        lane=uv;`);
+      s.fragmentShader='varying vec2 lane;uniform sampler2D grain;uniform float phase,tide;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        vec3 world=cameraPosition-vViewPosition*mat3(viewMatrix);
+        vec3 grit=texture2D(grain,world.xz*.18).rgb-.5;
+        diffuseColor.rgb*=1.+dot(grit,vec3(.16,.13,.38))+.19*(texture2D(grain,world.xz*.019).r-.5);
+        if(lane.y>0.){
+          float fade=1.-smoothstep(26.,95.,length(vViewPosition));
+          if(world.y>.024){
+            float track=abs(lane.x);
+            float line=1.-smoothstep(.042,.082,abs(track-(world.y<.033?3.58:2.61)));
+            line+=step(world.y,.033)*(1.-smoothstep(.045,.078,track))*(1.-smoothstep(2.8,3.,mod(lane.y,8.)));
+            diffuseColor.rgb*=.92+.38*grit.b+.14*smoothstep(0.,.56,abs(abs(track-1.85)-.82));
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.73,.56),fade*line*(.78+.4*grit.b));
+          }else{
+            vec2 joint=abs(fract(vec2(lane.x/.715+.5*mod(floor(lane.y/.48),2.),lane.y/.48))-.5);
+            diffuseColor.rgb*=1.-.29*fade*smoothstep(.47,.5,max(joint.x,joint.y));
+          }
+        }
+        if(world.y<.015){
+          float run=world.y-tide+.043*grit.g+.05*sin(phase*2.5+world.x*.38+world.z*.21+grit.x);
+          diffuseColor.rgb*=.58+.32*smoothstep(.04,.52,run);
+          diffuseColor.rgb+=vec3(.65,.75,.71)*(1.-smoothstep(.01,.081,abs(run-.052)))*(.7+.5*grit.b);
+        }`);
+    };
+    const spray=canopy(T,(a,b)=>a+rand()*(b-a));
+    const foliage=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:spray,alphaTest:.39});
+    foliage.onBeforeCompile=s=>{
+      Object.assign(s.uniforms,{wind,time});
+      s.vertexShader='uniform float wind,time;varying float leaf;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        leaf=step(.01,abs(uv.x-.5));
+        float gust=sin(position.z*.19+time*1.7)+.43*sin(position.x*.78+time*3.1);
+        transformed.x+=leaf*gust*.056*wind;
+        transformed.z+=leaf*.036*wind*sin(time*2.7+position.x*.67);`);
+      s.fragmentShader='varying float leaf;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+        vec4 spray=texture2D(map,vMapUv);
+        diffuseColor*=mix(vec4(1.),vec4(spray.rgb*(1.05+.53*vMapUv.y),spray.a),leaf);`)
+        .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+          normal=mix(normal,mat3(viewMatrix)*normalize(vec3(.12,1.,.15)),leaf);`);
+    };
+    function bake({xyz,rgb,uv=[]},name,mat=material){
       const geo=new T.BufferGeometry();
+      const texels=new Float32Array(xyz.length/3*2);
+      texels.set(uv);
+      geo.setAttribute('uv',new T.BufferAttribute(texels,2));
       geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
       geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
       geo.computeVertexNormals();
       geo.computeBoundingSphere();
-      return mesh(geo,material,name);
+      return mesh(geo,mat,name);
     }
     for(const batch of tiles.values())bake(batch,'Coast tile');
     tiles.clear();
 
     // Each square has its own seed. Trading a row of squares at the fog edge
     // keeps the memory budget independent of the length of the drive.
-    const size=96,groves=new Map();
+    const size=96,groves=new Map(),seeds=new Map();
     const broad=[0x506c47,0x70834b,0x375e49,0x819057,0x597b51,0xab8146];
     function crown(batch,x,z,y,r,h,tint){
-      const rim=section(x,z,y,r,r*.87,7,rand()*PI,.28);
-      const peak=[x+.12*r,y+h,z];
-      rim.forEach((p,i)=>{
-        const q=rim[(i+1)%rim.length];
-        tri(batch,p,peak,q,tint);
-        tri(batch,p,q,[x,y-.32*r,z],tint);
-      });
+      const angle=rand()*PI;
+      for(let i=0;i<3;i++){
+        const a=angle+i*PI/3,u=r*cos(a),v=r*sin(a),d=.23*sin(a*3);
+        quad(batch,[x-u,y-.5*h,z-v],[x+u,y-.5*h,z+v],
+          [x+u-d*v,y+.86*h,z+v+d*u],[x-u-d*v,y+.86*h,z-v+d*u],tint);
+        batch.uv.push(0,0,1,0,1,1,1,1,0,1,0,0);
+      }
     }
-    function plant(a,b){
+    // Survey trunks once so an off-camera walker or a restored save sees
+    // exactly the same obstacles as a visitor standing among the trees.
+    trunks.length=0;
+    for(let a=-9;a<=8;a++)for(let b=-10;b<=9;b++){
       seed=Math.imul(a,73856093)^Math.imul(b,19349663)^74351;
-      const grove={xyz:[],rgb:[]};
       for(let i=0;i<72;i++){
         const x=(a+rand())*size,z=(b+rand())*size;
-        if((abs(x+670)<64&&abs(z)<45)||!inside(x,z)||road(x,z,4))continue;
+        if((abs(x+670)<64&&abs(z)<45)||!inside(x,z)||!inside(x*1.023,z*1.023)||road(x,z,4))continue;
         if(sites.some(o=>abs(x-o.x)<o.rx&&abs(z-o.z)<o.rz||
           abs(x-o.x-o.dx)<12&&z>o.z&&z<o.z+100))continue;
         const density=sin(x*.026+sin(z*.043))+cos(z*.032+x*.013)+.54*sin(x*.081-z*.058);
         if(density<rand()*1.5-.64&&!road(x,z,15))continue;
-        const h=4.5+rand()*7,base=grove.xyz.length;
-        if(x<-320&&abs(z)<265&&density>1){
-          for(let j=0;j<4;j++){
-            const u=x+rand()*4-2,v=z+rand()*4-2,k=h*(.65+.5*rand());
-            stem(grove,u,v,0,.11,k,0x829349,4);
-            crown(grove,u,v,k*.7,1.32,1.6,0x607745);
-            crown(grove,u,v,k*.94,1,1.45,0x86984c);
-          }
-        }else if(z< -350||density>1.1){
-          stem(grove,x,z,0,.26,h*.72,0x73563d);
-          for(let j=0;j<3;j++)crown(grove,x,z,h*(.31+.2*j),h*(.26-.05*j),h*.4,[0x294e42,0x34624e,0x557b59][j]);
-        }else{
-          stem(grove,x,z,0,.36,h*.69,0x674736);
-          const tint=broad[floor(rand()*broad.length)];
-          for(let j=0;j<5;j++){
-            const t=j*2.4,spread=j?1.2+rand()*1.8:0;
-            crown(grove,x+cos(t)*spread,z+sin(t)*spread,h*(j?.44+rand()*.23:.73),h*.25,h*.28,tint);
-          }
+        const h=4.5+rand()*7,bamboo=x<-320&&abs(z)<265&&density>1;
+        const pine=z< -350||density>1.1,r=bamboo?.078:pine?.21:.28;
+        for(let j=0;j<(bamboo?4:1);j++){
+          const u=j?x+rand()*3-1.5:x,v=j?z+rand()*3-1.5:z;
+          trunks.push([u,v,r]);
+          index(seeds,cell(a,b),[u,v,r,h*(.85+.3*rand()),bamboo,pine]);
         }
-        if(rand()<.54)crown(grove,x+1,z+1,.54,1.55,1.1,0x697e4d);
-        const y=elevation(x,z);
-        if(y)for(let j=base+1;j<grove.xyz.length;j+=3)grove.xyz[j]+=y;
       }
-      if(!grove.xyz.length)return null;
-      const tree=bake(grove,'Grove');tree.castShadow=tree.receiveShadow=true;
+    }
+    function plant(a,b){
+      const planting=seeds.get(cell(a,b));
+      if(!planting)return null;
+      seed=Math.imul(a,73856093)^Math.imul(b,19349663)^4133;
+      const grove={xyz:[],rgb:[],uv:[]};
+      for(const [x,z,r,h,bamboo,pine] of planting){
+        const y=elevation(x,z);
+        stem(grove,x,z,y-.35,r,h*.89+.35,bamboo?0x738248:0x614837);
+        while(grove.uv.length<grove.xyz.length/3*2)grove.uv.push(.5,.5);
+        const tint=broad[floor(rand()*broad.length)],count=bamboo?3:5;
+        for(let j=0;j<count;j++){
+          const t=j*2.4+h,f=j/(count-1),spread=(1-f)*(pine?.065:.13)*h;
+          const w=bamboo?1.36:h*(pine?.31-.18*f:.27-.05*f);
+          const tone=bamboo?0x78954b:pine?[0x295644,0x396348,0x456c45,0x517756,0x557e56][j]:tint;
+          crown(grove,x+cos(t)*spread,z+sin(t)*spread,y+h*(.42+.45*f),w,h*(bamboo?.25:pine?.29:.36),tone);
+        }
+        if(rand()<.62)crown(grove,x+.6,z+.4,y+.4,1.45,1.12,0x697e4d);
+      }
+      const tree=bake(grove,'Grove',foliage);tree.castShadow=tree.receiveShadow=true;
       return tree;
     }
     group.populate=(x,z,far=70)=>{
@@ -327,5 +442,5 @@ const islandCoast=(()=>{
     };
     return group;
   }
-  return {outline,roads,sites,bounds,land,road,elevation,build};
+  return {outline,roads,sites,ridges,trunks,bounds,land,road,elevation,build,breeze,wind,time,canopy};
 })();

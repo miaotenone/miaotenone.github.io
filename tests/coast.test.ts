@@ -54,6 +54,25 @@ test('the headland supports the whole stone and walkers slide around both ends',
   assert.ok(!places.atStone(x+16,z+38,1));
 });
 
+test('the public beach is clear of trunks and the pine line has passable gaps between the trees', () => {
+  const T=runInNewContext(`${source('three.min')}\nTHREE`);
+  const world=coast.build(T);
+  world.populate(790,0,160);
+  const trees=world.children.filter((o:any)=>o.name==='Grove');
+  const ray=new T.Raycaster(new T.Vector3(0,18,0),new T.Vector3(0,-1,0),0,18);
+  for(let x=787;x<=794;x+=.5)for(let z=-6;z<=6;z+=.5){
+    ray.ray.origin.set(x,18,z);
+    assert.ok(!ray.intersectObjects(trees).length,`canopy on the wet beach: ${x},${z}`);
+  }
+  const trunks=coast.trunks.filter(([x,z]:number[])=>x>690 && Math.abs(z)<80);
+  assert.ok(trunks.length>10);
+  for(const [x,z,r] of trunks){
+    assert.ok(r>0 && r<.6 && !coast.road(x,z,r+1));
+    ray.ray.origin.set(x,18,z);
+    assert.ok(ray.intersectObjects(trees).length,`invisible collision at ${x},${z}`);
+  }
+});
+
 test('hills support the camera on the rendered surface and keep the roads and landings level', () => {
   const T=runInNewContext(`${source('three.min')}\nTHREE`);
   const world=coast.build(T);
@@ -63,6 +82,10 @@ test('hills support the camera on the rendered surface and keep the roads and la
     return ray.intersectObject(world,true)[0]?.point.y ?? -Infinity;
   }
   assert.ok(height(960,0)<0);
+  // The tide reaches a sloping strip of sand instead of meeting a vertical
+  // wall. Check the actual triangles at the east beach, below the high mark.
+  const shelf = [795,796,797,798,799].map(x=>height(x,0));
+  assert.ok(shelf[0]>-.12 && shelf[4]<-.73 && shelf[2]<-.2 && shelf[2]>-.66, `shore: ${shelf}`);
   const hill=height(-110,-170);
   assert.ok(hill>30 && Math.abs(coast.elevation(-110,-170)-hill)<.01);
   for (const path of coast.roads) for (const [x,z] of path) assert.equal(coast.elevation(x,z),0);

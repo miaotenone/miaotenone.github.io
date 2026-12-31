@@ -12,7 +12,7 @@ const document = {createElement: () => ({getContext: () => ({
   fillRect() {}, strokeRect() {}, fillText(text:string) { inscriptions.push(text); }, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
   createLinearGradient: () => ({addColorStop() {}}), createRadialGradient: () => ({addColorStop() {}}),
 })})};
-const scripts = ['former','dong-banks','north-court','landscapes'].map(file => asset(`${file}.js`));
+const scripts = ['coast','former','dong-banks','north-court','landscapes'].map(file => asset(`${file}.js`));
 const portrait = runInNewContext(scripts.map(file => readFileSync(file,'utf8')).join('\n') +
   '\n globalThis.islandPortrait', {document, window:{}});
 
@@ -88,6 +88,8 @@ test('Orange Isle: the 32 m carving stays in place through a late upgrade and an
   await site.ready;
   assert.equal(statue.geometry===original,true,'do not change silhouette in front of a visitor');
   site.update(14,0,380);
+  assert.equal(statue.geometry===original,true,'still inside the clear weather horizon');
+  site.update(15,0,490);
   site.root.updateMatrixWorld(true);
   assert.equal(statue.geometry,geo);
   assert.ok(Math.abs(initialWidth-headSpan())<1.5,`fallback head spans ${initialWidth} m`);

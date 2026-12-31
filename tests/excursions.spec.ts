@@ -1,0 +1,262 @@
+import {test,expect} from '@playwright/test';
+import {stubLiveEnvironment} from './live-environment-stub';
+
+test.use({viewport:{width:640,height:420},launchOptions:{executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']}});
+
+test.beforeEach(async ({page})=>{
+  await stubLiveEnvironment(page);
+  await page.route('**/island-drive.js',async route=>{
+    const response=await route.fetch();
+    const source=(await response.text()).replace('function physical(dt)',
+      'window.stepTrip = dt=>{physical(dt);restorePose()}; function physical(dt)');
+    await route.fulfill({response,body:source+`
+      const drive=driveIsland;
+      driveIsland=(...args)=>{
+        const light=printLight;
+        printLight=(...opts)=>{
+          window.world=opts[1];window.eye=opts[2];
+          return window.lighting=light(...opts);
+        };
+        return window.trip=drive(...args);
+      };
+    `});
+  });
+  await page.goto('./island/?walk&time=dawn');
+  await expect(page.locator('body')).not.toHaveClass(/loading|still/,{timeout:90000});
+});
+
+test('the real steering and collision model completes the ring road past all four landmarks',async({page})=>{
+  const outing=await page.evaluate(()=>{
+    const {trip,stepTrip}=window as any;
+    trip.travel('tour');
+    const s=trip.state,near=new Set<string>();
+    for(let i=0;i<60000&&s.tour;i++){
+      stepTrip(1/64);
+      for(const stop of trip.outer.islands){
+        if(Math.hypot(stop.x-s.x,stop.z-s.z)<110)near.add(stop.id);
+      }
+    }
+    return {sights:[...near],done:!s.tour,form:s.form,x:s.x,z:s.z};
+  });
+  expect(outing.sights).toEqual(['pagoda','orange','terraces','former']);
+  expect(outing.done).toBe(true);
+  expect(outing.form).toBe('car');
+  expect(Math.hypot(outing.x+670,outing.z-48)).toBeLessThan(3);
+});
+
+test('visitors can climb the pagoda stairs, resume on a tread and stop at the tower',async({page})=>{
+  const result=await page.evaluate(async()=>{
+    const {trip,stepTrip}=window as any;
+    trip.travel('pagoda');
+    trip.setMode('first');
+    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+    trip.key('w',true);
+    for(let i=0;i<780;i++)stepTrip(1/64);
+    trip.key('w',false);
+    const step=trip.snapshot();
+    trip.travel('home');
+    const resumed=trip.restore(step);
+    trip.key('w',true);
+    for(let i=0;i<900;i++)stepTrip(1/64);
+    const summit=trip.snapshot();
+    trip.key('w',false);
+    return {resumed,step:step.level,top:summit.level,z:summit.z};
+  });
+  expect(result.step).toBeGreaterThan(5);
+  expect(result.step).toBeLessThan(9);
+  expect(result.resumed).toBe(true);
+  expect(result.top).toBeCloseTo(13.6,0);
+  expect(result.z).toBeGreaterThan(-477);
+  expect(result.z).toBeLessThan(-470);
+});
+
+test('the terrace landing looks down across the water surfaces and keeps the farmer rows in view',async({page})=>{
+  const view=await page.evaluate(async()=>{
+    const {trip,eye,world}=window as any;
+    trip.travel('terraces');
+    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+    const water=world.getObjectByName('梯田水面');
+    const vertices=water.geometry.attributes.position;
+    const point=eye.position.clone();
+    const rows=new Set<number>();
+    for(let i=0;i<vertices.count;i++){
+      point.fromBufferAttribute(vertices,i).applyMatrix4(water.matrixWorld);
+      const level=point.y;
+      if(level>=eye.position.y)continue;
+      point.project(eye);
+      if(Math.abs(point.x)<.9&&Math.abs(point.y)<.85)rows.add(Math.round(level));
+    }
+    return rows.size;
+  });
+  expect(view).toBeGreaterThan(19);
+});
+
+test('photography holds the walker still but the waves keep moving',async({page})=>{
+  const result=await page.evaluate(async()=>{
+    const {trip,world}=window as any;
+    const sea=world.getObjectByName('Sea');
+    trip.travel('beach');trip.day(2);trip.weather('clear');trip.setMode('first');
+    const frames=async(n:number)=>{while(n--)await new Promise(requestAnimationFrame)};
+    await frames(3);
+    trip.setMode('photo');
+    const sample=()=>{
+      const canvas=document.createElement('canvas');canvas.width=320;canvas.height=210;
+      const ctx=canvas.getContext('2d')!;
+      ctx.drawImage(document.querySelector('#sea') as HTMLCanvasElement,0,0,320,210);
+      return ctx.getImageData(40,116,240,40).data;
+    };
+    const pose=trip.snapshot();
+    await frames(2);
+    const before=sample();
+    await frames(5);
+    const after=sample();
+    let changed=0;
+    for(let i=1;i<before.length;i+=4)if(Math.abs(after[i]-before[i])>3)changed++;
+    return {changed,pose,after:trip.snapshot(),sea:sea.visible,level:sea.position.y,tide:trip.environment.sample().tide.gauge};
+  });
+  expect(result.sea).toBe(true);
+  expect(result.level).toBeCloseTo(result.tide,2);
+  expect(result.after).toEqual(result.pose);
+  expect(result.changed).toBeGreaterThan(180);
+});
+
+test('a breeze moves the camphor foliage beside the front gate',async ({page})=>{
+  const changed=await page.evaluate(()=>{
+    const {trip,eye,lighting,world}=window as any;
+    trip.day(2);
+    lighting.set(12,undefined,{wind:40,cloud:0});
+    eye.position.set(-677.9,5,24);eye.lookAt(-677.9,5,17);
+    // Isolate wind from moving sky, character and weather overlays.
+    const garden=world.getObjectByName('大鱼之家');
+    world.traverse((o:any)=>{if(o.isMesh&&o.parent!==garden)o.visible=false});
+    const canvas=lighting.renderer.domElement,gl=lighting.renderer.getContext();
+    const frame=(t:number)=>{
+      islandCoast.breeze(t,lighting.uniforms);
+      lighting.render();
+      const data=new Uint8Array(320*200*4);
+      gl.readPixels(canvas.width/2-160,canvas.height/2-100,320,200,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      return data;
+    };
+    const a=frame(1),b=frame(1.9);
+    let n=0;
+    for(let i=1;i<a.length;i+=4)if(Math.abs(a[i]-b[i])>12)n++;
+    return n;
+  });
+  expect(changed).toBeGreaterThan(200);
+});
+
+test('the atlas offers only four outings and home; selecting a pin waits for confirmation',async ({page})=>{
+  await page.keyboard.press('m');
+  await page.locator('button[data-scale=coast]').click();
+  const pins=page.locator('.estate-chart button[data-stop]');
+  expect((await pins.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-stop')))).sort()).toEqual(['former','home','orange','pagoda','terraces']);
+  await page.locator('.estate-chart [data-stop=pagoda]').click();
+  await expect(page.locator('#location')).toHaveText('大鱼之家');
+  await page.locator('[data-travel]').click();
+  await expect(page.locator('#location')).toHaveText('延安宝塔');
+  await expect(page.locator('#letter')).toBeHidden();
+});
+
+test('all four landscape searches show a local photograph and a working landing',async({page})=>{
+  const failed:string[]=[];
+  page.on('response',response=>{if(response.status()>=400)failed.push(response.url())});
+  for(const [query,name] of [['元阳','红河哈尼梯田'],['陕西','延安宝塔'],['上屋场','故居'],['湘江','橘子洲头']]){
+    await page.locator('#search').dispatchEvent('click');
+    await page.locator('#paper input').fill(query);
+    const row=page.locator('#results .mail').filter({hasText:name}).filter({hasText:'地点'});
+    await expect(row).toBeVisible();
+    await row.locator('img').evaluate(img=>(img as HTMLImageElement).decode());
+    await row.click();
+    await expect(page.locator('#location')).toHaveText(name);
+    await expect(page.locator('#letter')).toBeHidden();
+    expect(await page.evaluate(()=>{
+      const {trip}=window as any;
+      return trip.restore(trip.snapshot());
+    })).toBe(true);
+  }
+  expect(failed).toEqual([]);
+});
+
+test('approaching from 185 metres submits the same pagoda geometry as the close-up, without more downloads',async ({page})=>{
+  const downloads:string[]=[];
+  page.on('request',r=>{if(/\.(?:js|glb)$/.test(r.url()))downloads.push(r.url())});
+  const views=await page.evaluate(async()=>{
+    const {world,eye,trip}=window as any;
+    const site=trip.outer.islands.find((s:any)=>s.id==='pagoda');
+    if(!site)return [];
+    const seen=new Set();
+    const group=world.getObjectByName('pagoda');
+    group.traverse((m:any)=>{if(m.isMesh)m.onAfterRender=()=>seen.add(m.uuid)});
+    const results=[];
+    trip.setMode('photo');
+    for(const distance of [185,130,85,65]){
+      eye.position.set(site.x,4,site.z+distance);
+      seen.clear();
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+      results.push([...seen]);
+    }
+    return results;
+  });
+  expect(views).toHaveLength(4);
+  expect(views[0].length).toBeGreaterThan(0);
+  expect(views[0].some(id=>views[3].includes(id))).toBe(true);
+  expect(downloads).toEqual([]);
+});
+
+test('the garden roofs reach the clear-weather lens before 350 metres',async ({page})=>{
+  const horizon=await page.evaluate(async()=>{
+    const {trip,world,eye}=window as any;
+    trip.day(2);trip.weather('clear');trip.setMode('photo');
+    eye.position.set(-670,32,350);
+    const garden=world.getObjectByName('大鱼之家');
+    let far=0;
+    garden.traverse((mesh:any)=>{
+      if(mesh.isInstancedMesh&&mesh.boundingBox.max.y>5&&mesh.boundingBox.min.z<0)
+        mesh.onAfterRender=(_:any,scene:any,camera:any)=>{if(camera===eye)far=camera.far};
+    });
+    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+    return Math.min(world.fog.far,far);
+  });
+  expect(horizon).toBeGreaterThan(395);
+});
+
+test('fixed light still allows a storm preview and returning to live weather',async ({page})=>{
+  await page.locator('#clock').click();
+  await expect(page.locator('#weather')).toBeVisible({timeout:5000});
+  await page.locator('#weather').selectOption('rain');
+  await expect(page.locator('#climate')).toContainText('模拟');
+  const sky=()=>page.evaluate(()=>{
+    const {lighting,trip}=window as any;
+    return {rain:lighting.uniforms.rain.value,period:trip.state.period};
+  });
+  expect((await sky()).rain).toBeGreaterThan(.6);
+  expect((await sky()).period).toBe(1);
+  await page.locator('#weather').selectOption('live');
+  await expect(page.locator('#climate')).toContainText('长沙');
+  expect((await sky()).rain).toBe(0);
+});
+
+test('a reader returning from the old Orange Isle resumes on the new landing with the same lens',async ({page})=>{
+  const restored=await page.evaluate(()=>{
+    const {trip}=window as any;
+    const old={...trip.snapshot(),x:130,z:-85,version:3,mode:'first',view:0,period:3,
+      van:{x:23.1,z:5.6,yaw:-.42},bank:{x:130,z:-85,yaw:0}};
+    if(!trip.restore(old))return null;
+    const next=trip.snapshot();
+    return {area:trip.outer.region(next.x,next.z),mode:next.mode,period:next.period,valid:trip.restore(next)};
+  });
+  expect(restored).toEqual({area:'orange',mode:'first',period:3,valid:true});
+});
+
+test('legacy garden arrivals face their new activities, preserving a manual pan',async ({page})=>{
+  const arrivals=await page.evaluate(()=>{
+    const {trip}=window as any;
+    const base={...trip.snapshot(),version:3,mode:'first',view:1,dx:.15};
+    return [[-668,41.5,-.49],[-746,15,-Math.PI/2],[-666,76.6,0],[-693,0,-Math.PI/2]].map(([x,z,yaw])=>{
+      if(!trip.restore({...base,x,z,yaw,trackYaw:yaw}))return null;
+      const s=trip.snapshot();
+      return [trip.estate.address(s),Math.round((s.trackYaw+s.dx)*100)];
+    });
+  });
+  expect(arrivals).toEqual([['hall',15],['dock',172],['bike',-142],['library',211]]);
+});

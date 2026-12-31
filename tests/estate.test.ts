@@ -402,3 +402,9 @@ test('only the sleeping cat can be stroked, not the empty cushion or the put-awa
   assert.ok(!pick(centre.clone().add(lure)), 'the hidden feather wakes Xiaoju');
   assert.ok(!pick(centre.clone().add(new T.Vector3(-.34,0,.24))), 'empty silk wakes Xiaoju');
 });
+test('rain stops under veranda tiles and the gate hood but reaches the moon pond', () => {
+  const roofs=estate.shelters||estate.buildings;
+  const dry=(x:number,z:number)=>roofs.some((r:any)=>Math.abs(x-r.x)<r.w/2 && Math.abs(z-r.z)<r.d/2 && r.h>2);
+  for(const [x,z] of [[0,13],[-7.7,4],[7.7,-1],[0,-6],[-5,-13]])assert.ok(dry(x,z),`rain at ${x},${z}`);
+  for(const [x,z] of [[0,3],[3,1],[1,8],[0,17]])assert.ok(!dry(x,z),`missing rain at ${x},${z}`);
+});

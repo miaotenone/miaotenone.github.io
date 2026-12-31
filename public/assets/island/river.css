@@ -24,6 +24,8 @@
 #hud #times{max-height:calc(100dvh - var(--edge) - 89px);overflow:auto}
 #hud #times #quality{margin-top:4px;border-top:1px solid #ae773a6b}
 #hud #times #quality small{font-weight:650;opacity:1}
+#hud #times label{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 9px;font-size:13px;font-weight:700}
+#weather{font:inherit;background:#fff9ed;color:var(--ink);padding:5px 2px;border:1px solid #a69065;border-radius:4px}
 #hud #shelf{gap:0;padding:0 4px}#hud #shelf button{position:relative;color:inherit;border-radius:4px;font-weight:500;letter-spacing:.08em}
 #shelf button+button:before{content:'';position:absolute;left:0;top:32%;height:36%;border-left:1px solid #f0d39440}
 #hud .tools>button{color:inherit;border:0;border-radius:4px;background:none}
@@ -117,7 +119,7 @@ body:not(.blogging) #paper:has(.drink-swap) p{line-height:1.65}
 dialog:has(.prints){width:min(900px,94vw);max-height:93dvh}
 #paper:has(.prints){padding:21px clamp(15px,2.5vw,35px) 26px}
 #paper:has(.prints) h2{font:700 26px/1.35 KaiTi,STKaiti,serif;letter-spacing:.14em}
-  #paper:has(.prints) h2:after{content:'十三景';display:inline-block;background:#ae3c2b;letter-spacing:.1em;color:#fff3d1;font:600 13px/1.3 KaiTi,serif;padding:4px;margin-left:12px;border:3px double #fff5d7;rotate:-4deg;vertical-align:middle}
+#paper:has(.prints) h2:after{content:'岛记';display:inline-block;background:#ae3c2b;letter-spacing:.1em;color:#fff3d1;font:600 13px/1.3 KaiTi,serif;padding:4px;margin-left:12px;border:3px double #fff5d7;rotate:-4deg;vertical-align:middle}
 .prints{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 19px}
 .prints button,.prints button:nth-child(even){position:relative;transform:none;padding:0 0 10px;background:#fffdf5;border:1px solid #c5b18b;box-shadow:0 3px 6px #77512413;overflow:hidden}
 .prints img{aspect-ratio:1.84;margin:0 0 9px}

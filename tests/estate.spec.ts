@@ -53,25 +53,25 @@ test('library arrival faces the books on the first frame and returns to the same
   await expect(page.locator('#exitPhoto')).toBeVisible();
 });
 
-test('a failed lake download leaves the manor playable and a retry can travel', async ({ page }) => {
-  await page.route('**/cove.js', route => route.abort(), { times: 1 });
+test('an unavailable detailed sculpture leaves the house and Orange Isle accessible', async ({ page }) => {
+  let attempts=0;
+  await page.route('**/orange-isle.glb', route => {attempts++;return route.abort()});
   await page.goto('./island/?walk');
   await expect(page.locator('body')).not.toHaveClass(/loading|still/, { timeout: 90000 });
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await page.keyboard.press('m');
-    await page.locator('button[data-scale=coast]').click();
-    await page.locator('[data-stop="orange"]').first().click();
-    await expect(page.locator('#location')).toHaveText('大鱼之家');
-    await page.locator('[data-travel]').click();
-    if (attempt === 0) await expect(page.locator('#toast')).toContainText('重试');
-  }
+  expect(attempts).toBe(1);
+  await page.keyboard.press('m');
+  await page.locator('button[data-scale=coast]').click();
+  await page.locator('[data-stop="orange"]').first().click();
+  await expect(page.locator('#location')).toHaveText('大鱼之家');
+  await page.locator('[data-travel]').click();
   await expect(page.locator('#location')).toHaveText('橘子洲头', { timeout: 60000 });
+  expect(attempts).toBe(1);
 });
 
-test('the lake tour starts at the posthouse and R returns on foot to the manor', async ({ page }) => {
+test('the old tour link starts a coastal drive and R returns on foot to the court', async ({ page }) => {
   await page.goto('./island/?walk&stop=north');
   await expect(page.locator('#tour')).toBeVisible({ timeout: 90000 });
-  await expect(page.locator('#location')).toHaveText('湖心驿站');
+  await expect(page.locator('body')).toHaveAttribute('data-form', 'car');
   await page.locator('#tour').click();
   await expect(page.locator('#tour')).toBeHidden();
   await expect(page.locator('body')).toHaveAttribute('data-form', 'car');

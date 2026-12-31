@@ -37,7 +37,7 @@ function printLight(T,scene,camera,canvas,signal){
   // Share the estate survey between falling drops and the surfaces they hit.
   // Only roofs within reach of the weather volume need testing on the GPU.
   const estate=typeof islandEstate==='undefined'?null:islandEstate;
-  const buildings=estate?.buildings||[],capacity=Math.max(1,buildings.length);
+  const buildings=estate?.shelters||estate?.buildings||[],capacity=Math.max(1,buildings.length);
   const roofs={value:Array.from({length:capacity},()=>new T.Vector4())};
   const heights={value:new Float32Array(capacity)},roofCount={value:0};
   function nearbyRoofs(eye){
@@ -202,7 +202,7 @@ function printLight(T,scene,camera,canvas,signal){
     }
     vec3 weather(vec3 c,float z){
       // Unproject the visible surface, including custom rock, water and
-      // bridge shaders. No extra scene traversal or material replacements.
+      // garden shaders. No extra scene traversal or material replacements.
       vec3 ray=mat3(eyeWorld)*vec3((v*2.-1.)*sight,-1.);
       vec3 p=eyeWorld[3].xyz+ray*z;
       vec3 n=cross(dFdx(p),dFdy(p));
@@ -210,6 +210,7 @@ function printLight(T,scene,camera,canvas,signal){
       if(z>=clip.y-.01)return c;
       float range=length(ray)*z;
       float clear=1.-smoothstep(30.,42.,range);
+      float cover=1.-smoothstep(85.,145.,range);
       bool covered=clear>0.&&sheltered(p);
       if(cloudCover>.01&&range<90.&&!covered){
         vec2 q=(p.xz-drift*.83)*.054;
@@ -217,29 +218,33 @@ function printLight(T,scene,camera,canvas,signal){
         float shade=smoothstep(.85-.75*cloudCover,1.2-.67*cloudCover,bank);
         c*=1.-shade*(1.-smoothstep(60.,90.,range))*.35*(1.-.67*night)*min(1.,cloudCover*3.);
       }
-      if(max(rain,snow)>.01&&up>.74&&clear>0.&&!covered){
-        float facing=clear*smoothstep(.74,.98,up);
-        float grain=.61*wash(p.xz*1.35)+.24*wash(p.xz*6.4)+.15*wash(p.xz*26.);
-        // Below grade the sea and tide pools already have their own specular
-        // response: add impacts, but don't paint snow or puddles onto water.
-        float ground=smoothstep(-.13,-.04,p.y);
-        if(rain>.01){
+      if(max(rain*clear,snow*cover)>.01&&up>.74&&!covered){
+        float facing=smoothstep(.74,.98,up);
+        float grain=.61*wash(p.xz*1.35)+.195;
+        if(clear>0.)grain+=clear*(.24*wash(p.xz*6.4)+.15*wash(p.xz*26.)-.195);
+        // Water has its own specular response, even high on a hillside.
+        float ground=step(.76,texture2D(tex,v).a)*smoothstep(-.13,-.04,p.y);
+        if(rain*clear>.01){
+          // On the open ground the olive lawn absorbs water. Glazed tiles and
+          // stone stay specular; compare chroma before adding any highlights.
+          float lawn=(1.-smoothstep(.006,.016,abs(p.y)))*smoothstep(.05,.24,(c.g-max(c.r,c.b))/max(.001,c.g));
           float pool=smoothstep(.32,.68,grain);
           float angle=1.-clamp(-normalize(ray).y,0.,1.);
           float drops=impact(p.xz,range*texel.y*sight.y*2.);
           vec3 wet=c;
-          if(ground>0.){
-            float sheen=(.48+.52*pool)*(.056+.77*angle*angle);
+          if(ground>0.&&lawn<.99){
+            float sheen=(.32+.57*pool)*(.05+.67*angle*angle);
             vec3 image=reflection(ray,z,grain-.5+drops);
             wet=mix(c,mix(c*.52,image,sheen),ground);
           }
           wet+=vec3(.59,.72,.86)*drops*(1.-.56*night)*(1.-smoothstep(10.,24.,range));
-          c=mix(c,wet,facing*rain);
+          wet=mix(wet,c*(.54+.18*grain),lawn);
+          c=mix(c,wet,facing*rain*clear);
         }
         if(snow>.01){
           float dust=smoothstep(.44-.37*snow,.86-.37*snow,grain);
           vec3 powder=mist*(.9+.46*grain)+.53*c;
-          c=mix(c,powder,.87*snow*dust*facing*ground);
+          c=mix(c,powder,.87*snow*dust*facing*ground*cover);
         }
       }
       // Depth extinction also reaches water meshes that don't use Three fog.
@@ -367,12 +372,12 @@ function printLight(T,scene,camera,canvas,signal){
         // Two scales of wind-sheared cloud, anchored to the panorama. The
         // domain bends with elevation; fine curls drift past the slower layer.
         vec2 p=vec2(atan(d.x,d.z),y);
-        vec2 q=vec2((d.x-.21*d.z)*7.2+wind,y*42.+1.82*d.z+.31*sin(d.x*10.));
+        vec2 q=d.xz*(5.8/max(.24,y+.18))+vec2(wind,.23*wind);
         q.y+=1.38*(wash(q*vec2(.74,.30))-.5)+.36*(wash(q*vec2(2.,.88))-.5);
         q.x+=1.7*wash(vec2(side*12.,y*23.+wind));
         float vapor=.41*wash(q)+.29*wash(q*2.27+vec2(.37*wind,2.73))+.185*wash(q*4.75)+.115*wash(q*10.5);
         if(ultra>.5)vapor+=.036*(wash(q*19.8)-.5);
-        float veil=smoothstep(.53-.34*cloudCover,.76-.23*cloudCover,vapor)*smoothstep(.014,.105,y)*(1.-.71*exp(-r*13.));
+        float veil=smoothstep(.57-.38*cloudCover,.82-.29*cloudCover,vapor)*smoothstep(.014,.105,y)*(1.-.71*exp(-r*13.));
         float gilded=1.-smoothstep(.495,.707,vapor);
         vec3 cloud=mix(vec3(1.08,1.11,1.06),mix(vec3(.41,.105,.086),vec3(1.72,.77,.188),gilded),fire);
         cloud=mix(cloud,vec3(.083,.128,.197),moon);
@@ -610,7 +615,7 @@ function printLight(T,scene,camera,canvas,signal){
       afterglow.value=clamp(env.afterglow??0);
       const elevation=(env.sun.elevation??0)*Math.PI/180,azimuth=(env.sun.azimuth??180)*Math.PI/180;
       const level=Math.cos(elevation);
-      sun.value.set(Math.sin(azimuth)*level,Math.sin(elevation),Math.cos(azimuth)*level).normalize();
+      sun.value.set(Math.sin(azimuth)*level,Math.sin(elevation),-Math.cos(azimuth)*level).normalize();
     }else{
       const u=Math.abs(12.01-h);
       n=night.value=clamp((u-5.04)/2.44);m=dusk.value=clamp(1-Math.abs(u-5.82)/2.25);
@@ -725,5 +730,5 @@ function printLight(T,scene,camera,canvas,signal){
     key.target.position.set(x,0,z);
   }
   resize();return {render,set,applyQuality,get low(){return low},resize,renderer,follow,sun,mistStart,mountains:sky.material.uniforms.nearInk,setRiver(draw){reflect=draw},
-    uniforms:{night,dusk,dawn,sun,afterglow,cloudCover,rain,snow,fog,windScale,starVisibility,mistStart}};
+    uniforms:{seconds,night,dusk,dawn,sun,afterglow,cloudCover,rain,snow,fog,windScale,starVisibility,mistStart}};
 }

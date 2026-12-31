@@ -41,23 +41,7 @@ function islandPortrait(T,id,loadMonument){
   const stoneMat=finish('stone',stone);
   // Four crossing sprays per bough. Grow the leaf mask once, from dense
   // clusters near the stem to a broken, translucent-looking outer silhouette.
-  const mask=new Uint8Array(128*128*4);
-  for(let i=0;i<240;i++){
-    const angle=i*2.4,d=span(0,51),x=64+d*cos(angle),y=64+d*sin(angle);
-    const light=span(.46,.87)+.25*(y/64-.5);
-    for(let j=0;j<30;j++){
-      const u=Math.floor(x+span(-10,10)),v=Math.floor(y+span(-9,9));
-      const c=Math.min(255,light*span(187,305));
-      for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
-        if(a*a+b*b>5||u+a<0||u+a>127||v+b<0||v+b>127)continue;
-        const n=4*(u+a+(v+b)*128);
-        mask[n]=mask[n+1]=mask[n+2]=c;mask[n+3]=255;
-      }
-    }
-  }
-  const spray=new T.DataTexture(mask,128,128);
-  spray.magFilter=T.LinearFilter;spray.minFilter=T.LinearMipmapLinearFilter;
-  spray.generateMipmaps=spray.needsUpdate=true;
+  const spray=islandCoast.canopy(T,span);
   const foliage=finish('leaves',`
     vec2 p=siteP.xz+siteP.y*vec2(.5,-1.3);
     vec2 leaf=texture2D(grain,p*.09).rg;
@@ -69,6 +53,12 @@ function islandPortrait(T,id,loadMonument){
   const onLeaves=foliage.onBeforeCompile;
   foliage.onBeforeCompile=s=>{
     onLeaves(s);
+    s.uniforms.breeze=islandCoast.wind;
+    s.vertexShader='uniform float clock,breeze;\n'+s.vertexShader.replace('#include <project_vertex>',`
+      vec3 branch=instanceMatrix[3].xyz;
+      float gust=sin(clock*1.7+branch.z*.19)+.43*sin(clock*3.1+branch.x*.78);
+      transformed.x+=breeze*gust*.013*uv.y;
+      #include <project_vertex>`);
     s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
       normal=mat3(viewMatrix)*normalize(vec3(.12,1.,.15));`);
   };

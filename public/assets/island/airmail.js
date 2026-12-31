@@ -3,7 +3,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   const times=$('#times'),dial=$('.dial span'),bubble=$('#letter'),stick=$('#joy');
   document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)));
   const {entries,coverUrl}=islandData;
-  const periods=['当地时间','清晨','正午','黄昏','深夜'],symbols=['clock','sunrise','sun','sunset','moon'],hh=['','06:26','12:15','17:50','23:00'];
+  const periods=['长沙时间','清晨','正午','黄昏','深夜'],symbols=['clock','sunrise','sun','sunset','moon'],hh=['','06:26','12:15','17:50','23:00'];
   const views=['庭院','跟随','俯瞰'],eyes=['camera','car','layers'];
   const params=new URL(location.href),variant=['A','B','C'].indexOf(params.searchParams.get('variant'));
   let cameraKey;
@@ -15,11 +15,12 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   const locationText=place.firstChild;
   const labels=islandLabels;
   const homeRooms={hearth:'主书房',loft:'卧室'};
-  const rooms={...homeRooms,former:'故居',...northernStops,cafe:labels.cafe,work:labels.work,camp:'松林观星台',light:labels.light,library:labels.library,pier:labels.pier};
-  const direct=params.searchParams.get('room'),stopAt=params.searchParams.get('stop');
-  if(walkingPreview&&Object.hasOwn(rooms,direct))destination='inside:'+direct;
-  else if(walkingPreview&&Object.hasOwn(homeRooms,stopAt))destination=stopAt;
-  else if(walkingPreview&&(Object.hasOwn(labels,stopAt)&&!['ocean','sea'].includes(stopAt)||['tour','north'].includes(stopAt)))destination=stopAt;
+  const rooms={...homeRooms,former:'故居',cafe:'茶室',work:'画室',camp:'观星',library:'书房',sunset:'落日露台'};
+  const aliases={north:'tour',village:'home',archive:'library',shelf:'library',pier:'sunset',
+    granary:'terraces',rice:'terraces',wheel:'terraces',light:'pagoda',sunrise:'orange',bridge:'beach'};
+  function destinationId(id){return Object.hasOwn(aliases,id)?aliases[id]:id}
+  const stopAt=destinationId(params.searchParams.get('room')||params.searchParams.get('stop'));
+  if(walkingPreview&&((Object.hasOwn(labels,stopAt)&&stopAt!=='ocean')||Object.hasOwn(rooms,stopAt)||stopAt==='tour'))destination=stopAt;
   let upstairs=false,area='',canGoHome=false,selected;
   const setHour=i=>driver?driver.day(i):newHour(i,new Date());
   const activities=islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,signal});
@@ -29,7 +30,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     return {hour,place:driver?.surface(x,y)||(indoors?'hearth':'home')};
   },signal);
   function search(){
-    const {sea,ocean,...destinations}=labels;
+    const {ocean,...destinations}=labels;
     const manor=fallback?homeRooms:Object.fromEntries(Object.entries(islandEstate.stops).map(([id,p])=>[id,p.label]));
     activities.search(entries,{...(fallback?{home:labels.home}:destinations),...manor});
   }
@@ -103,28 +104,25 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     else openHere();
   }
   const map=()=>estateMap({paper,reader,show,driver,visit,signal});
-  let life,journey=0;
-  async function visit(id){
+  let life;
+  function visit(id){
     if(!ready){destination=id;return}
-    id=id.replace(/^inside:/,'');
+    id=destinationId(id);
     if(fallback){
       if(id==='library')return openBooks();
       if(Object.hasOwn(homeRooms,id))return enter(id);
       if(id==='home')return enter('');
       return notify('当前是静态预览，可以回家或阅读文章。');
     }
-    const ticket=++journey;
     driver.halt();putAway();
     try{
-      if(!Object.hasOwn(islandEstate.stops,id))await driver.lake();
-      if(signal.aborted||ticket!==journey)return;
+      if(signal.aborted)return;
       driver.travel(id);
       if(id==='beach')notify('向前走进海里，变身虎鲸！');
     }catch(error){if(!signal.aborted){console.warn(error);notify('未能抵达，请重试。')}}
   }
   const houseLabels={books:'翻书',desk:'写手记',window:'推窗',cat:'陪小橘',vinyl:'听唱片',bed:'小憩',scope:'观星',lamp:'床头灯'};
   const symbolsBySpot={books:'book-open',desk:'notebook-pen',window:'cloud-sun',cat:'cat',vinyl:'music-2',bed:'bed',scope:'telescope',lamp:'sun'};
-  const motifs={former:'home',cafe:'coffee',work:'palette',camp:'stars',light:'sun',library:'book-open',pier:'waves',granary:'rice',sunrise:'sunrise',opera:'music-2',silk:'layers',karst:'mountain',bamboo:'leaf',wetland:'waves',orange:'sun'};
   const glimmers=$('#glimmers');
   function labelPin(b){
     const id=b.dataset.spot;
@@ -152,7 +150,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     for(const [i,key] of ids.entries()){
       const b=document.createElement('button'),mark=document.createElement('i');
       b.dataset.spot=key;b.setAttribute('aria-keyshortcuts',String(i+1));
-      b.innerHTML=`<kbd>${i+1}</kbd>${icon(symbolsBySpot[key]||motifs[area]||'circle-dot',16)}<span></span>`;
+      b.innerHTML=`<kbd>${i+1}</kbd>${icon(symbolsBySpot[key],16)}<span></span>`;
       labelPin(b);b.onclick=()=>act(key);
       b.onpointerenter=b.onfocus=()=>mark.classList.add('pointed');
       b.onpointerleave=b.onblur=()=>mark.classList.remove('pointed');
@@ -183,9 +181,9 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     }
     if(!saved)return false;
     if(saved.version===1&&Object.hasOwn(rooms,saved.room)){
-      destination=saved.room;return false;
+      destination=destinationId(saved.room);return false;
     }
-    return driver.resume(saved);
+    return driver.restore(saved);
   }
   function consumeReturn(){
     if(history.state?.exploration){
@@ -217,11 +215,11 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       const hint=area==='work'?'在纸上画，钤印后最新一幅会收入书房画册。':area==='library'?'点书脊可选第一至四卷，点目录篇目展卷；书页可翻篇，放大后单指平移。':area==='hearth'?'点画册翻页，按 Esc 或点回正收书。':'点实物或按数字互动，拖动环顾。';
       notify(hint+'滚轮或双指缩放，R 回正，F 出门。');return;
     }
-    show(`<h2>和大肥鱼去探岛</h2><p>点小地图展开山海图，滚轮或双指缩放，拖动看各地。选「北线巡游」，沿着朱栏石桥去织坊、戏台、金楼和粮仓。点「去海边」，走进水里变成虎鲸，游回岸上继续散步。左上角时钟里可以切换时段和画质。</p><dl>${[
+    show(`<h2>和大肥鱼去探岛</h2><p>点小地图展开山海图，滚轮或双指缩放，拖动看各地。沿环岛公路，从西北山脚的延安宝塔出发，经橘子洲头和红河哈尼梯田，绕到南边的故居。点「去海边」，走进水里变成虎鲸，游回岸上继续散步。左上角时钟里可以切换时段、天气和画质。</p><dl>${[
       ['博客、搜索','B / Ctrl K'],['步行 · 按画面方向走','W A S D'],['开车 · 前进、倒车','W / S'],['开车 · 左转、右转','A / D'],['上车、下车、回岸','C'],['加速、跳跃','Shift / 空格'],['开关南门','F'],['在地点互动','E'],['全图、自动兜风','M'],['切换镜头','V 或 ← →'],
       ['步行第一、第三人称','I'],['进入、退出摄影','P / Esc 退出'],['摄影平移、升降','WASD / E、Q'],['第一人称、摄影触控','左侧移动 · 右侧转向'],
       ['环顾、拉近','拖动鼠标 / 滚轮'],['回家、隐藏界面','R / H'],['触屏移动','按住画面拖动']
-    ].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><p>南门按 F 开门，沿青石路步行入院。靠近物件按 E。藏书楼西侧楼梯通往二、三层。在车架和小舟埠按 C 骑行、登舟，回到码头再上岸。山海图里先标记，再选「直达」。</p><p class="credit">步行角色：大肥鱼 © <a href="https://github.com/FromNextWorld/dafeiyu/tree/1966dae897d4c02ce2393d79867585b547501fe5" target="_blank" rel="noopener noreferrer">FromNextWorld</a> · 基础网格 <a href="https://www.meshy.ai/" target="_blank" rel="noopener noreferrer">Meshy</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>；按岛屿场景调整朝向与步幅，重新压缩头部贴图。</p><p class="credit">海岛电台：《东方红》（钢琴曲）· 赵海洋。也可以选择只在本机播放的音乐。</p>`);
+    ].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><p>南门按 F 开门，沿青石路步行入院。靠近物件按 E。画案和书架在一起，画好后可以回书桌翻画册。在车架和小舟埠按 C 骑行、登舟，回到码头再上岸。山海图里先标记，再选「直达」。</p><p class="credit">步行角色：大肥鱼 © <a href="https://github.com/FromNextWorld/dafeiyu/tree/1966dae897d4c02ce2393d79867585b547501fe5" target="_blank" rel="noopener noreferrer">FromNextWorld</a> · 基础网格 <a href="https://www.meshy.ai/" target="_blank" rel="noopener noreferrer">Meshy</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>；按岛屿场景调整朝向与步幅，重新压缩头部贴图。</p><p class="credit">海岛电台：《东方红》（钢琴曲）· 赵海洋。也可以选择只在本机播放的音乐。</p>`);
   }
   $('#open').onclick=fullList;$('#help').onclick=guide;$('#dismiss').onclick=()=>reader.close();
   reader.onclick=e=>{if(e.target===reader)reader.close()};
@@ -234,12 +232,17 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     if(!el)return;
     if(!env){el.textContent='';return}
     const s=env.sample();
+    const mode=driver.state.weather;
+    if(mode!=='live'){
+      el.textContent=`${weatherNames[mode]} · 模拟`;
+      return;
+    }
     const temp=s.weather.temperature==null?'':` ${Math.round(s.weather.temperature)}°C`;
     el.textContent=`长沙 ${s.weather.label}${temp} · ${s.source==='live'?'实时':'离线'}`;
   }
   function newHour(i,d){
-    const h=d.getHours(),now=`${two(h)}:${two(d.getMinutes())}`;period=i;hour=[h+d.getMinutes()/60,6.43,12.25,17.84,23][i];
-    $('#hour').innerHTML=`${icon(symbols[i||((h>=19||h<6)?4:h<8?1:h>=17?3:2)],14)}${hh[i]||now} <small>${i?periods[i]:'当地'}</small>${icon('chevron-down',12)}`;
+    const h=(d.getUTCHours()+8)%24,now=`${two(h)}:${two(d.getUTCMinutes())}`;period=i;hour=[h+d.getUTCMinutes()/60,6.43,12.25,17.84,23][i];
+    $('#hour').innerHTML=`${icon(symbols[i||((h>=19||h<6)?4:h<8?1:h>=17?3:2)],14)}${hh[i]||now} <small>${i?periods[i]:'北京时间'}</small>${icon('chevron-down',12)}`;
     times.querySelector('small').textContent=now;
     for(const b of times.querySelectorAll('[data-time]'))b.setAttribute('aria-pressed',+b.dataset.time===i);
     updateClimate();
@@ -249,7 +252,13 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     else if(!ready)$('#splash').style.setProperty('--cover',`url(${image})`);
   }
   for(const b of times.children)b.onclick=()=>{showTimes(false);setHour(+b.dataset.time)};
+  const weatherNames={live:'随长沙',clear:'晴天',rain:'大雨',mist:'浓雾',snow:'飘雪'};
   function mountQuality(){
+    const label=document.createElement('label'),weather=document.createElement('select');
+    label.textContent='天气';weather.id='weather';
+    for(const [id,name] of Object.entries(weatherNames))weather.add(new Option(name,id));
+    label.append(weather);times.append(label);
+    weather.onchange=()=>driver.weather(weather.value);
     const b=document.createElement('button');b.id='quality';b.title='高画质会增加显卡负载';times.append(b);
     const modes=['auto','low','high'],labels=['自动','节能','精细'];
     let index=0;
@@ -345,7 +354,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     }
     function aim(){
       driver.observe(kind,guide,zoom);
-      lookout.querySelector('span').textContent=stars?(guide?'北斗七星 · 斗柄在左':'观星阁 · 望远镜'):tideStatus();
+      lookout.querySelector('span').textContent=stars?(guide?'北斗七星 · 斗柄在左':'观星台 · 望远镜'):tideStatus();
       trace.textContent=stars?(guide?'隐北斗':'寻北斗'):(preview==='high'?'看退潮':'看涨潮');
       trace.setAttribute('aria-pressed',stars?guide:preview!=='live');
       magnify.textContent=zoom?'还原':'放大';magnify.setAttribute('aria-pressed',zoom);
@@ -428,8 +437,8 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       }
       near=item;canGoHome=entry;
       const address=driver.estate.address(state);
-      area=address||scenicStop(state.x,state.z)||state.area;
-      const label=islandEstate.stops[address]?.label||labels[area]||(area==='posthouse'?'湖心驿站':'环岛山路');
+      area=address||state.area;
+      const label=islandEstate.stops[address]?.label||labels[area]||'环岛山路';
       if(locationText.data!==label)locationText.data=label;
       const stand=state.form==='fish'&&driver.estate.station(state);
       const ride=stand?(stand.kind==='boat'?'乘舟':'骑车'):rideText[state.form];
@@ -506,60 +515,35 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     signal.addEventListener('abort',dispose,{once:true});
     return {near,far};
   }
-  function prepareGround(jobSignal){
-    // The main-thread copy of ground.js provides the synchronous fallback.
-    return new Promise(resolve=>{
-      let job;
-      try{job=new Worker(asset+'ground.js')}catch{return resolve()}
-      const cancel=()=>finish();
-      const timeout=setTimeout(cancel,12000);
-      function finish(terrain){
-        clearTimeout(timeout);jobSignal.removeEventListener('abort',cancel);
-        job.terminate();resolve(terrain);
-      }
-      job.onmessage=event=>finish(event.data);
-      job.onerror=event=>{event.preventDefault();cancel()};
-      jobSignal.addEventListener('abort',cancel,{once:true});
-    });
-  }
   async function world(){
     const canvas=$('#sea');
     try{
       if(!params.searchParams.has('still'))context=canvas.getContext('webgl2',{powerPreference:'high-performance'});
       if(!context){still();return}
       const three=load('three.min');
-      const files=['mailvan','shoal','print-light','environment','outer-isles','island-drive','tide-map','estate','estate-map','estate-rides','estate-life','estate-world','coast','manor','xiaoju'];
-      const prepareLake=async()=>{
-        const jobs=['ground','posthouse','villages','dawn-halls','north-court','former','dong-banks','scenic','cove'];
-        const startup=new AbortController();
-        const cancel=()=>startup.abort();
-        signal.addEventListener('abort',cancel,{once:true});
-        try{return (await Promise.all([prepareGround(startup.signal),...jobs.map(load)]))[0]}
-        finally{signal.removeEventListener('abort',cancel);startup.abort()}
-      };
+      const files=['mailvan','shoal','print-light','environment','outer-isles','island-drive','tide-map','estate','estate-map','estate-rides','estate-life','estate-world','coast','manor','xiaoju',
+        'north-court','former','dong-banks','landscapes'];
       const avatar=prepareWalker(canvas.dataset.walker,three);
       let model;
       const loadMonument=()=>model??=three.then(prepareMonument).catch(error=>{if(!signal.aborted)console.warn(error)});
-      if(destination==='orange')loadMonument();
+      loadMonument();
       let walker;
       try{[walker]=await Promise.all([avatar,...files.map(load)])}
       catch(error){avatar.then(value=>value.dispose(),()=>{});throw error}
+      if(destination==='orange')await Promise.race([model,new Promise(resolve=>setTimeout(resolve,1600))]);
       if(signal.aborted){walker.dispose();return}
-      driver=driveIsland(THREE,canvas,hud,walker,loadMonument,prepareLake);
+      driver=driveIsland(THREE,canvas,hud,walker,loadMonument);
       driver.environment.subscribe(updateClimate);
       updateClimate();
       radar=estateRadar($('#radar'),driver,map,signal);
       life=estateLife({paper,reader,show,seal,notify,signal});
       mountQuality();
-      const stop=direct||stopAt;
-      if(Object.hasOwn(islandEstate.stops,stop))destination=stop;
+      if(walkingPreview&&Object.hasOwn(islandEstate.stops,stopAt))destination=stopAt;
       try{
         const restored=await resume();
         if(signal.aborted)return;
         if(!restored){
-          const id=destination?.replace(/^inside:/,'')||'home';
-          if(!Object.hasOwn(islandEstate.stops,id))await driver.lake();
-          if(signal.aborted)return;
+          const id=destination||'home';
           driver.travel(id);
           if(sunrise)driver.day(1);
           // Re-selecting the current lens would reset the postcard's pan and zoom.
@@ -568,6 +552,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
         // Legacy rooms also need a successful landing before we discard the save.
         consumeReturn();
       }catch(error){if(signal.aborted)return;console.warn(error);driver.startOnFoot();notify('未能抵达，刷新页面可重试。')}
+      $('#weather').value=driver.state.weather;
       destination=null;driver.start();
       cameraKey=mountCamera(driver,signal,toggle);
     }catch(error){if(!signal.aborted){console.warn(error);still()}}

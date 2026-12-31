@@ -63,12 +63,43 @@ function makeManor(T,estate,environment){
   };
   const cube=new T.BoxGeometry(),pole=new T.CylinderGeometry(.5,.5,1,8),ball=new T.SphereGeometry(.5,9,6),
     rock=new T.DodecahedronGeometry(.5),leaf=new T.OctahedronGeometry(.5),cone=new T.ConeGeometry(.5,1,8);
+  const leaves=matte.clone();
+  leaves.map=islandCoast.canopy(T,(a,b)=>a+rand()*(b-a));
+  leaves.alphaTest=.36;leaves.side=T.DoubleSide;
+  const sprays=new T.BufferGeometry(),coords=[],uv=[];
+  for(let i=0;i<3;i++){
+    const a=i*PI/3;
+    for(const [u,v] of [[0,0],[1,0],[1,1],[1,1],[0,1],[0,0]]){
+      const x=(u-.5)*1.33,y=(v-.5)*1.36;
+      coords.push(x*cos(a)+.3*y*sin(a),y,x*sin(a)-.3*y*cos(a));uv.push(u,v);
+    }
+  }
+  sprays.setAttribute('position',new T.Float32BufferAttribute(coords,3));
+  sprays.setAttribute('uv',new T.Float32BufferAttribute(uv,2));sprays.computeVertexNormals();
+  leaves.onBeforeCompile=shader=>{
+    matte.onBeforeCompile(shader);
+    Object.assign(shader.uniforms,{wind:islandCoast.wind,time:islandCoast.time});
+    // Displace in metres after the instance transform. Adjacent sprays move
+    // together while the small branches flex more than the trunk.
+    shader.vertexShader='uniform float wind,time; varying vec3 blade;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+      blade=(instanceMatrix*vec4(transformed,1.)).xyz;
+      float sway=smoothstep(0.,6.,blade.y)*wind;
+      float bend=sin(time*1.7+blade.z*.19)+.43*sin(time*3.1+blade.x*.78);
+      blade.xz+=sway*vec2(.084*bend,.054*sin(time*2.7+blade.x*.67));
+      vec4 mvPosition=modelViewMatrix*vec4(blade,1.);
+      gl_Position=projectionMatrix*mvPosition;`);
+    shader.fragmentShader='varying vec3 blade;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      diffuseColor.rgb*=1.07+.74*vMapUv.y;`)
+      .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+        normal=mat3(viewMatrix)*normalize(vec3(.21,1.,.18));`);
+  };
   const up=new T.Vector3(0,1,0),obj=new T.Object3D(),tint=new T.Color(),cells=new Map();
   const interior=new T.Group();root.add(interior);
-  let parent=root;
+  let parent=root,planting=false;
   // Split static instances by garden cell, so that the shadow camera and the
   // walking camera can reject distant courts independently.
   function put(g,c,x,y,z,w,h,d,rx=0,ry=0,rz=0,mat=woods.has(c)?timber:matte){
+    if(planting&&(g===leaf||g===rock&&y>1)){g=sprays;mat=leaves}
     const key=[parent.id,Math.round(x/28),Math.round(z/28),g.id,mat.id].join('/');
     if(!cells.has(key))cells.set(key,{g,mat,parent,items:[]});
     obj.position.set(x,y,z);obj.scale.set(w,h,d);
@@ -734,6 +765,7 @@ function makeManor(T,estate,environment){
     }
     for(let i=0;i<16;i++)put(rock,pick([stone,0x636756,0x707c4a]),...p(i*2.4,.13,1.2+rand()),1.4*s,rand()*1.12*s+.23,1.1*s,0,i,.3);
   }
+  planting=true;
   for(const [x,z,s,a] of estate.trees)oldTree(x,z,s,a);
   function bamboo(x,z){
     for(let i=0;i<13;i++){
@@ -758,6 +790,7 @@ function makeManor(T,estate,environment){
       for(let j=0;j<4;j++)put(leaf,pick([0x6d9147,0x8b9142,0x4c7445]),u+.31*sin(j),.45,v+.31*cos(j),.25,.58,.16,.73,a+j);
     }
   }
+  planting=false;
   // Pools of light around the granite lamps and contact shadows under furniture.
   const halo=new Uint8Array(64*64*4);
   for(let i=0;i<4096;i++){
@@ -804,7 +837,7 @@ function makeManor(T,estate,environment){
     // reaches across several courts. Fit the sphere around the actual batch.
     batch.computeBoundingBox();
     batch.boundingSphere=batch.boundingBox.getBoundingSphere(new T.Sphere());
-    batch.castShadow=(mat===matte||mat===timber)&&g!==leaf;batch.receiveShadow=true;
+    batch.castShadow=(mat===matte||mat===timber||mat===leaves)&&g!==leaf;batch.receiveShadow=true;
     group.add(batch);
     if(group===root&&coarse.has(g))detail.push([batch,g,coarse.get(g)]);
   }

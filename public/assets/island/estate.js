@@ -7,6 +7,11 @@ const islandEstate=(()=>{
     {id:'library',x:-14.5,z:1.5,w:11,d:13,h:4.13},
     {id:'cafe',x:14.5,z:1.5,w:11,d:13,h:3.94}
   ];
+  // Include the tile overhang, three covered walks and the gate hood while
+  // leaving the skywell open to rain.
+  const shelters=[...buildings.map(b=>({...b,d:b.d+2.1})),
+    {x:0,z:-6.72,w:18.58,d:3.17,h:3.2},{x:0,z:gateZ,w:6.1,d:2.5,h:4.2},
+    ...[-1,1].map(k=>({x:k*7.68,z:1.56,w:3.15,d:14.6,h:3.22}))];
   const walls=[],posts=[];
   for(const {id,x,z,w,d,h} of buildings){
     const main=id==='hearth';
@@ -114,6 +119,6 @@ const islandEstate=(()=>{
       if(room(u,v)===id&&floor(u,v,y,open)===y)return {x:u,z:v};
     }
   }
-  return {origin,gateZ,opening,lintel,buildings,walls,posts,trees,pools,water,decks,paths,
+  return {origin,gateZ,opening,lintel,buildings,shelters,walls,posts,trees,pools,water,decks,paths,
     furniture:active,fittings:fixed,stops,contains,room,terrace,sweep,floor,nearby};
 })();

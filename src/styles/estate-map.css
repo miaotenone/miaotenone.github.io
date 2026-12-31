@@ -81,3 +81,6 @@ dialog:has(#paper .estate-book) #dismiss {background:var(--pine);color:#fff9e7;b
 @media (orientation:portrait) and (max-width:600px) {
   body #hud #radar.estate-radar {top:auto;bottom:calc(var(--bottom) + 70px)}
 }
+@media (orientation:portrait) and (max-width:360px) {
+  body #hud #radar.estate-radar:not(.tide-folded) {--size:92px}
+}

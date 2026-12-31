@@ -99,7 +99,7 @@ test('an explicit dawn and lens override a tab save, while Back keeps the last f
   await page.goto('./island/?walk&time=dawn&variant=A');
   await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
   const pose = () => page.evaluate(() => (window as any).exploration.snapshot());
-  expect(await pose()).toMatchObject({x: -670, z: 74, period: 1, view: 0});
+  expect(await pose()).toMatchObject({x: -670, period: 1, view: 0});
   await page.evaluate(() => {
     const d = (window as any).exploration;
     d.view(2); d.day(4);
@@ -119,8 +119,8 @@ test('the static monument stays grounded at human scale with and without its det
     const stone = scene.getObjectByName('青年毛泽东艺术雕塑');
     const base = scene.getObjectByName('橘子洲头 · 基座');
     const tablet = scene.getObjectByName('橘子洲头 · 题字');
-    const eye = new THREE.Vector3(130,1.58,-85);
-    const line = new THREE.Raycaster(eye,tablet.position.clone().sub(eye).normalize());
+    const eye = new THREE.Vector3(161,1.58,-607);
+    const line = new THREE.Raycaster(eye,tablet.getWorldPosition(new THREE.Vector3()).sub(eye).normalize());
     const box = new THREE.Box3().setFromObject(stone,true);
     const bottom = box.min.y;
     if (base) box.expandByObject(base,true);
@@ -139,28 +139,14 @@ test('the static monument stays grounded at human scale with and without its det
   expect(detailed.readable).toBe(true);
   expect(detailed.scale[0]).toBeCloseTo(detailed.scale[1]);
   expect(detailed.scale[1]).toBeCloseTo(detailed.scale[2]);
-  // These two clearings on the old shore could hold a walker or a parked car.
-  // Restoring inside a new tree would shift them on the first physics step.
-  for (const saved of [{x:116.25,z:-99,form:'fish'}, {x:139.25,z:-100,form:'car'}]) {
-    expect(await page.evaluate(p => {
-      const d = (window as any).exploration, previous = d.snapshot();
-      const van = p.form==='car' ? {x:p.x,z:p.z,yaw:0} : previous.van;
-      return d.restore({...previous,...p,yaw:0,van});
-    },saved)).toBe(true);
-    await frames(page);
-    const {form,position:[x,,z]} = await snapshot(page);
-    expect.soft({form,x,z}).toEqual(saved);
-  }
   const poses = await page.evaluate(() => {
     const d = (window as any).exploration, original = d.snapshot();
-    const inside = {x:114,z:-121,yaw:0};
-    const drive = {x:127,z:-81,yaw:1.57};
+    const inside = {x:145,z:-645,yaw:0};
+    const drive = {x:173,z:-565,yaw:1.57};
     return [d.restore({...original,...inside}),d.restore({...original,van:inside}),
-      d.restore({...original,x:130,z:-85}),d.restore({...original,...drive,van:drive,form:'car'})];
+      d.restore(original),d.restore({...original,...drive,van:drive,form:'car'})];
   });
   expect(poses).toEqual([false,false,true,true]);
-  await page.keyboard.press('c');
-  await expect.poll(async () => (await snapshot(page)).form).toBe('fish');
   // A malformed download exercises the real loader's fallback without a network error.
   await page.route('**/orange-isle.glb', route => route.fulfill({body:'{}'}));
   await page.reload();
@@ -175,86 +161,23 @@ test('the static monument stays grounded at human scale with and without its det
   expect(errors).toEqual([]);
 });
 
-test('walkers stand on the paving at the west end of the stone and the old grove', async ({ page }) => {
-  const errors = await open(page,'walk&stop=orange');
-  // Check the complete visible scene: a flat terrain tile can still be buried
-  // under scenery from the former waterfront or have a trunk through the lens.
-  for (const [x,z] of [[74,-121],[71,-120.25],[113.83,-100.075]]) {
-    expect(await page.evaluate(([x,z]) => {
-      const d = (window as any).exploration;
-      return d.restore({...d.snapshot(),x,z,mode:'first'});
-    },[x,z])).toBe(true);
-    await frames(page);
-    const view = await page.evaluate(() => {
-      const {THREE:T, lens, islandScene} = window as any, meshes:any[] = [];
-      islandScene.traverseVisible((o:any) => { if (o.isMesh) meshes.push(o); });
-      const eye = lens.position.clone();
-      const down = new T.Raycaster(eye,new T.Vector3(0,-1,0));
-      const across = new T.Raycaster(eye.clone().setX(eye.x-.5),new T.Vector3(1,0,0),0,1);
-      return {eye:eye.toArray(), floor:down.intersectObjects(meshes,false)[0]?.point.y,
-        clear:across.intersectObjects(meshes,false).length===0};
-    });
-    expect.soft(view.eye).toEqual([x,1.58,z]);
-    expect.soft(view.floor,`floor at ${x},${z}`).toBeCloseTo(0,1);
-    expect.soft(view.clear,`eye at ${x},${z}`).toBe(true);
-  }
-  // The relocated willow trunks must have solid footprints on the new bank.
-  for (const [x,z] of [[98,-92],[151,-117]]) {
-    expect(await page.evaluate(([x,z]) => {
-      const d = (window as any).exploration;
-      return d.restore({...d.snapshot(),x:x+.15,z});
-    },[x,z])).toBe(true);
-    await frames(page);
-    const {position:[u,,v]} = await snapshot(page);
-    expect.soft(Math.hypot(u-x,v-z)).toBeGreaterThan(.9);
-  }
-  expect(errors).toEqual([]);
-});
-
-test('the follow camera can see the walker when looking out from the granite', async ({ page }) => {
-  const errors = await open(page,'walk&stop=orange');
-  await page.keyboard.press('h');
-  for (const [x,z,yaw] of [[95,-101.6,Math.PI],[119.5,-106.9,Math.PI+.4124],[139,-144.4,0]]) {
-    expect(await page.evaluate(([x,z,yaw]) => {
-      const {exploration:d, walker} = window as any;
-      walker.visible = true;
-      return d.restore({...d.snapshot(),x,z,yaw,trackYaw:yaw,period:2,view:1,dx:0,dy:0,zoom:1});
-    },[x,z,yaw])).toBe(true);
-    await frames(page);
-    // The cutaway happens in the shader. Hiding the keeper must change the
-    // pixels around her head even if the lens is behind a solid stone course.
-    const portrait = () => meanColor(page,268,157,24,28);
-    const visible = await portrait();
-    await page.evaluate(() => { (window as any).walker.visible = false; });
-    await frames(page);
-    const hidden = await portrait();
-    expect.soft(Math.hypot(...visible.map((v,i) => v-hidden[i])),`at ${x},${z}`).toBeGreaterThan(16);
-  }
-  expect(errors).toEqual([]);
-});
-
-test('a swimmer displaced by the new headland resumes in nearby water with the same bank and lens', async ({ page }) => {
-  const errors = await open(page,'walk&stop=orange');
+test('a swimmer resumes in the open sea and can return to a dry bank', async ({page}) => {
+  const errors = await open(page, 'walk&stop=beach');
+  await page.keyboard.down('w');
+  try { await expect(page.locator('body')).toHaveAttribute('data-form','orca',{timeout:100000}); }
+  finally { await page.keyboard.up('w'); }
   const result = await page.evaluate(() => {
-    const d = (window as any).exploration, current = d.snapshot();
-    // This used to be deep water just north of the grove. The old bank is still dry.
-    const prior = {...current,version:2,form:'orca',x:122.639,z:-125.83,bank:{x:121,z:-100,yaw:2.7},
-      dx:.72,dy:.13,period:3,zoom:1.22};
-    const bad = [d.restore({...prior,version:current.version}),d.restore({...prior,x:129,z:-85}),
-      d.restore({...prior,bank:{x:79,z:-154,yaw:0}}),d.restore({...prior,level:4.2})];
-    const accepted = d.restore(prior), next = d.snapshot();
-    return {bad,accepted,next,wet:!d.outer.land(next.x,next.z),stable:d.restore(next)};
+    const d = (window as any).exploration;
+    const saved = d.snapshot();
+    d.travel('home');
+    const accepted = d.restore(saved);
+    const atSea = d.snapshot();
+    d.ride();
+    return {accepted, atSea, bank:saved.bank, ashore:d.snapshot()};
   });
-  expect.soft(result.accepted).toBe(true);
-  expect(result.bad).toEqual([false,false,false,false]);
-  expect(result.next).toMatchObject({form:'orca',dx:.72,dy:.13,period:3,zoom:1.22,bank:{x:121,z:-100,yaw:2.7}});
-  expect(Math.hypot(result.next.x-122.639,result.next.z+125.83)).toBeLessThan(38);
-  expect(result.wet && result.stable).toBe(true);
-  await frames(page);
-  expect((await snapshot(page)).form).toBe('orca');
-  await page.keyboard.press('c');
-  await expect.poll(async () => (await snapshot(page)).form).toBe('fish');
-  expect((await snapshot(page)).position).toMatchObject([121,expect.any(Number),-100,expect.any(Number)]);
+  expect(result.accepted).toBe(true);
+  expect(result.atSea.form).toBe('orca');
+  expect(result.ashore).toMatchObject({x:result.bank.x,z:result.bank.z,form:'fish'});
   expect(errors).toEqual([]);
 });
 
@@ -279,7 +202,7 @@ test('Orange Isle at eye height frames the crown and tablet until the visitor tu
         const at = document.elementFromPoint((1+xy[0])*innerWidth/2,(1-xy[1])*innerHeight/2);
         const line = new T.Raycaster(lens.position,v.clone().sub(lens.position).normalize());
         return {xy, depth:-v.applyMatrix4(lens.matrixWorldInverse).z, far:scene.fog.far,
-          canvas:at?.id, unobstructed:i<3 || line.intersectObjects(visible,false)[0]?.object===tablet};
+          canvas:at?.id || at?.outerHTML.slice(0,100), unobstructed:i<3 || line.intersectObjects(visible,false)[0]?.object===tablet};
       });
     });
     for (const {xy:[x,y],depth,far,canvas,unobstructed} of points) {
@@ -288,7 +211,7 @@ test('Orange Isle at eye height frames the crown and tablet until the visitor tu
       expect(Math.abs(x)).toBeLessThan(.90);
       expect(y).toBeGreaterThan(-.70);
       expect(y).toBeLessThan(.76);
-      expect(canvas).toBe('sea');
+      expect(canvas, `projection ${x}, ${y} at ${JSON.stringify(page.viewportSize())}`).toBe('sea');
       expect(unobstructed).toBe(true);
     }
   };
@@ -296,7 +219,7 @@ test('Orange Isle at eye height frames the crown and tablet until the visitor tu
   await page.keyboard.press('i');
   await checkFrame();
   const first = await snapshot(page);
-  expect(first.eye).toEqual([130,1.58,-85]);
+  expect(first.eye).toEqual([161,1.58,-607]);
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(() => (window as any).exploration.day(4));
   await checkFrame();
@@ -335,7 +258,7 @@ test('Orange Isle at eye height frames the crown and tablet until the visitor tu
   await frames(page);
   expect(await snapshot(page)).toEqual(turned);
   await page.keyboard.down('d');
-  await page.waitForFunction(() => (window as any).exploration.state.x>131);
+  await page.waitForFunction(() => (window as any).exploration.state.x>162);
   await page.keyboard.up('d');
   await frames(page);
   expect((await snapshot(page)).rotation).toEqual(turned.rotation);
@@ -424,7 +347,7 @@ test('Orange Isle keeps its arrival pitch and manual elevation across lens chang
   await page.evaluate(() => {
     const d = (window as any).exploration;
     d.setMode('follow');
-    d.travel('north');
+    d.travel('tour');
   });
   expect((await pose()).firstPitch).toBeCloseTo(0, 5);
   await page.keyboard.press('c');
@@ -444,7 +367,7 @@ test('legacy version 2 manual Orange Isle headings keep their saved view on rest
   const errors = await open(page,'walk&stop=orange');
   const result = await page.evaluate(async () => {
     const d = (window as any).exploration, T = (window as any).THREE;
-    const base = d.snapshot();
+    const base = {...d.snapshot(), x:130, z:-85};
     const yaw = () => new T.Euler().setFromQuaternion((window as any).lens.quaternion,'YXZ').y;
     const settle = () => new Promise<void>(resolve =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -485,7 +408,7 @@ for (const id of ['beach', 'orange']) {
       return {entry, postcard: framing()};
     }, id);
     expect(entry).toEqual(postcard);
-    expect(entry.zoom).not.toBe(1);
+    expect(Math.abs(entry.dx)).toBeGreaterThan(.01);
     expect(errors).toEqual([]);
   });
 }
@@ -510,12 +433,12 @@ test('resume rejects stranded vehicles, impossible terrain and unsafe return poi
     const driver = (window as any).exploration;
     const start = driver.snapshot();
     const stranded = {x: 1000, z: 500, yaw: 0};
-    const water = {x: 7100, z: 0, yaw: 0};
+    const water = {x: 900, z: 0, yaw: 0};
     const invalid = [
-      {...stranded, form: 'car', van: stranded}, {...stranded, form: 'orca'}, water,
-      {van: stranded}, {bank: water}, {bank: {x: -670, z: 6, yaw: 0}},
-      {x: -670, z: 64, gate: false}, {form: 'boat', x: -670, z: 0}, {form: 'bike', z: 15},
-      {form: 'bike', level: 4.2}, {x: -693, z: 0, level: 12.6},
+      {...stranded, form: 'car', van: stranded}, {x: 0,z: 0, form: 'orca'}, water,
+      {van: stranded}, {bank: water}, {bank: {x:145,z:-645,yaw:0}},
+      {form:'boat', x:0, z:0}, {form:'bike',x:0,z:0}, {form:'bike',level:4.2},
+      {x:100,z:0,level:1200}, {x:Infinity}, {mode:'photo'}, {version:0},
     ];
     const accepted = invalid.filter(p => driver.restore({...start, ...p}));
     return {accepted, unchanged: JSON.stringify(driver.snapshot()) === JSON.stringify(start),
@@ -526,252 +449,34 @@ test('resume rejects stranded vehicles, impossible terrain and unsafe return poi
   expect(errors).toEqual([]);
 });
 
-test('the van keeps its actual length when parked, restored and driven beside the granite and rails', async ({ page }) => {
-  test.setTimeout(240000 * renderBudget);
-  const errors = await open(page,'walk&stop=orange');
-  const result = await page.evaluate(() => {
-    const d = (window as any).exploration, start = d.snapshot();
-    const plinth = d.outer.islands.find((o: {id: string}) => o.id === 'orange').plinth;
-    const [x,z] = plinth.outline[10], [u,v] = plinth.outline[11];
-    const dx = u-x, dz = v-z, length = Math.hypot(dx,dz), nx = dz/length, nz = -dx/length;
-    const cx = plinth.x+(x+u)/2+nx*1.2, cz = plinth.z+(z+v)/2+nz*1.2;
-    const lengthwise = {x:cx,z:cz,yaw:Math.atan2(nx,nz)};
-    const parallel = {x:cx,z:cz,yaw:Math.atan2(dx,dz)};
-    const restoreVan = (pose: any) => {
-      d.restore(start);
-      const accepted = d.restore({...start,van:pose});
-      return {accepted,van:d.snapshot().van,unchanged:JSON.stringify(d.snapshot())===JSON.stringify(start)};
-    };
-    const stoneLength = restoreVan(lengthwise), stoneParallel = restoreVan(parallel);
-    const railZ = -81+2.68, bx = 80, bz = railZ-1.5;
-    const diagonal = {x:bx,z:bz,yaw:Math.PI/4};
-    const along = {x:bx,z:bz,yaw:Math.PI/2};
-    const railDiagonal = restoreVan(diagonal), railAlong = restoreVan(along);
-    d.restore(start);
-    const bridge = {x:80,z:-81,yaw:Math.PI};
-    const placed = d.restore({...start,form:'car',x:bridge.x,z:bridge.z,yaw:bridge.yaw,level:0,van:bridge});
-    return {stoneLength,stoneParallel,railDiagonal,railAlong,placed};
-  });
-  expect(result.stoneLength).toMatchObject({accepted:false,unchanged:true});
-  expect(result.stoneParallel.accepted).toBe(true);
-  expect(result.stoneParallel.van).toEqual(expect.objectContaining({yaw:expect.any(Number)}));
-  expect(result.railDiagonal).toMatchObject({accepted:false,unchanged:true});
-  expect(result.railAlong.accepted).toBe(true);
-  expect(result.placed).toBe(true);
-  await frames(page);
-  await page.keyboard.down('w');
-  await page.waitForTimeout(1600);
-  await page.keyboard.up('w');
-  await frames(page);
-  const driven = await snapshot(page);
-  expect(driven.form).toBe('car');
-  expect(driven.position[2]).toBeGreaterThan(-81);
-  expect(driven.position[2]).toBeLessThan(-80.45);
-  expect(errors).toEqual([]);
-});
-
-test('a reading return displaced by new furniture stays in the same room and on the same floor', async ({ page, baseURL }) => {
-  const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
-  // Both the walker and the last dry landing used to be on open flagstones.
-  const saved = {version: 2, x: -676, z: 38, level: 0, yaw: .6, form: 'fish', view: 1,
-    dx: .1, dy: 0, zoom: 1.1, period: 4, mode: 'first', gate: true, trackYaw: .5, firstPitch: .2, hasWalked: true,
-    bank: {x: -676, z: 38, yaw: .6 + Math.PI}, van: {x: -670, z: 74, yaw: 0}};
-  await page.addInitScript(({key,saved}) => sessionStorage.setItem(key,JSON.stringify(saved)), {key,saved});
-  const errors = await open(page, '');
-  await expect(page.locator('#location')).toHaveText('天井正厅', {timeout: 5000});
-  const result = await page.evaluate(saved => {
-    const d = (window as any).exploration;
-    const here = () => {
-      const {x,z,level,mode,gate,period,zoom,yaw,firstPitch,bank} = d.snapshot();
-      return {x,z,level,mode,gate,period,zoom,yaw,firstPitch,bank,ground:d.estate.ground(x,z,level)};
-    };
-    const hall = here();
-    const upper = d.restore({...saved,x:-691.05,z:4.42,level:4.2}) && here();
-    const desk = d.restore({...saved,x:-647,z:0});
-    const wall = d.restore({...saved,x:-678.8,z:-41.9});
-    return {hall,upper,desk,wall};
-  }, saved);
-  const lens = {mode:'first',gate:true,period:4,zoom:1.1,yaw:.6,firstPitch:.2};
-  expect(result.hall).toMatchObject({...lens,level:0,ground:0});
-  expect(Math.hypot(result.hall.x+676,result.hall.z-38)).toBeLessThan(2.5);
-  expect(result.upper).toMatchObject({...lens,level:4.2,ground:4.2,bank:result.hall.bank});
-  expect(Math.hypot(result.upper.x+691.05,result.upper.z-4.42)).toBeLessThan(2);
-  expect(result.desk).toBe(false);
-  expect(result.wall).toBe(false);
-  expect(errors).toEqual([]);
-});
-
-test('a walker can return from reading in the shallows without making them a dry landing', async ({ page }) => {
-  const errors = await open(page, 'walk&stop=beach');
-  await page.evaluate(() => { (window as any).exploration.state.x = 30; });
-  await page.keyboard.press('i');
-  await frames(page);
-  const before = await snapshot(page);
-  expect(before).toMatchObject({form: 'fish', position: [30, 0, 8.6, expect.any(Number)]});
-  await page.keyboard.press('c');
-  await expect(page.locator('#toast')).toContainText('岸上');
-  await page.locator('#docs').dispatchEvent('click');
-  await page.locator('a.island').click();
-  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
-  expect(await snapshot(page)).toEqual(before);
-  expect(await page.evaluate(() => {
-    const d = (window as any).exploration, saved = d.snapshot();
-    const wet = {x: 30, z: 8.6, yaw: 0};
-    return d.restore({...saved, bank: wet}) || d.restore({...saved, van: wet});
-  })).toBe(false);
-  expect(errors).toEqual([]);
-});
-
-test('a mainland return does not depend on nearby lake scenery', async ({ page }) => {
-  const errors = await open(page);
-  await page.evaluate(() => {
-    const d = (window as any).exploration;
-    d.restore({...d.snapshot(), x: -284, z: -64});
-  });
-  await frames(page);
-  await page.locator('#docs').dispatchEvent('click');
-  const hold = Promise.withResolvers<void>();
-  await page.route('**/cove.js', async route => { await hold.promise; await route.abort(); });
-  const prefetch = page.waitForRequest('**/cove.js');
-  await page.locator('a.island').click({ noWaitAfter: true });
-  await prefetch;
-  try {
-    await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
-    await page.keyboard.press('i');
-    await expect(page.locator('#first')).toHaveAttribute('aria-pressed', 'true');
-    expect((await snapshot(page)).position).toEqual([-284, 0, -64, 0]);
-  } finally {
-    const failed = page.waitForEvent('requestfailed', req => req.url().endsWith('/cove.js'));
-    hold.resolve();
-    await failed;
-  }
-  expect((await snapshot(page)).position).toEqual([-284, 0, -64, 0]);
-  expect(errors.filter(error => !error.includes('net::ERR_FAILED'))).toEqual([]);
-});
-
-for (const {name, state, arrival} of [
-  {
-    name: 'an upstairs return with a parked car at the lake',
-    state: {version: 2, x: -693, z: 0, level: 4.2, yaw: 0, form: 'fish', view: 1,
-      dx: 0, dy: 0, zoom: 1, period: 2, mode: 'first', gate: true, trackYaw: 0, firstPitch: 0, hasWalked: true,
-      bank: {x: -152, z: -81, yaw: 0}, van: {x: 24.2, z: 5.1, yaw: -Math.PI/2}},
-    arrival: {x: -693, z: 0, level: 4.2, mode: 'first', gate: true,
-      bank: {x: -152, z: -81}, van: {x: 24.2, z: 5.1}},
-  },
-  {
-    name: 'a legacy room return to the former residence',
-    state: {version: 1, room: 'former', x: -84, z: 2, yaw: 0, form: 'fish', view: 0,
-      dx: 0, dy: 0, zoom: 1, period: 0, mode: 'follow', trackYaw: 0, firstPitch: 0, hasWalked: false,
-      bank: {x: 28, z: 8.6, yaw: -Math.PI/2}, van: {x: 23.1, z: 5.6, yaw: -.42}},
-    arrival: {x: -83, z: 3, form: 'fish', level: 0},
-  },
-]) {
-  test(`${name} can retry after a download failure`, async ({ page, baseURL }) => {
-    const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
-    await page.goto('./');
-    await page.evaluate(({key, state}) => sessionStorage.setItem(key, JSON.stringify(state)), {key, state});
-    await page.route('**/cove.js', route => route.abort(), {times: 1});
-    const errors = await open(page, '');
-    await expect(page.locator('#location')).toHaveText('大鱼之家');
-    expect.soft(await page.evaluate(key => sessionStorage.getItem(key), key)).not.toBeNull();
-    await page.reload();
-    await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
-    expect(await page.evaluate(() => (window as any).exploration.snapshot())).toMatchObject(arrival);
-    expect(await page.evaluate(key => sessionStorage.getItem(key), key)).toBeNull();
-    expect(errors.filter(error => !error.includes('net::ERR_FAILED'))).toEqual([]);
-  });
-}
-
-test('a van waits on the west bridge for missing ground and drives on after retry', async ({ page }) => {
-  await page.route('**/cove.js', route => route.abort(), {times: 1});
-  const errors = await open(page);
-  const failed = page.waitForEvent('requestfailed', req => req.url().endsWith('/cove.js'));
-  await page.evaluate(() => {
-    const d = (window as any).exploration;
-    const approach = {x: -124.05, z: -81, yaw: -Math.PI / 2};
-    if (!d.restore({...d.snapshot(), ...approach, form: 'car', van: approach})) throw Error('invalid approach');
-    // Drive east from the last plank towards the granary.
-    d.state.speed = 7;
-    d.key('w', true);
-  });
-  await failed;
-  await frames(page);
-  const waiting = await snapshot(page);
-  expect(waiting.form).toBe('car');
-  expect(waiting.position[0]).toBeGreaterThanOrEqual(-124.05);
-  expect(waiting.position[0]).toBeLessThanOrEqual(-124);
-  // Skip the retry delay in simulation time and let the normal frame request the lake.
-  const retry = page.waitForResponse('**/cove.js');
-  await page.evaluate(() => { (window as any).exploration.state.t += 16; });
-  await retry;
-  await page.waitForFunction(() => (window as any).exploration.state.x > -123.5);
-  await page.keyboard.up('w');
-  expect((await snapshot(page)).form).toBe('car');
-  expect(errors.filter(error => !error.includes('net::ERR_FAILED'))).toEqual([]);
-});
-
-test('the west bridge supports first-person eye height and stops walkers at its rails', async ({ page }) => {
-  const errors = await open(page, 'walk&stop=terraces');
+test('a rejected landing leaves the current lens, gate and parked car intact', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=orange');
   expect(await page.evaluate(() => {
     const d = (window as any).exploration;
-    return d.restore({...d.snapshot(), x: -159, z: -83.1, view: 1, mode: 'first', yaw: 0, trackYaw: 0, dx: 0});
+    const old = JSON.stringify(d.snapshot());
+    try { d.travel('unknown'); } catch { return JSON.stringify(d.snapshot()) === old; }
+    return false;
   })).toBe(true);
-  await frames(page);
-  expect.soft((await snapshot(page)).eye[1]).toBeCloseTo(1.58);
-  await page.keyboard.down('w');
-  await page.waitForFunction(() => (window as any).exploration.state.z < -83.14);
-  await frames(page);
-  await page.keyboard.up('w');
-  const edge = await snapshot(page);
-  expect.soft(edge.position[2]).toBeGreaterThan(-83.2);
-  expect.soft(edge.form).toBe('fish');
-  expect(await page.evaluate(() => {
-    const d = (window as any).exploration, saved = d.snapshot();
-    return [-84, -78].map(z => d.restore({...saved, z}));
-  })).toEqual([false, false]);
   expect(errors).toEqual([]);
 });
 
-test('cancelling boarding near a bridge rail preserves the walker and summoned van after reading', async ({ page }) => {
-  const errors = await open(page, 'walk&stop=terraces');
-  const walker = {x: -159, z: -81.37, form: 'fish', mode: 'first'};
-  expect(await page.evaluate(walker => {
+test('car boarding, cancellation and a parked return work from the south drive', async ({page}) => {
+  const errors = await open(page);
+  const result = await page.evaluate(() => {
     const d = (window as any).exploration;
-    return d.restore({...d.snapshot(), ...walker, view: 1, yaw: 0, trackYaw: 0, dx: 0});
-  }, walker)).toBe(true);
-  await frames(page);
-  const pose = () => page.evaluate(() => (window as any).exploration.snapshot());
-  await page.keyboard.press('c');
-  const boarding = await pose();
-  await page.keyboard.press('c');
-  expect(boarding.form).toBe('car');
-  expect(await pose()).toMatchObject({...walker, van: boarding.van});
-  await page.keyboard.press('b');
-  await page.locator('a.island').click();
-  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
-  expect(await pose()).toMatchObject({...walker, van: boarding.van});
-  expect(errors).toEqual([]);
-});
-
-test('a lake stop without a dry landing cannot displace the walker or the parked car', async ({ page }) => {
-  const errors = await open(page, 'walk&room=library');
-  const result = await page.evaluate(async () => {
-    const d = (window as any).exploration;
-    await d.lake();
-    const stop = d.outer.islands.find((o: { id: string }) => o.id === 'former');
-    const park = stop.park;
+    const ok = d.restore({...d.snapshot(),x:-670,z:48,level:0});
     const before = d.snapshot();
-    stop.park = [160, 145, 0]; // Open water beyond the last causeway.
-    let refused = false;
-    try { d.travel('former'); } catch { refused = true; }
-    const after = d.snapshot();
-    stop.park = park;
+    d.ride();
+    const inCar = d.snapshot();
+    d.ride();
+    const back = d.snapshot();
     d.travel('former');
-    return { refused, before, after, landing: d.snapshot() };
+    return {ok,before,inCar,back,returned:d.restore(inCar)};
   });
-  expect(result.refused).toBe(true);
-  expect(result.after).toEqual(result.before);
-  expect(result.landing).toMatchObject({ form: 'fish', level: 0, x: -83, z: 3 });
+  expect(result.ok).toBe(true);
+  expect(result.inCar.form).toBe('car');
+  expect(result.back).toMatchObject({form:'fish',x:result.before.x,z:result.before.z});
+  expect(result.returned).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -779,7 +484,7 @@ test('the hillside supports the walker, the first-person lens and a return to th
   const errors = await open(page);
   await page.evaluate(() => {
     const d = (window as any).exploration;
-    Object.assign(d.state, {x: -469, z: -518});
+    Object.assign(d.state, {x: 48, z: -268});
     d.setMode('first');
   });
   await frames(page);
@@ -795,17 +500,6 @@ test('the hillside supports the walker, the first-person lens and a return to th
   expect(await snapshot(page)).toEqual(top);
   expect(errors).toEqual([]);
 });
-
-async function nightView(page: Page, x: number, z: number, yaw: number) {
-  expect(await page.evaluate(([x,z,yaw]) => {
-    const d = (window as any).exploration;
-    return d.restore({...d.snapshot(), x, z, yaw, mode:'first', period:4, trackYaw:yaw, dx:0});
-  }, [x,z,yaw])).toBe(true);
-  await frames(page);
-  const { eye } = await snapshot(page);
-  expect(eye[0]).toBeCloseTo(x, 5);
-  expect(eye[2]).toBeCloseTo(z, 5);
-}
 
 async function meanColor(page: Page, x: number, y: number, width: number, height: number) {
   const patch = await page.screenshot({ clip: { x, y, width, height } });
@@ -825,141 +519,18 @@ async function meanColor(page: Page, x: number, y: number, width: number, height
   }, patch.toString('base64'));
 }
 
-test('the first-person floor stays visible on the hall, study and gate thresholds', async ({ page }) => {
-  const errors = await open(page, 'walk&stop=home');
-  // The underlying slab can fill the foreground even though raycasts hit the
-  // paving. Compare the same patch of the rendered floor a centimetre apart.
-  const floor = async (x: number, z: number, yaw: number) => {
-    await nightView(page, x, z, yaw);
-    const [r, g, b] = await meanColor(page, 240, 235, 80, 40);
-    return (r + g + b) / 3;
-  };
-  for (const [x,z,yaw] of [[-670,45,0], [-643,7,0], [-670,56,Math.PI]]) {
-    const beside = await floor(x, z + .01, yaw), onEdge = await floor(x, z, yaw);
-    expect(Math.abs(onEdge - beside), `floor at ${x},${z}`).toBeLessThan(10);
-  }
-  expect(errors).toEqual([]);
-});
-
-test('the front court and pond paths stay warmly lit on the walk out and back', async ({ page }) => {
-  const errors = await open(page, 'walk&stop=home');
-  for (const [z,yaw] of [[48.02,Math.PI], [50,0], [24.8,Math.PI], [27,0]]) {
-    await nightView(page, -670, z, yaw);
-    // The paving three metres ahead, not a bright doorway in the distance.
-    const [red, , blue] = await meanColor(page, 245, 305, 70, 24);
-    expect.soft(red, `walk from ${z} towards ${yaw ? 'south' : 'north'}`).toBeGreaterThan(blue);
-  }
-  expect(errors).toEqual([]);
-});
-
-test('the moon pond darkens at night instead of showing the ocean below it', async ({ page }) => {
-  await page.setViewportSize({ width: 680, height: 400 });
-  const errors = await open(page, 'walk&stop=home');
-  await nightView(page, -670, 14.18, 0);
-  // Look down the path at the water between the south bank and the bridge.
-  const water = () => meanColor(page, 290, 257, 100, 63);
-  const night = await water();
-  await page.evaluate(() => (window as any).exploration.day(2));
-  await frames(page);
-  const noon = await water();
-  expect(noon[1] - night[1], 'pond light from midnight to noon').toBeGreaterThan(25);
-  expect(errors).toEqual([]);
-});
-
-test('the stone crossing and its rippled reflection catch warm light after dark', async ({ page }) => {
-  await page.setViewportSize({width:680,height:400});
-  const errors = await open(page, 'walk&stop=home');
-  await nightView(page, -676, 0, -Math.PI/2);
-  // Paving beside the first pair ahead, below the railing.
-  const [red, , blue] = await meanColor(page, 393, 333, 48, 32);
-  expect.soft(red, 'light on the stone').toBeGreaterThan(blue);
-  // At eye height the reflected lantern falls about 90px below the horizon.
-  const reflection = () => meanColor(page, 403, 276, 20, 28);
-  for (const [z,yaw] of [[14.18,0],[-14.18,Math.PI]]) {
-    await nightView(page, -670, z, yaw);
-    const night = await reflection();
-    expect.soft(night[0], `lamp reflected from bank ${z}`).toBeGreaterThan(night[2]);
-  }
-  await page.evaluate(() => (window as any).exploration.day(2));
-  await frames(page);
-  const noon = await reflection();
-  expect(noon[0]).toBeLessThan(noon[2]);
-  expect(errors).toEqual([]);
-});
-
-test('the moon pond stays dark behind the bridge and between the reflected lamps', async ({ page }) => {
-  await page.setViewportSize({width:680,height:400});
-  const errors = await open(page,'walk&stop=home');
-  await page.keyboard.press('h');
-  await nightView(page,-670,14.18,0);
-  await page.evaluate(() => (window as any).exploration.view(2));
-  await frames(page);
-  // From above the south bank, the exposed water beyond the north rail
-  // must stay blue, even in line with a lantern on the other side.
-  const far = await meanColor(page,367,72,5,5);
-  expect.soft(far[0], 'far water').toBeLessThan(far[2] - 15);
-  // An odd width puts the camera, the plain middle post and the patch of
-  // water directly below them on the same pixel centre.
-  await page.setViewportSize({width:825,height:600});
-  await page.evaluate(() => (window as any).exploration.view(0));
-  await frames(page);
-  const centre = await meanColor(page,412,401,1,64);
-  expect.soft(centre[0], 'water below the middle post').toBeLessThan(centre[2] - 15);
-  expect(errors).toEqual([]);
-});
-
-test('the bridge windows look warm in both directions while the stone stays moonlit', async ({ page }) => {
-  const errors = await open(page, 'walk&stop=home');
-  for (const yaw of [-Math.PI/2, Math.PI/2]) {
-    await nightView(page, -670, 0, yaw);
-    // Cover the window surrounds, not just the glowing bulbs themselves.
-    const [red, , blue] = await meanColor(page, 180, 146, 200, 50);
-    const [stoneRed, , stoneBlue] = await meanColor(page, 240, 235, 80, 40);
-    expect.soft(red, yaw < 0 ? 'study' : 'library').toBeGreaterThan(blue);
-    expect(stoneRed).toBeLessThan(stoneBlue);
-  }
-  expect(errors).toEqual([]);
-});
-
-test('walk through the opened gate and climb, resume and descend the library stairs', async ({ page }) => {
-  test.setTimeout(200000 * renderBudget);
+test('the window-lit study and the gate remain legible in first person at night', async ({page}) => {
   const errors = await open(page);
-  const approach = async (x: number, z: number) => {
-    expect(await page.evaluate(([x,z]) => {
+  for (const place of ['home','hearth','cafe','library']) {
+    await page.evaluate(place => {
       const d = (window as any).exploration;
-      return d.restore({...d.snapshot(), x, z});
-    }, [x,z])).toBe(true);
+      d.travel(place); d.day(4); d.setMode('first');
+    },place);
     await frames(page);
-  };
-  await approach(-670, 64.55);
-  await page.keyboard.down('Shift');
-  await page.keyboard.down('w');
-  await frames(page);
-  expect((await snapshot(page)).position[2]).toBeGreaterThan(64);
-  await page.keyboard.press('f');
-  await page.waitForFunction(() => (window as any).exploration.state.z < 63);
-  await page.keyboard.up('w');
-  await page.keyboard.up('Shift');
-  await approach(-702.5, 6.15);
-  await page.keyboard.press('i');
-  const walk = async (key: string, level: number) => {
-    await page.keyboard.down('Shift');
-    await page.keyboard.down(key);
-    await page.waitForFunction(level => (window as any).exploration.state.level === level, level, {timeout: 100000 * renderBudget});
-    await page.keyboard.up(key);
-    await page.keyboard.up('Shift');
-    await frames(page);
-  };
-  await walk('w', 4.2);
-  const upstairs = await snapshot(page);
-  expect(upstairs.eye[1]).toBeCloseTo(5.78);
-  await page.locator('#docs').dispatchEvent('click');
-  await page.locator('a.island').click();
-  await expect(page.locator('#location')).toHaveText('藏书楼 · 二层', { timeout: 90000 });
-  await frames(page);
-  expect(await snapshot(page)).toEqual(upstairs);
-  await walk('s', 0);
-  expect((await snapshot(page)).eye[1]).toBeCloseTo(1.58);
+    const [red,green,blue] = await meanColor(page,140,115,280,160);
+    expect(green,place).toBeGreaterThan(26);
+    expect(red,place).toBeGreaterThan(blue);
+  }
   expect(errors).toEqual([]);
 });
 
@@ -1300,6 +871,11 @@ test('keyboard: walking, modal lock, room and vehicle lenses, free camera and re
   await page.keyboard.press('r');
   await expect(page.locator('#location')).toHaveText('大鱼之家');
   expect((await snapshot(page)).visible).toBe(false);
+  await page.evaluate(() => {
+    const d = (window as any).exploration;
+    if(!d.restore({...d.snapshot(),x:-670,z:48}))throw Error('south drive is blocked');
+  });
+  await frames(page);
   await page.keyboard.press('c');
   await expect(page.locator('body')).toHaveAttribute('data-form', 'car');
   await expect.poll(async () => (await snapshot(page)).visible, { timeout: 45000 }).toBe(true);

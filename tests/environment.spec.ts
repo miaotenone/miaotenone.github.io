@@ -30,9 +30,9 @@ test('weather reaches exposed ground and the view through a window, but stops at
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.setViewportSize({ width: 480, height: 300 });
-  await page.route('**/weather-test.html', route => route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }));
+  await page.route('**/weather-test.html', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<canvas></canvas>' }));
   await page.goto('./weather-test.html');
-  for (const name of ['three.min', 'print-light']) await page.addScriptTag({ url: `./assets/island/${name}.js` });
+  for (const name of ['three.min', 'print-light', 'coast', 'dong-banks', 'north-court', 'landscapes']) await page.addScriptTag({ url: `./assets/island/${name}.js` });
   const result = await page.evaluate(() => {
     const T = (window as any).THREE;
     const building = { x: 16, z: 25, w: 12, d: 8, h: 5 };
@@ -118,13 +118,31 @@ test('weather reaches exposed ground and the view through a window, but stops at
     const unlit = render(rain);
     facade.material.color.set(0x00ff00);
     const reflected = difference(unlit, render(rain), 145, 0, 190, 90, 15);
+    ground.material.color.set(0x729452);
+    const meadow = render(rain);
+    facade.material.color.set(0x504c42);
+    const grassReflection = difference(meadow,render(rain),145,0,190,90,15);
+    ground.material.color.set(0x504c42);
     // Tide and river planes sit below grade: snow must not fill them in.
     ground.position.y -= .8;
     const thawed = difference(render({cloud: 1}), render({cloud: 1, snow: 1}), 145, 0, 190, 70, 35);
+    const terraces = (window as any).islandPortrait(T,'terraces');
+    const pool = terraces.root.getObjectByName('梯田水面');
+    camera.position.y = 16; camera.rotation.x = -Math.PI/2;
+    ground.position.y = 12;
+    const soil = ground.material;
+    ground.material = pool.material;
+    const colors = new Float32Array(ground.geometry.attributes.position.count*3).fill(.12);
+    ground.geometry.setAttribute('color',new T.BufferAttribute(colors,3));
+    const flooded = difference(render({cloud:1}), render(snow), 80, 40, 320, 220, 35);
+    ground.material = soil;
+    const bankSnow = difference(render({cloud:1}), render(snow), 80, 40, 320, 220, 35);
     light.set(23, undefined, { rain: .8, wind: 60, sun: {elevation: 75}, night: 0 });
     const preview = { night: u.night.value, rain: u.rain.value, wind: u.windScale?.value };
+    light.set(12.5, {sun:{elevation:38,azimuth:180}});
+    const winterNoon = u.sun.value.toArray();
     light.set(12);
-    return { weather, near, far, foreground, dryFloor, impacts, sheen, powder, rooftop, shadows, reflected, thawed, sheltered, preview, reset: u.rain.value,
+    return { weather, near, far, foreground, dryFloor, impacts, sheen, powder, rooftop, shadows, reflected, grassReflection, thawed, flooded, bankSnow, sheltered, preview, winterNoon, reset: u.rain.value,
       visibility: [scene.fog.near, scene.fog.far, camera.far] };
   });
   expect(errors).toEqual([]);
@@ -145,10 +163,14 @@ test('weather reaches exposed ground and the view through a window, but stops at
   expect(result.shadows).toBeGreaterThan(.05);
   expect(result.sheltered, 'a roof blocks passing cloud shadows').toBeLessThan(.001);
   expect(result.reflected, 'the wet ground reflects the illuminated wall').toBeGreaterThan(.15);
+  expect(result.grassReflection, 'wet grass scatters the image of the wall').toBeLessThan(.03);
   expect(result.thawed, 'water remains visible through snowfall').toBeLessThan(.01);
+  expect(result.bankSnow,'the high embankment collects snow').toBeGreaterThan(.6);
+  expect(result.flooded,'the water in the same high field stays open').toBeLessThan(.01);
   expect(result.preview.night).toBeGreaterThan(.9);
   expect(result.preview.rain).toBeCloseTo(.8);
   expect(result.preview.wind).toBeGreaterThan(1);
+  expect(result.winterNoon[2],'the winter sun is south of Changsha').toBeCloseTo(.788,2);
   expect(result.reset).toBe(0);
   expect(result.visibility).toEqual([100, 315, 420]);
 });

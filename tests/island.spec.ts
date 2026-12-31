@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import album from '../src/content/album.json' with { type: 'json' };
 import projects from '../src/content/projects.json' with { type: 'json' };
 import { publishedPost } from './content';
 import { stubLiveEnvironment } from './live-environment-stub';
@@ -133,7 +134,7 @@ test('invalid walker falls back with time, rooms, companion and album available'
   await expect(page.locator('#bond')).toHaveText('亲密度 1');
   await page.locator('#closePond').click();
   await page.locator('#album').click();
-  await expect(page.locator('.prints img')).toHaveCount(17);
+  await expect(page.locator('.prints img')).toHaveCount(album.length);
   await page.locator('#dismiss').click();
   await page.locator('#search').click();
   await page.locator('#paper input').fill('毛选');
@@ -141,45 +142,33 @@ test('invalid walker falls back with time, rooms, companion and album available'
   await expect(page.locator('#riverside-reader')).toBeVisible();
 });
 
-test('courtyard overlaps world scripts with the walker and defers distant assets until travel', async ({ page }) => {
+test('the courtyard prepares all four landscapes with the walker and defers the books', async ({ page }) => {
   test.setTimeout(120_000);
   const requests: string[] = [];
   page.on('request', request => requests.push(new URL(request.url()).pathname.split('/').pop()!));
   let release!: () => void;
-  await page.addInitScript(() => {
-    window.Worker = class extends Worker {
-      constructor(url: string | URL, options?: WorkerOptions) {
-        super(url, options);
-        if (String(url).endsWith('/ground.js')) this.addEventListener('message', ({ data }) => {
-          if (data.paving.length === 2048 ** 2 && data.data.length === 4 * 2048 ** 2)
-            performance.mark('terrain-ready');
-        });
-      }
-    };
-  });
   const hold = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/dafeiyu-walker.glb', async route => { await hold; await route.continue(); });
   await page.goto('./island/?walk', { waitUntil: 'domcontentloaded' });
   try {
     await expect.poll(() => requests, { timeout: 10000 }).toEqual(expect.arrayContaining([
-      'dafeiyu-walker.glb', 'meshopt.module.js', 'manor.js', 'coast.js',
+      'dafeiyu-walker.glb', 'meshopt.module.js', 'manor.js', 'coast.js', 'landscapes.js', 'orange-isle.glb',
     ]));
   } finally { release(); }
   await expect(page.locator('body')).not.toHaveClass(/loading/, { timeout: 90_000 });
   await expect(page.locator('body')).not.toHaveClass(/still/);
   expect(requests.filter(name => name === 'meshopt.module.js')).toHaveLength(1);
-  expect(requests.filter(name => ['orange-isle.glb', 'cove.js', 'ground.js', 'selected-works.js'].includes(name))).toEqual([]);
-  // Reserve part of a four-second, 10 Mbit/s transfer for the document and headers.
+  expect(requests.filter(name => ['cove.js', 'ground.js', 'selected-works.js'].includes(name))).toEqual([]);
+  // Reserve part of a five-second, 10 Mbit/s transfer for the document and headers.
   const bytes = await page.evaluate(() => performance.getEntriesByType('resource')
     .filter(entry => entry.name.startsWith(location.origin + '/'))
     .reduce((sum, entry) => sum + (entry as PerformanceResourceTiming).encodedBodySize, 0));
   expect(bytes).toBeGreaterThan(0);
-  expect(bytes).toBeLessThan(4_600_000);
+  expect(bytes).toBeLessThan(6_100_000);
   await page.keyboard.press('m');
   await page.locator('button[data-scale="coast"]').click();
   await page.locator('[data-place="orange"]').click();
   await page.locator('[data-travel]').click();
-  await page.waitForFunction(() => performance.getEntriesByName('terrain-ready').length > 0);
   await expect(page.locator('#location')).toHaveText('橘子洲头', { timeout: 30_000 });
   await expect.poll(() => requests.filter(name => name === 'orange-isle.glb')).toHaveLength(1);
 });
@@ -202,14 +191,14 @@ test('walking route, map teleport, radio and island search', async ({ page }) =>
   const workers: string[] = [];
   page.on('worker', (worker) => workers.push(worker.url()));
   // Inspect the installed scene, not just the HTTP response for the asset.
-  await page.route('**/cove.js', async route => {
+  await page.route('**/landscapes.js', async route => {
     const response = await route.fetch();
     await route.fulfill({ response, body: await response.text() + `
-      const buildCove = makeCove;
-      makeCove = (...args) => {
-        const cove = buildCove(...args);
-        window.monument = cove.yard.getObjectByName('青年毛泽东艺术雕塑');
-        return cove;
+      const portrait = islandPortrait;
+      islandPortrait = (...args) => {
+        const site = portrait(...args);
+        if (args[1] === 'orange') window.monument = site.root.getObjectByName('青年毛泽东艺术雕塑');
+        return site;
       }` });
   });
   await page.goto('./island/?walk&time=dawn&stop=orange');
@@ -238,10 +227,10 @@ test('walking route, map teleport, radio and island search', async ({ page }) =>
       sessionStorage.setItem('mapReleased', String(released));
     });
   });
-  await page.locator('[data-place="village"]').click();
+  await page.locator('[data-place="former"]').click();
   await expect(page.locator('#location')).toHaveText('橘子洲头');
   await page.locator('[data-travel]').click();
-  await expect(page.locator('#location')).toHaveText('徽州水巷', { timeout: 30_000 });
+  await expect(page.locator('#location')).toHaveText('故居', { timeout: 30_000 });
   await expect(page.locator('body')).not.toHaveClass(/crossing/, { timeout: 30_000 });
   expect(await page.locator('#sound').count()).toBe(0);
   await expect(page.locator('#play')).toHaveAccessibleName('播放');

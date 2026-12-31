@@ -21,7 +21,7 @@ const data = {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>DiRJ 的理想岛居</title>
-    <meta name="description" content="和大肥鱼从徽派庄园出发，登藏书楼、过月沼，沿环岛公路去看梯田与橘子洲头的日出。" />
+    <meta name="description" content="从大鱼之家的徽派小院出发，和大肥鱼一起游览橘子洲头、红河哈尼梯田、故居与延安宝塔。" />
     <link rel="icon" href={siteUrl('media/whale-avatar.png')} />
     {styles.map((name) => (
       <link rel="stylesheet" href={siteUrl(`assets/island/${name}.css`)} />
@@ -76,7 +76,7 @@ const data = {
     <canvas id="drift" aria-hidden="true"></canvas>
     <main id="hud">
       <div id="corner">
-        <button id="clock" aria-expanded="false" aria-controls="times" title="切换光照时间和画质">
+        <button id="clock" aria-expanded="false" aria-controls="times" title="切换时间、天气和画质">
           <svg class="river-seal" aria-hidden="true" viewBox="0 0 44 48" width="44" height="48" fill="none">
             <rect x="1" y="1" width="42" height="46" rx="7" fill="#ad392b" stroke="#fae3ac" />
             <circle cx="27" cy="14" r="6.1" fill="#ffe3a2" />
@@ -98,7 +98,7 @@ const data = {
             </span>
           </span>
         </button>
-        <nav id="times" hidden aria-label="光照时间和画质"></nav>
+        <nav id="times" hidden aria-label="时间、天气和画质"></nav>
       </div>
       <div id="head">
         <nav id="shelf" aria-label="博客">
