@@ -18,7 +18,7 @@
 
 橘子洲头的《毛泽东青年艺术雕塑》（黎明、胡建国）使用 `orange-isle.glb`。雕塑和基座合计东西长 83 米、南北宽 41 米、高 32 米，朝向东南，尺寸参考[岳麓山风景名胜区管理局的介绍](http://www.yuelu.gov.cn/zjxq/xqsj/202506/t20250630_11901612.html)。雕塑按地上高度等比缩放，基座外沿与步行、行车和停车共用同一条轮廓。造型依据实景照片近似还原，并非现场扫描。
 
-纹理改编自 Huangdan2060 的[正面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110303.jpg)和[侧面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110306.jpg)照片，经过裁剪、投影、混合和调色，按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 署名。模型的 `near` 和 `far` 网格共用一张内嵌纹理，由场景按距离切换。加载失败时使用同一位置、朝向和高度的简化模型。[素材署名与许可](../public/assets/island/orange-isle-LICENSE.txt)
+纹理改编自 Huangdan2060 的[正面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110303.jpg)和[侧面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110306.jpg)照片，经过裁剪、投影、混合和调色，按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 署名。场景从远处到近处都使用同一张精细网格。若下载较慢，先显示同一位置、朝向和高度的简化模型。镜头进入雕塑周围 480 米内后，即使下载完成也会等到镜头离开才替换，避免取景时突然变化。[素材署名与许可](../public/assets/island/orange-isle-LICENSE.txt)
 
 - 橘子洲头、红河哈尼梯田、故居和延安宝塔是按实景特征建模的四处观景地，采用同一米制比例。它们在岛上的相对位置为游览设计。
 - 大鱼之家由三栋徽派房屋围合。南门、廊道、书桌、床榻、画案和茶室都在连续的步行场景内。

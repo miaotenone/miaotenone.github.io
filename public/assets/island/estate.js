@@ -47,7 +47,7 @@ const islandEstate=(()=>{
   const hardware=[];
   function rack(x,z,landX,label,yaw=-Math.PI/2){
     const parkZ=z-4,railX=x+Math.sign(x-landX)*.36;
-    // The parked bike faces north; its tyres span z=-1.286 to +.636.
+    // Tyres span -1.145 to +.545 m from parkZ. Allow clearance at both ends.
     hardware.push({x,z:parkZ-.325,w:.6,d:1.93,y:0,h:1.18},
       {x:railX,z:parkZ,w:.13,d:1.37,y:0,h:.86});
     return {kind:'bike',x,z,landX,landZ:z-1.8,parkZ,railX,label,yaw};
