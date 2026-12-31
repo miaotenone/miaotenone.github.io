@@ -360,14 +360,74 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     }
   }
   const railRadius=kind=>kind==='car'?1.21:.83;
+  const CAR={halfWidth:1.15,halfLength:2.19},CAR_RAIL_PAD=.06;
+  const carShape=yaw=>({...CAR,yaw});
+  function carReach(shape){
+    const r=shape.halfWidth;return {r,reach:max(0,shape.halfLength-r)};
+  }
+  function carExtent(shape){
+    const s=abs(sin(shape.yaw)),c=abs(cos(shape.yaw));
+    return {x:shape.halfLength*s+shape.halfWidth*c,z:shape.halfLength*c+shape.halfWidth*s};
+  }
+  function spineDistance(x,z,shape,u,v){
+    const {r,reach}=carReach(shape),ax=sin(shape.yaw)*reach,az=cos(shape.yaw)*reach;
+    const ex=ax*2,ez=az*2,x0=x-ax,z0=z-az,n=ex*ex+ez*ez;
+    const t=n?clamp(((u-x0)*ex+(v-z0)*ez)/n,0,1):0;
+    return hypot(u-(x0+ex*t),v-(z0+ez*t))-r;
+  }
+  function repelCarSolid(u,v,r,shape){
+    const s=state,{reach}=carReach(shape),ax=sin(shape.yaw)*reach,az=cos(shape.yaw)*reach;
+    const ex=ax*2,ez=az*2,x0=s.x-ax,z0=s.z-az,n=ex*ex+ez*ez;
+    const t=n?clamp(((u-x0)*ex+(v-z0)*ez)/n,0,1):0;
+    const px=x0+ex*t,pz=z0+ez*t,d=hypot(px-u,pz-v)||.001,need=r+shape.halfWidth;
+    if(d>=need)return;
+    s.x+=(px-u)*(need-d)/d;s.z+=(pz-v)*(need-d)/d;
+  }
+  function repelCarBoxes(s,shape){
+    const {r,reach}=carReach(shape),ax=sin(shape.yaw),az=cos(shape.yaw);
+    const box=(cx,cz,hx,hz,pad)=>{
+      for(let pass=0;pass<4;pass++){
+        let moved=false;
+        for(let i=0;i<7;i++){
+          const t=(i/3-1)*reach,px=s.x+ax*t,pz=s.z+az*t;
+          const qx=clamp(px,cx-hx,cx+hx),qz=clamp(pz,cz-hz,cz+hz);
+          let dx=px-qx,dz=pz-qz,d=hypot(dx,dz);
+          if(d>=pad)continue;
+          if(d<1e-6){
+            const sides=[[px-(cx-hx),-1,0],[cx+hx-px,1,0],[pz-(cz-hz),0,-1],[cz+hz-pz,0,1]];
+            sides.sort((a,b)=>a[0]-b[0]);
+            s.x+=sides[0][1]*(pad+sides[0][0]);s.z+=sides[0][2]*(pad+sides[0][0]);
+          }else{
+            const push=(pad-d)/d;s.x+=dx*push;s.z+=dz*push;
+          }
+          moved=true;
+        }
+        if(!moved)break;
+      }
+    };
+    const extent=carExtent(shape);
+    for(const o of buildings)if(abs(s.x-o.x)<4.84+extent.x&&abs(s.z-o.house)<3.38+extent.z)
+      box(o.x,o.house,4.84,3.38,r);
+    if(isle&&nearLake(s.x,s.z)){
+      const {studio}=isle;
+      if(abs(s.x-studio.x)<4.33+extent.x&&abs(s.z-studio.z)<3.1+extent.z)box(studio.x,studio.z,4.33,3.1,r);
+    }
+  }
   // Check the preferred side first, then fan out along the road. A van
   // parked diagonally on a bridge may have no room at any of its four sides.
-  function clearSpot(kind,center,bearing,distance,sideOnly=false){
+  function clearSpot(kind,center,bearing,distance,sideOnly=false,yaw=null){
     for(const k of sideOnly?[0,1,-1,2,-2]:[0,8,4,-4,2,-2,6,-6,1,-1,3,-3,5,-5,7,-7]){
       const angle=bearing+k*PI/8,x=center.x+sin(angle)*distance,z=center.z+cos(angle)*distance;
-      if(allowed(x,z)&&!outer.railing(x,z,railRadius(kind))&&!outer.atStone(x,z,1.05)&&!isle?.solid.some(([u,v,r])=>hypot(x-u,z-v)<r+1.05)&&
-        (nearLake(x,z)||islandCoast.road(x,z))&&
-        !buildings.some(o=>abs(x-o.x)<6.05&&abs(z-o.house)<4.58))return {x,z};
+      const shape=kind==='car'?carShape(yaw??angle-PI/2):null;
+      const extent=shape&&carExtent(shape);
+      const blocked=shape
+        ? outer.railing(x,z,CAR_RAIL_PAD,null,shape)||outer.atStone(x,z,0,null,shape)||
+          isle?.solid.some(([u,v,r])=>spineDistance(x,z,shape,u,v)<r)||
+          buildings.some(o=>abs(x-o.x)<4.84+extent.x&&abs(z-o.house)<3.38+extent.z)
+        : outer.railing(x,z,railRadius(kind))||outer.atStone(x,z,1.05)||
+          isle?.solid.some(([u,v,r])=>hypot(x-u,z-v)<r+1.05)||
+          buildings.some(o=>abs(x-o.x)<6.05&&abs(z-o.house)<4.58);
+      if(allowed(x,z)&&!blocked&&(nearLake(x,z)||islandCoast.road(x,z)))return {x,z};
     }
   }
   function ride(){
@@ -502,25 +562,32 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     if(lakeFloor(saved.x,saved.z)||needsLake(saved.bank,coast)||needsLake(saved.van,berth))await lake();
     return !signal.aborted&&restore(saved);
   }
-  function safePose({x,z},kind,level,gate,wading=false){
+  function safePose({x,z,yaw},kind,level,gate,wading=false){
     if(kind==='boat'||kind==='bike')return level===0&&estateRides.canRide(kind,x-estate.origin,z);
+    const shape=kind==='car'?carShape(Number.isFinite(yaw)?yaw:0):null;
+    const extent=shape&&carExtent(shape);
+    const blockedByBuilding=shape
+      ?buildings.some(o=>abs(x-o.x)<4.84+extent.x&&abs(z-o.house)<3.38+extent.z)
+      :buildings.some(o=>abs(x-o.x)<4.84&&abs(z-o.house)<3.38);
     if(estate.inside(x,z)){
       if(kind==='orca'||level>8.4||islandEstate.floor(x-estate.origin,z,level,gate)!==level)return false;
-      return kind==='fish'||level===0&&islandCoast.road(x,z);
+      return kind==='fish'||level===0&&islandCoast.road(x,z)&&!blockedByBuilding&&
+        !outer.railing(x,z,CAR_RAIL_PAD,null,shape)&&!outer.atStone(x,z,0,null,shape);
     }
     // Allow a centimetre of tolerance for saved poses resting against a rail.
-    if(outer.railing(x,z,railRadius(kind)-.01))return false;
+    if(shape?outer.railing(x,z,CAR_RAIL_PAD,null,shape):outer.railing(x,z,railRadius(kind)-.01))return false;
+    if(shape&&outer.atStone(x,z,0,null,shape))return false;
     if(lakeFloor(x,z)){
       if(!isle||level!==0)return false;
       const surface=terrain(x,z);
       if(kind==='orca')return surface===-1;
       // Walkers can stop in the shallows, but landings and return banks must be dry.
       if(surface!==1&&!(wading&&surface===0))return false;
-      if(outer.atStone(x,z,bodyRadius(kind)-.01)||buildings.some(o=>abs(x-o.x)<4.84&&abs(z-o.house)<3.38))return false;
+      if(outer.atStone(x,z,bodyRadius(kind)-.01)||blockedByBuilding)return false;
       return abs(x-isle.studio.x)>=4.33||abs(z-isle.studio.z)>=3.1;
     }
     if(kind==='orca')return level===0&&!allowed(x,z);
-    if(kind==='car')return level===0&&islandCoast.road(x,z);
+    if(kind==='car')return level===0&&islandCoast.road(x,z)&&!blockedByBuilding;
     return allowed(x,z)&&abs(level-islandCoast.elevation(x,z))<.001;
   }
   function returnPoint(p,level,gate){
@@ -695,7 +762,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   // a push across a cell edge resumes at the next index in the original list.
   const blocks=new Map(),bin=v=>Math.floor(v/8);
   function indexSolids(solid){solid.forEach(([x,z,r],i)=>{
-    const h=r+1.025;
+    const h=r+CAR.halfLength;
     for(let a=bin(x-h);a<=bin(x+h);a++)for(let b=bin(z-h);b<=bin(z+h);b++){
       const key=a*1024+b;
       if(!blocks.has(key))blocks.set(key,[]);
@@ -706,12 +773,12 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     if(!isle||!nearLake(s.x,s.z))return;
     const a=bin(s.x),b=bin(s.z),ids=blocks.get(a*1024+b),solid=isle.solid;
     if(!ids)return;
+    const shape=s.form==='car'?carShape(s.yaw):null;
+    const push=o=>shape?repelCarSolid(o[0],o[1],o[2],shape):repel(o[0],o[1],o[2]+r);
     for(let j=0;j<ids.length;j++){
-      const o=solid[ids[j]];repel(o[0],o[1],o[2]+r);
+      const o=solid[ids[j]];push(o);
       if(bin(s.x)!==a||bin(s.z)!==b){
-        for(let i=ids[j]+1;i<solid.length;i++){
-          const next=solid[i];repel(next[0],next[1],next[2]+r);
-        }
+        for(let i=ids[j]+1;i<solid.length;i++)push(solid[i]);
         return;
       }
     }
@@ -811,14 +878,20 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       const along=clamp((s.x-p.x)*ux+(s.z-p.z)*uz,-1.04,1.04);
       repel(p.x+along*ux,p.z+along*uz,1.44);
     }
-    const radius=bodyRadius(s.form);
+    const radius=bodyRadius(s.form),shape=s.form==='car'?carShape(s.yaw):null;
     resolveSolids(s,radius,repel);
-    outer.atStone(s.x,s.z,radius,s);
-    outer.railing(s.x,s.z,railRadius(s.form),repel);
-    for(const o of buildings)if(abs(s.x-o.x)<6&&abs(s.z-o.house)<4.6)repel(clamp(s.x,o.x-4.84,o.x+4.84),clamp(s.z,o.house-3.38,o.house+3.38),1.13);
-    if(isle&&nearLake(s.x,s.z)){
-      const {studio}=isle;
-      repel(clamp(s.x,studio.x-4.33,studio.x+4.33),clamp(s.z,studio.z-3.1,studio.z+3.1),1.19);
+    if(shape){
+      outer.atStone(s.x,s.z,0,s,shape);
+      outer.railing(s.x,s.z,CAR_RAIL_PAD,null,shape,s);
+      repelCarBoxes(s,shape);
+    }else{
+      outer.atStone(s.x,s.z,radius,s);
+      outer.railing(s.x,s.z,railRadius(s.form),repel);
+      for(const o of buildings)if(abs(s.x-o.x)<6&&abs(s.z-o.house)<4.6)repel(clamp(s.x,o.x-4.84,o.x+4.84),clamp(s.z,o.house-3.38,o.house+3.38),1.13);
+      if(isle&&nearLake(s.x,s.z)){
+        const {studio}=isle;
+        repel(clamp(s.x,studio.x-4.33,studio.x+4.33),clamp(s.z,studio.z-3.1,studio.z+3.1),1.19);
+      }
     }
     if(gardenRide()||estate.inside(s.x,s.z)||s.form==='car'&&!nearLake(s.x,s.z)){
       const height=(x,z)=>{
@@ -856,7 +929,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       if(s.form==='car'){
         // Keep the return path clear, including when reversing into the sea.
         const inland=Math.atan2(lastBank.x-s.x,lastBank.z-s.z);
-        const park=clearSpot('car',lastBank,inland,3.4)||clearSpot('car',lastBank,inland,2.8)||lastBank;
+        const park=clearSpot('car',lastBank,inland,3.4,false,car.rotation.y)||clearSpot('car',lastBank,inland,2.8,false,car.rotation.y)||lastBank;
         car.position.set(park.x,.047,park.z);shadow.position.set(park.x,.058,park.z);
       }
       form('orca');jumping=2.8;

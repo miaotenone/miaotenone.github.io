@@ -395,6 +395,50 @@ test('resume rejects stranded vehicles, impossible terrain and unsafe return poi
   expect(errors).toEqual([]);
 });
 
+test('the van keeps its actual length when parked, restored and driven beside the granite and rails', async ({ page }) => {
+  test.setTimeout(240000 * renderBudget);
+  const errors = await open(page,'walk&stop=orange');
+  const result = await page.evaluate(() => {
+    const d = (window as any).exploration, start = d.snapshot();
+    const plinth = d.outer.islands.find((o: {id: string}) => o.id === 'orange').plinth;
+    const [x,z] = plinth.outline[10], [u,v] = plinth.outline[11];
+    const dx = u-x, dz = v-z, length = Math.hypot(dx,dz), nx = dz/length, nz = -dx/length;
+    const cx = plinth.x+(x+u)/2+nx*1.2, cz = plinth.z+(z+v)/2+nz*1.2;
+    const lengthwise = {x:cx,z:cz,yaw:Math.atan2(nx,nz)};
+    const parallel = {x:cx,z:cz,yaw:Math.atan2(dx,dz)};
+    const restoreVan = (pose: any) => {
+      d.restore(start);
+      const accepted = d.restore({...start,van:pose});
+      return {accepted,van:d.snapshot().van,unchanged:JSON.stringify(d.snapshot())===JSON.stringify(start)};
+    };
+    const stoneLength = restoreVan(lengthwise), stoneParallel = restoreVan(parallel);
+    const railZ = -81+2.68, bx = 80, bz = railZ-1.5;
+    const diagonal = {x:bx,z:bz,yaw:Math.PI/4};
+    const along = {x:bx,z:bz,yaw:Math.PI/2};
+    const railDiagonal = restoreVan(diagonal), railAlong = restoreVan(along);
+    d.restore(start);
+    const bridge = {x:80,z:-81,yaw:Math.PI};
+    const placed = d.restore({...start,form:'car',x:bridge.x,z:bridge.z,yaw:bridge.yaw,level:0,van:bridge});
+    return {stoneLength,stoneParallel,railDiagonal,railAlong,placed};
+  });
+  expect(result.stoneLength).toMatchObject({accepted:false,unchanged:true});
+  expect(result.stoneParallel.accepted).toBe(true);
+  expect(result.stoneParallel.van).toEqual(expect.objectContaining({yaw:expect.any(Number)}));
+  expect(result.railDiagonal).toMatchObject({accepted:false,unchanged:true});
+  expect(result.railAlong.accepted).toBe(true);
+  expect(result.placed).toBe(true);
+  await frames(page);
+  await page.keyboard.down('w');
+  await page.waitForTimeout(1600);
+  await page.keyboard.up('w');
+  await frames(page);
+  const driven = await snapshot(page);
+  expect(driven.form).toBe('car');
+  expect(driven.position[2]).toBeGreaterThan(-81);
+  expect(driven.position[2]).toBeLessThan(-80.45);
+  expect(errors).toEqual([]);
+});
+
 test('a reading return displaced by new furniture stays in the same room and on the same floor', async ({ page, baseURL }) => {
   const key = 'dirj-exploration:' + new URL(baseURL!).pathname;
   // Both the walker and the last dry landing used to be on open flagstones.

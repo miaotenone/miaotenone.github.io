@@ -46,6 +46,45 @@ test('walkers and cars pass around both ends of the Orange Isle pedestal', () =>
   }
 });
 
+test('a car footprint respects its heading at the pedestal and bridge rails', () => {
+  const {atStone,railing,islands,spans} = lake();
+  const plinth = islands.find((o: {id: string}) => o.id === 'orange').plinth;
+  const [x,z] = plinth.outline[10], [u,v] = plinth.outline[11];
+  const dx = u-x, dz = v-z, length = Math.hypot(dx,dz);
+  const nx = dz/length, nz = -dx/length;
+  const cx = plinth.x+(x+u)/2+nx*1.2, cz = plinth.z+(z+v)/2+nz*1.2;
+  const shape = {halfWidth: 1.15, halfLength: 2.19};
+  // Centre 1.2 m from the face is clear for the old point radius. Lengthwise
+  // the bumper reaches into the granite; parallel the full width just clears.
+  assert.equal(atStone(cx,cz,1.015), false);
+  const lengthwise = {...shape, yaw: Math.atan2(nx,nz)};
+  const alongEdge = {...shape, yaw: Math.atan2(dx,dz)};
+  assert.equal(atStone(cx,cz,0,null,lengthwise), true);
+  assert.equal(atStone(cx,cz,0,null,alongEdge), false);
+  const body = {x: cx, z: cz};
+  assert.equal(atStone(cx,cz,0,body,lengthwise), true);
+  assert.ok(Math.abs(body.x-cx) > .9 || Math.abs(body.z-cz) > .9, 'the bumper is pushed out, not its centre margin');
+  assert.equal(atStone(body.x,body.z,0,null,lengthwise), false);
+  // The approach face is 26 m wide, so the pushed van stays on dry land.
+  const {land} = lake();
+  assert.ok(land(cx,cz) && land(body.x,body.z));
+
+  const span = spans.find((s: number[]) => s[0] === 64 && s[1] === -81);
+  assert.ok(span, 'east bridge span exists');
+  const rail = {z: span[1]+2.68};
+  const rz = rail.z-1.5, rx = 80;
+  // 1.5 m from the rail line also clears the old centre circle, but a 45°
+  // diagonal puts the corners across the rail while parallel stays clear.
+  assert.equal(railing(rx,rz,1.21), false);
+  const diagonal = {...shape, yaw: Math.PI/4};
+  const parallel = {...shape, yaw: Math.PI/2};
+  assert.equal(railing(rx,rz,.05,null,diagonal), true);
+  assert.equal(railing(rx,rz,.05,null,parallel), false);
+  const moved = {x: rx, z: rz};
+  assert.equal(railing(rx,rz,.05,()=>{},diagonal,moved), true);
+  assert.equal(railing(moved.x,moved.z,.05,null,diagonal), false);
+});
+
 test('D coastline encloses the manor and tapers towards both ends', () => {
   const {outline, land} = coast();
   const xs = outline.map(([x]:number[]) => x), zs = outline.map(([,z]:number[]) => z);

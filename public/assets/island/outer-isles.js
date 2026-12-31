@@ -45,7 +45,60 @@ function outerIsles(T){
       rails.push({x:x+d*dz,z:z-d*dx,dx,dz,n});
     }
   }
-  function railing(x,z,r,repel){
+  // A long vehicle is a capsule along its heading: a half-width radius swept
+  // between the two axles. The old centre circle let bumpers and corners
+  // cross the pedestal and diagonal vans pass through bridge rails.
+  function footprint(shape){
+    const r=shape.halfWidth,reach=max(0,shape.halfLength-r);
+    return {r,ax:sin(shape.yaw)*reach,az:cos(shape.yaw)*reach};
+  }
+  function closest(ax,az,bx,bz,cx,cz,dx,dz){
+    const cross=(x,z,u,v)=>x*v-z*u;
+    const e1x=bx-ax,e1z=bz-az,e2x=dx-cx,e2z=dz-cz;
+    if(cross(e1x,e1z,e2x,e2z)!==0){
+      const rx=cx-ax,rz=cz-az,t=cross(rx,rz,e2x,e2z)/cross(e1x,e1z,e2x,e2z),u=cross(rx,rz,e1x,e1z)/cross(e1x,e1z,e2x,e2z);
+      if(t>=0&&t<=1&&u>=0&&u<=1)return {px:ax+e1x*t,pz:az+e1z*t,qx:ax+e1x*t,qz:az+e1z*t,d2:0};
+    }
+    const point=(px,pz,x,z,u,v)=>{
+      const ex=u-x,ez=v-z,n=ex*ex+ez*ez;
+      const t=n?min(1,max(0,((px-x)*ex+(pz-z)*ez)/n)):0;
+      const qx=x+ex*t,qz=z+ez*t;
+      return {px,pz,qx,qz,d2:(px-qx)**2+(pz-qz)**2};
+    };
+    let best=point(ax,az,cx,cz,dx,dz);
+    for(const c of [point(bx,bz,cx,cz,dx,dz),point(cx,cz,ax,az,bx,bz),point(dx,dz,ax,az,bx,bz)])
+      if(c.d2<best.d2)best=c;
+    return best;
+  }
+  function railing(x,z,r,repel,shape,body){
+    if(shape){
+      const {r:hr,ax,az}=footprint(shape),total=hr+r;
+      let ox=0,oz=0,hit=false;
+      for(let pass=0;pass<4;pass++){
+        let ox2=0,oz2=0,pushed=false;
+        const bx=x+ox,bz=z+oz;
+        for(const a of rails){
+          const u=a.x+a.dx,v=a.z+a.dz;
+          const p=closest(bx-ax,bz-az,bx+ax,bz+az,a.x,a.z,u,v);
+          if(p.d2>=total*total)continue;
+          const d=sqrt(p.d2);
+          let nx=p.px-p.qx,nz=p.pz-p.qz;
+          if(d<1e-6){
+            // Intersecting/crossing lines: separate along the rail normal
+            // toward the vehicle centre.
+            const len=sqrt(a.n);
+            nx=a.dz/len;nz=-a.dx/len;
+            if(nx*(bx-p.qx)+nz*(bz-p.qz)<0){nx=-nx;nz=-nz}
+          }else{nx/=d;nz/=d}
+          const push=total-d+1e-4;
+          ox2+=nx*push;oz2+=nz*push;pushed=true;
+        }
+        if(!pushed)break;
+        ox+=ox2;oz+=oz2;hit=true;
+      }
+      if(hit&&body){body.x=x+ox;body.z=z+oz}
+      return hit;
+    }
     for(const a of rails){
       const t=min(1,max(0,((x-a.x)*a.dx+(z-a.z)*a.dz)/a.n));
       const u=a.x+t*a.dx,v=a.z+t*a.dz;
@@ -60,7 +113,30 @@ function outerIsles(T){
     const [u,v]=points[(i+1)%points.length],length=hypot(u-x,v-z);
     return {x:plinth.x+x,z:plinth.z+z,nx:(v-z)/length,nz:(x-u)/length};
   });
-  function atStone(x,z,r,body){
+  function atStone(x,z,r,body,shape){
+    if(shape){
+      const {r:hr,ax,az}=footprint(shape);
+      if(abs(x-plinth.x)>41.5+hr+abs(ax)||abs(z-plinth.z)>20.5+hr+abs(az))return false;
+      let ox=0,oz=0,hit=false;
+      for(let pass=0;pass<8;pass++){
+        const bx=x+ox,bz=z+oz;
+        let nx=0,nz=0,deepest=0;
+        for(let i=0;i<9;i++){
+          const t=i/4-1,cx=bx+ax*t,cz=bz+az*t;
+          let edge,depth=Infinity;
+          for(const e of edges){
+            const overlap=hr-(cx-e.x)*e.nx-(cz-e.z)*e.nz;
+            if(overlap<=0){depth=0;break}
+            if(overlap<depth){edge=e;depth=overlap}
+          }
+          if(edge&&depth>deepest){deepest=depth;nx=edge.nx;nz=edge.nz}
+        }
+        if(deepest<=0)break;
+        ox+=nx*deepest;oz+=nz*deepest;hit=true;
+      }
+      if(hit&&body){body.x=x+ox;body.z=z+oz}
+      return hit;
+    }
     if(abs(x-plinth.x)>41.5+r||abs(z-plinth.z)>20.5+r)return false;
     let edge,depth=Infinity;
     for(const e of edges){
