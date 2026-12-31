@@ -630,7 +630,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     // Before v3 the village easing also applied to the open Orange Isle stop.
     // Shift its legacy horizontal offset so a saved manual heading stays put.
     const oldStop=kind!=='orca'&&lens===0&&saved.version<3
-      ? outer.islands.find(o=>o.outdoor&&hypot(o.x-position.x,o.house-position.z)<17) : null;
+      ? outer.islands.find(o=>o.id==='orange'&&hypot(o.x-position.x,o.house-position.z)<17) : null;
     const legacyDx=oldStop?dx-.26*blend(hypot(oldStop.x-position.x,oldStop.house-position.z),8,9):dx;
     halt();park(saved.van);form(kind,true);view(lens);day(period);setMode(mode);
     Object.assign(state,{x:position.x,z:position.z,yaw,dx:legacyDx,dy,zoom,level});

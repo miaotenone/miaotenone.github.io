@@ -1592,7 +1592,12 @@ function makeCove(T,scene,sun,mountains={value:null},monument,terrain=islandGrou
     };
   }
   const particles=new T.BufferGeometry(),mot=[];
-  for(const o of outer.islands)for(let j=0;j<382;j++)mot.push(o.x+span(-o.w,o.w),span(.42,3.84),o.z+span(-o.h,o.h));
+  for(const o of outer.islands)if(!o.scenic)for(let j=0;j<382;j++)mot.push(o.x+span(-o.w,o.w),span(.42,3.84),o.z+span(-o.h,o.h));
+  // Keep later particles (home meadow and lanterns) on their original stream;
+  // the three scenic isles add their own fireflies from a preserved offset.
+  preserve(()=>{
+    for(const o of outer.islands)if(o.scenic)for(let j=0;j<382;j++)mot.push(o.x+span(-o.w,o.w),span(.42,3.84),o.z+span(-o.h,o.h));
+  });
   for(let i=0;i<440;i++)mot.push(span(-18,26),span(.42,3.84),span(-10,16));
   particles.setAttribute('position',new T.Float32BufferAttribute(mot,3));
   const mites=new T.Points(particles,new T.ShaderMaterial({uniforms:{time,dark},transparent:true,depthWrite:false,blending:T.AdditiveBlending,

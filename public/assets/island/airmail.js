@@ -124,7 +124,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   }
   const houseLabels={books:'翻书',desk:'写手记',window:'推窗',cat:'陪小橘',vinyl:'听唱片',bed:'小憩',scope:'观星',lamp:'床头灯'};
   const symbolsBySpot={books:'book-open',desk:'notebook-pen',window:'cloud-sun',cat:'cat',vinyl:'music-2',bed:'bed',scope:'telescope',lamp:'sun'};
-  const motifs={former:'home',cafe:'coffee',work:'palette',camp:'stars',light:'sun',library:'book-open',pier:'waves',granary:'rice',sunrise:'sunrise',opera:'music-2',silk:'layers'};
+  const motifs={former:'home',cafe:'coffee',work:'palette',camp:'stars',light:'sun',library:'book-open',pier:'waves',granary:'rice',sunrise:'sunrise',opera:'music-2',silk:'layers',karst:'mountain',bamboo:'leaf',wetland:'waves',orange:'sun'};
   const glimmers=$('#glimmers');
   function labelPin(b){
     const id=b.dataset.spot;
@@ -513,7 +513,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       const three=load('three.min');
       const files=['mailvan','shoal','print-light','outer-isles','island-drive','tide-map','estate','estate-map','estate-rides','estate-life','estate-world','coast','manor','xiaoju'];
       const prepareLake=async()=>{
-        const jobs=['ground','posthouse','villages','dawn-halls','north-court','former','dong-banks','cove'];
+        const jobs=['ground','posthouse','villages','dawn-halls','north-court','former','dong-banks','scenic','cove'];
         const startup=new AbortController();
         const cancel=()=>startup.abort();
         signal.addEventListener('abort',cancel,{once:true});

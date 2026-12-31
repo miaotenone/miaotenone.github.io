@@ -1,6 +1,6 @@
 // Display names are shared by the survey, the walking HUD and the album.
 const northernStops={granary:'丰收粮仓',sunrise:'旭日金楼',opera:'红绸戏台',silk:'锦绣织坊'};
-const islandLabels={terraces:'稻香梯田',village:'徽州水巷',former:'故居',orange:'橘子洲头',home:'大鱼之家',pier:'观潮台',cafe:'渔村茶寮',work:'潮汐画坊',camp:'松林观星台',beach:'海边',sea:'跨海长桥',ocean:'鲸游海域',rice:'稻香田',wheel:'水车埠',bridge:'听澜桥',library:'晴窗书亭',light:'镇海塔',...northernStops};
+const islandLabels={terraces:'稻香梯田',village:'徽州水巷',former:'故居',orange:'橘子洲头',karst:'桂林山水',bamboo:'竹海',wetland:'湿地',home:'大鱼之家',pier:'观潮台',cafe:'渔村茶寮',work:'潮汐画坊',camp:'松林观星台',beach:'海边',sea:'跨海长桥',ocean:'鲸游海域',rice:'稻香田',wheel:'水车埠',bridge:'听澜桥',library:'晴窗书亭',light:'镇海塔',...northernStops};
 function scenicStop(x,z){
   if(Math.hypot(x+124,z+81)<9)return 'terraces';
   if(x<-27&&x>-56&&Math.abs(z-3.4)<10)return 'village';
@@ -41,6 +41,7 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,sign
       library:'毛泽东选集、毛选、阅读、书架、二楼',shelf:'读书、书架、楼梯、一楼',archive:'读书、书架、三楼',
       pier:'模拟潮位、涨潮、退潮、日落',sunset:'观潮、日落、晚霞',camp:'望远镜、北斗七星、星空',
       terraces:'农民、稻田、插秧、收割',village:'宏村、徽派、马头墙、长廊',former:'韶山、上屋场、毛泽东、故居',orange:'长沙、湘江、日出、橘树、雕塑',
+      karst:'桂林、漓江、石灰岩、山水、竹筏',bamboo:'竹林、听竹亭、竹海、清幽',wetland:'湿地、芦苇、白鹭、木栈道、观鸟',
       beach:'下水、游泳、虎鲸',rice:'金色稻田、白鹭',wheel:'水车、竹筏',bridge:'石拱桥、江上风光',light:'灯塔',
       sunrise:'东方红、日出、北线',opera:'戏曲、北线',granary:'稻田、梯田、农民、谷物、北线',silk:'织布、丝绸、北线'
     };

@@ -14,7 +14,12 @@ function outerIsles(T){
     {id:'granary',x:-107,z:-88,w:36,h:23,house:-89,label:'丰收粮仓',north:true},
     {id:'sunrise',x:-43,z:-88,w:26,h:22,house:-89,label:'旭日金楼',north:true},
     {id:'opera',x:42,z:-88,w:26,h:22,house:-89,label:'红绸戏台',north:true},
-    {id:'silk',x:76,z:-4,w:24,h:20,house:-5,label:'锦绣织坊',north:true}
+    {id:'silk',x:76,z:-4,w:24,h:20,house:-5,label:'锦绣织坊',north:true},
+    // Scenic isles are appended after the surveyed landmarks so their random
+    // sequence and saved-world coordinates stay untouched.
+    {id:'karst',x:-143,z:41,w:22,h:19,house:40,label:'桂林山水',outdoor:true,scenic:true},
+    {id:'bamboo',x:143,z:42,w:21,h:20,house:41,label:'竹海',outdoor:true,scenic:true},
+    {id:'wetland',x:-143,z:-42,w:22,h:18,house:-43,label:'湿地',outdoor:true,scenic:true}
   ];
   for(const o of islands){o.park=[o.x+1,o.house+8,1.57];o.lamp=[0,3.2,4]}
   // North-up brush centrelines. Narrow footbridges join the detached dots.
@@ -183,7 +188,7 @@ function outerIsles(T){
   const region=(x,z)=>islands.find(o=>coast(o,x,z)<0)?.id;
   const buildings={};
   function build(k){
-    const {yard,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,stoneMat}=k;
+    const {yard,box,ball,rock,pole,beam,xyz,tree,puff,moss,lime,coral,apricot,lantern,festoon,stick,span,pick,solid,canvas,grassPos,grassCol,grassTip,sign,flagstones,grid,sail,blade,decorate,preserve,stoneMat}=k;
     const wood=0x825033,brass=0xd6ab62,cream=0xf0e8d4,ink=0x26393a,sea=0x1c4542;
     const models=villageModels(T),halls=dawnHalls(T);
     // Only the nearest shop needs an extra light. Warm sign paint stays visible from the next island.
@@ -319,7 +324,8 @@ function outerIsles(T){
       const formerShadows=[];
       const inPond=(u,v,pad=1)=>!!ponds&&ponds.some(([px,pz])=>((u-px)/(2.25*pad))**2+((v-pz)/(1.15*pad))**2<1);
       const g=canvas(1024);g.setTransform(scale,0,0,scale,512-x*scale,512-z*scale);
-      const turf=({granary:['#ab9142','#d4af4a','#77893e'],sunrise:['#65834d','#839e58','#486c45'],opera:['#6d8449','#a1ab5d','#5a763d'],silk:['#53836a','#84a664','#356951']})[id]||
+      const turf=({granary:['#ab9142','#d4af4a','#77893e'],sunrise:['#65834d','#839e58','#486c45'],opera:['#6d8449','#a1ab5d','#5a763d'],silk:['#53836a','#84a664','#356951'],
+        karst:['#6b8c70','#94aa7c','#4f6f58'],bamboo:['#52795a','#7d9b66','#3f624d'],wetland:['#6a8a72','#8fa578','#557263']})[id]||
         (id==='camp'?['#53795c','#879f69','#356b53']:id==='work'?['#788d59','#96a56b','#63815b']:['#648958','#8ca963','#9bad76']);
       function wash(a,b,r,c){
         const grad=g.createRadialGradient(a,b,0,a,b,r);grad.addColorStop(0,c);grad.addColorStop(1,'transparent');g.fillStyle=grad;g.fillRect(a-r,b-r,2*r,2*r);
@@ -342,7 +348,7 @@ function outerIsles(T){
       slabs.globalCompositeOperation='source-atop';
       // The shader lays individual blocks. Only tint, shade and worn edges
       // belong on the large ground map so joints don't cross the inlay.
-      slabs.fillStyle=({camp:'#96a39d',sunrise:'#bbb8ab',silk:'#9eada5',opera:'#b6a99b',granary:'#bfaf92'})[id]||'#aaafa3';
+      slabs.fillStyle=({camp:'#96a39d',sunrise:'#bbb8ab',silk:'#9eada5',opera:'#b6a99b',granary:'#bfaf92',karst:'#aeb0a4',bamboo:'#a2ada2',wetland:'#9ea99d'})[id]||'#aaafa3';
       slabs.fillRect(x-side/2,z-side/2,side,side);
       g.save();g.resetTransform();g.drawImage(slabs.canvas,0,0);g.restore();
       if(o.north)northernCourt(T,k,o,g,road,coast);
@@ -427,7 +433,13 @@ function outerIsles(T){
         const d=coast(o,pos.getX(j),pos.getZ(j));pos.setY(j,meadowHeight(d));
       }
       geom.computeVertexNormals();const floor=new T.Mesh(geom,flagstones(g,mask,o));floor.receiveShadow=true;yard.add(floor);
-      if(o.outdoor){orangeGrove(T,k,o);return}
+      if(o.outdoor){
+        if(o.scenic){
+          const group=buildings[id]=scenicGarden(T,k,o);
+          group.position.set(x,0,house);yard.add(group);return;
+        }
+        orangeGrove(T,k,o);return;
+      }
       const group=buildings[id]=id==='former'?formerHouse(T):o.north?halls[id]:models[id];group.position.set(x,0,house);yard.add(group);
       if(id==='former')formerGrounds(T,k,o,group);
       if(o.north||id==='former')return;
@@ -453,9 +465,16 @@ function outerIsles(T){
     }
     // Reserve the original grove's random sequence so the next islands' trees
     // and their collision circles remain at saved-world coordinates.
-    for(const o of islands)if(!o.north)k.sector(()=>o.headland?decorate(()=>meadow(o),316682):meadow(o));
+    for(const o of islands)if(!o.north&&!o.scenic)k.sector(()=>o.headland?decorate(()=>meadow(o),316682):meadow(o));
     for(let i=5;i<spans.length;i++)k.sector(()=>walkway(spans[i],i));
     for(const o of islands)if(o.north)k.sector(()=>meadow(o));
+    // Scenic planting uses isolated fixed streams so the shared survey stream
+    // and every older island keep their exact saved-world placement.
+    const scenic=islands.filter(o=>o.scenic);
+    scenic.forEach((o,i)=>k.sector(()=>preserve(()=>{
+      for(let j=0;j<i*5003;j++)span(0,1);
+      meadow(o);
+    })));
     paintBanks(T,k,{bank,coast,islands,road,deck,strokes});
     // Shallow junks in the strait, with the same battens as the boats at home.
     for(const [x,z,a] of [[-16,29,.37],[-22,40,-.83],[-10,36,-.52],[21,27,.83],[56,12,1.3],[-72,27,.23],
