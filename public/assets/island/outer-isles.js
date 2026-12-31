@@ -436,7 +436,7 @@ function outerIsles(T){
       if(o.outdoor){
         if(o.scenic){
           const group=buildings[id]=scenicGarden(T,k,o);
-          group.position.set(x,0,house);yard.add(group);return;
+          yard.add(group);return;
         }
         orangeGrove(T,k,o);return;
       }

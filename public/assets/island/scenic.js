@@ -5,7 +5,7 @@
 // children; the remaining planting and rocks stay in the shared instance
 // batches for the same culling and LOD as the older isles.
 function scenicGarden(T,k,o){
-  const {house,id}=o,{x,z}=o,{box,ball,rock,pole,beam,xyz,span,pick,grid,solid,blade,sign,stoneMat,willow,bamboo,
+  const {house,id}=o,{x,z}=o,{box,ball,rock,pole,beam,xyz,span,pick,grid,solid,sign,stoneMat,willow,bamboo,
     boxGeometry,poleGeometry,ballGeometry,rockGeometry}=k;
   const {sin,cos,PI}=Math;
   const group=new T.Group();group.name=o.label;group.position.set(x,0,house);
@@ -44,7 +44,6 @@ function scenicGarden(T,k,o){
   const palette={
     limestone:[0x61786e,0x70877b,0x7e9384,0x566e65],
     moss:[0x5c7b58,0x6c8a63,0x4f7054],
-    pine:[0x34564a,0x416752,0x52785e],
     reed:[0x6d8857,0x829862,0x9e9c63,0xb3a46a],
     timber:0x6b4a36, timberLight:0xa57952, timberDark:0x49372c,
     tile:0x3d4b45, stone:0x8b968d, brass:0xc6a15e
@@ -68,12 +67,17 @@ function scenicGarden(T,k,o){
     dpole(pool,cx,.042,cz,rx*2-.5,.022,rz*2-.42,0x84a9a0);
     return pool;
   }
+  const reedPos=[],reedCol=[];
   function reedClump(cx,cz,count,scale=1){
     for(let i=0;i<count;i++){
       const a=i*2.41+grid(i,o.z)*2,dx=Math.cos(a)*span(.12,.42)*scale,dz=Math.sin(a)*span(.12,.42)*scale;
       const h=span(.62,1.18)*scale;
-      const root=xyz(cx+dx,0,cz+dz),tip=xyz(cx+dx+span(-.16,.16),h,cz+dz+span(-.16,.16));
-      blade(root,tip,.035+.022*grid(i,3),palette.reed[i%palette.reed.length]);
+      const tx=span(-.16,.16),tz=span(-.16,.16),w=.035+.022*grid(i,3),lx=dx,ly=0,lz=dz,rx=dx+tx,ry=h,rz=dz+tz;
+      const ang=Math.atan2(rx-lx,rz-lz),px=Math.cos(ang)*w*.59,pz=-Math.sin(ang)*w*.59;
+      const mx=lx*.61+rx*.39,my=ly*.61+ry*.39+w,mz=lz*.61+rz*.39;
+      reedPos.push(lx,ly,lz,mx-px,my,mz-pz,mx+px,my,mz+pz,mx+px,my,mz+pz,mx-px,my,mz-pz,rx,ry,rz);
+      const c=new T.Color(palette.reed[i%palette.reed.length]);
+      for(const f of [.67,.88,1.17,1.17,.88,1.32])reedCol.push(c.r*f,c.g*f,c.b*f);
     }
   }
   function postSign(cx,cz,text,w=2.35){
@@ -232,6 +236,14 @@ function scenicGarden(T,k,o){
       [-7.2,1.4],[7.3,1.1],[-1.8,3.8],[2.0,4.1]
     ];
     for(const [dx,dz] of reedSpots){const p=at(dx,dz);reedClump(p[0],p[1],5,.88);}
+    if(reedPos.length){
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(reedPos,3));
+      g.setAttribute('color',new T.Float32BufferAttribute(reedCol,3));
+      g.computeVertexNormals();
+      const mesh=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+      mesh.name='芦苇';mesh.receiveShadow=true;group.add(mesh);
+    }
     for(const [dx,dz,s] of [[-7.0,.9,5.6],[6.9,.8,5.1]]){
       const p=at(dx,dz);willow(p[0],p[1],s);solid.push([p[0],p[1],.6]);
     }

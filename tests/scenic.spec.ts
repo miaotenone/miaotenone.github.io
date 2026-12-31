@@ -117,14 +117,20 @@ test('Guilin, bamboo sea and wetland isles stay dry, clear and reachable', async
       const stop = d.outer.islands.find((o: any) => o.id === id);
       const group = scene.getObjectByName(stop.label);
       if (!group) return { missing: true };
-      const names: string[] = [], signs: any[] = [];
+      const signs: any[] = [];
       group.traverse((o: any) => {
-        if (o.name) names.push(o.name);
-        if (o.userData?.scenicSign) signs.push({
-          name: o.name, text: o.userData.scenicSign, island: o.userData.scenicIsland,
-          parent: o.parent?.name || '', mapWidth: o.material?.map?.image?.width || 0,
-          visible: o.visible,
-        });
+        if (o.userData?.scenicSign) {
+          const box = new T.Box3().setFromObject(o);
+          const size = box.getSize(new T.Vector3()).toArray();
+          let ancestorVisible = true;
+          for (let p = o; p; p = p.parent) if (!p.visible) ancestorVisible = false;
+          signs.push({
+            name: o.name, text: o.userData.scenicSign, island: o.userData.scenicIsland,
+            parent: o.parent?.name || '', mapWidth: o.material?.map?.image?.width || 0,
+            materialType: o.material?.type || '', opacity: o.material?.opacity,
+            visible: o.visible && ancestorVisible, size,
+          });
+        }
       });
       const bounds = (name: string) => {
         const node = group.getObjectByName(name);
@@ -140,21 +146,35 @@ test('Guilin, bamboo sea and wetland isles stay dry, clear and reachable', async
         return items.map((child: any) => {
           const box = new T.Box3().setFromObject(child);
           const size = box.getSize(new T.Vector3()).toArray();
-          return { name: child.name, min: box.min.toArray(), max: box.max.toArray(), size };
+          let meshes = 0, badMaterial = 0;
+          child.traverse((o: any) => {
+            if (!o.isMesh) return;
+            meshes++;
+            if (!o.material) badMaterial++;
+          });
+          return {
+            name: child.name, min: box.min.toArray(), max: box.max.toArray(), size,
+            finite: [...box.min.toArray(), ...box.max.toArray()].every(Number.isFinite),
+            meshes, badMaterial,
+            vertices: child.isMesh ? child.geometry.attributes.position.count : 0,
+          };
         });
       };
-      let blades = 0;
+      let blades = 0, tallBlades = 0;
       for (const mesh of grass) {
         const pos = mesh.geometry.attributes.position;
         for (let i = 0; i < pos.count; i++) {
-          const x = pos.getX(i), z = pos.getZ(i);
-          if (Math.abs(x - stop.x) <= stop.w + 4 && Math.abs(z - stop.z) <= stop.h + 4) blades++;
+          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          if (Math.abs(x - stop.x) <= stop.w + 4 && Math.abs(z - stop.z) <= stop.h + 4) {
+            blades++;
+            if (y > 2.5) tallBlades++;
+          }
         }
       }
       return {
-        missing: false, names, signs, blades,
+        missing: false, signs, blades, tallBlades,
         peaks: component('桂林山峰'), pool: bounds('镜池'), pavilion: bounds('听竹亭'),
-        pool1: bounds('浅池一'), pool2: bounds('浅池二'),
+        pool1: bounds('浅池一'), pool2: bounds('浅池二'), reeds: component('芦苇'),
       };
     };
     return { karst: read('karst'), bamboo: read('bamboo'), wetland: read('wetland') };
@@ -165,12 +185,23 @@ test('Guilin, bamboo sea and wetland isles stay dry, clear and reachable', async
     for (const sign of area.signs) {
       expect(sign.island, `${id} sign owner`).toBe(id);
       expect(sign.mapWidth, `${id} sign texture`).toBeGreaterThanOrEqual(512);
+      expect(sign.materialType, `${id} sign material`).toContain('Material');
+      expect(sign.opacity, `${id} sign opacity`).toBe(1);
+      expect(sign.size[0], `${id} sign width`).toBeGreaterThan(.4);
+      expect(sign.size[1], `${id} sign height`).toBeGreaterThan(.3);
       expect(sign.visible, `${id} sign visible`).toBe(true);
     }
   }
   expect(geometry.karst.signs.map((s: any) => s.text)).toContain('桂林山水');
   expect(geometry.karst.peaks, 'Guilin scene needs named limestone peaks').toBeTruthy();
   expect(geometry.karst.peaks.length, 'Guilin needs four peaks').toBe(4);
+  for (const peak of geometry.karst.peaks) {
+    expect(peak.finite, `${peak.name} bounds must be finite`).toBe(true);
+    expect(peak.meshes, `${peak.name} must render actual meshes`).toBeGreaterThanOrEqual(5);
+    expect(peak.badMaterial, `${peak.name} meshes need materials`).toBe(0);
+    expect(peak.size[1], `${peak.name} must have real height`).toBeGreaterThan(4);
+    expect(peak.size[0] * peak.size[2], `${peak.name} must have a real footprint`).toBeGreaterThan(2);
+  }
   expect(Math.max(...geometry.karst.peaks.map((p: any) => p.max[1])), 'peaks must rise above the roofs').toBeGreaterThan(7);
   expect(geometry.karst.pool, 'Guilin needs its mirror pool mesh').toBeTruthy();
   const karstArea = geometry.karst.pool.size[0] * geometry.karst.pool.size[2];
@@ -182,7 +213,7 @@ test('Guilin, bamboo sea and wetland isles stay dry, clear and reachable', async
   expect(geometry.bamboo.pavilion, 'bamboo sea needs its listening pavilion').toBeTruthy();
   expect(geometry.bamboo.pavilion.size[1], 'pavilion roof must stand tall').toBeGreaterThan(3.2);
   expect(Math.max(...geometry.bamboo.pavilion.size.slice(0, 3)), 'pavilion needs a real roof span').toBeGreaterThan(3.5);
-  expect(geometry.bamboo.blades, 'bamboo sea must be densely planted').toBeGreaterThan(1000);
+  expect(geometry.bamboo.tallBlades, 'bamboo sea must be densely planted with tall culms').toBeGreaterThan(1000);
 
   expect(geometry.wetland.signs.map((s: any) => s.text)).toEqual(['湿地']);
   expect(geometry.wetland.pool1, 'wetland needs its western pool').toBeTruthy();
@@ -191,7 +222,10 @@ test('Guilin, bamboo sea and wetland isles stay dry, clear and reachable', async
     const pool = geometry.wetland[key];
     expect(pool.size[0] * pool.size[2], `${key} must be a real pool`).toBeGreaterThan(12);
   }
-  expect(geometry.wetland.blades, 'wetland needs dense reeds').toBeGreaterThan(100);
+  expect(geometry.wetland.reeds, 'wetland needs its named reed mesh').toBeTruthy();
+  expect(geometry.wetland.reeds.length).toBe(1);
+  expect(geometry.wetland.reeds[0].vertices, 'wetland reeds need real blade geometry').toBeGreaterThan(300);
+  expect(geometry.wetland.reeds[0].size[1], 'wetland reeds must stand above the water').toBeGreaterThan(.5);
 
   // Arriving at each stop through the real driver must not expose an interior door.
   for (const isle of survey) {
@@ -216,13 +250,13 @@ test('scenic isles keep earlier islands and firefly streams deterministic', asyn
       return h;
     };
     const zone = ([x, z]: number[]) => Math.abs(x) > 118 && Math.abs(z) > 18 && Math.abs(z) < 70;
-    let count = 0, solid = 0;
+    let count = 0, solid = 0, scenicCount = 0, scenic = 0, all = 0;
     for (const [x, z, r] of cove.solid) {
-      if (zone([x, z])) continue;
-      count++;
       let q = 2166136261 >>> 0;
       q = hash(q, x); q = hash(q, z); q = hash(q, r);
-      solid = (solid + q) >>> 0;
+      all = (all + q) >>> 0;
+      if (zone([x, z])) { scenicCount++; scenic = (scenic + q) >>> 0; }
+      else { count++; solid = (solid + q) >>> 0; }
     }
     let mites: any;
     cove.yard.traverse((o: any) => {
@@ -237,9 +271,11 @@ test('scenic isles keep earlier islands and firefly streams deterministic', asyn
       return h;
     };
     return {
-      solidCount: count, solidDigest: solid,
-      points: array.length,
+      solidCount: count, solidDigest: solid, allSolid: cove.solid.length, allDigest: all,
+      scenicCount, scenicDigest: scenic,
+      points: array.length, allFireflies: fnv(view),
       oldFireflies: fnv(view.subarray(0, 382 * 9 * 3)),
+      scenicFireflies: fnv(view.subarray(382 * 9 * 3, 382 * 12 * 3)),
       homeFireflies: fnv(view.subarray(array.length - 440 * 3)),
     };
   });
@@ -248,8 +284,14 @@ test('scenic isles keep earlier islands and firefly streams deterministic', asyn
   // landmarks and the home fireflies must keep their exact seeded layout.
   expect(snapshot.solidCount).toBe(785);
   expect(snapshot.solidDigest).toBe(1648042505);
+  expect(snapshot.allSolid).toBe(825);
+  expect(snapshot.allDigest).toBe(2396786268);
+  expect(snapshot.scenicCount).toBe(40);
+  expect(snapshot.scenicDigest).toBe(748743763);
   expect(snapshot.points).toBe(12 * 382 * 3 + 440 * 3);
+  expect(snapshot.allFireflies).toBe(541791668);
   expect(snapshot.oldFireflies).toBe(1975927510);
+  expect(snapshot.scenicFireflies).toBe(1373848065);
   expect(snapshot.homeFireflies).toBe(539583755);
   expect(errors).toEqual([]);
 });
