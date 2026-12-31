@@ -38,6 +38,7 @@ export function recordDeck({ icon, onSpin = () => {} }) {
     seek = $('#seek'),
     level = $('#volume'),
     queue = $('#queue'),
+    cue = $('.deck-cue'),
     fold = $('#unfold');
   const songs = [...queue.querySelectorAll('[data-song]')],
     [piano, fileRow] = songs;
@@ -80,6 +81,7 @@ export function recordDeck({ icon, onSpin = () => {} }) {
   }
   function label() {
     $('.sleeve strong').textContent = song === piano ? pianoName : $('bdi').textContent;
+    cue.hidden = song !== piano;
     for (const row of songs) row.setAttribute('aria-pressed', row === song);
     fileRow.hidden = !localURL;
     $('#previousTrack').disabled = $('#nextTrack').disabled = !localURL;

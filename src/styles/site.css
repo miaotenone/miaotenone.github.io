@@ -630,7 +630,7 @@ dialog input {
   margin-left: auto;
   color: var(--dim);
 }
-#queue [aria-pressed='true'] {
+#queue [data-song][aria-pressed='true'] {
   color: var(--accent);
   border-left: 3px solid var(--accent);
 }

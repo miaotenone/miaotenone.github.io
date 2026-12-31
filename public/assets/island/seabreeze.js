@@ -6,10 +6,15 @@ function seaBreeze(canvas,context,signal){
   // Retire the old three-way toggle, including a previously saved opt-out.
   try{localStorage.removeItem('dirj-breeze')}catch{}
   const still=()=>motion.matches||coarse.matches;
+  function wipe(){
+    g.save();g.setTransform(1,0,0,1,0,0);
+    g.clearRect(0,0,canvas.width,canvas.height);
+    g.restore();
+  }
   function clear(){
     if(raf)cancelAnimationFrame(raf);raf=0;
     trail.length=waves.length=0;
-    g.clearRect(0,0,canvas.width,canvas.height);
+    wipe();
   }
   function size(){
     const d=Math.min(2,devicePixelRatio,Math.sqrt(5600000/(innerWidth*innerHeight)));
@@ -47,7 +52,7 @@ function seaBreeze(canvas,context,signal){
   }
   function frame(now){
     raf=0;
-    g.clearRect(0,0,innerWidth,innerHeight);
+    wipe();
     const head=trail.at(-1),p=head||waves.at(-1);
     if(!p)return;
     if(!still()&&!context(p.x,p.y)){trail.length=waves.length=0;return}
