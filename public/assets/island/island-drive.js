@@ -640,7 +640,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   }
   function move(e){
     if(catTap?.id===e.pointerId){
-      if(withinTap(e))return;
+      // One frame can contain both the outward drag and the return.
+      if(withinTap(e)&&(e.getCoalescedEvents?.()??[]).every(withinTap))return;
       cancelTap();
     }
     if(state.paused)return;
@@ -670,7 +671,10 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   }
   canvas.onpointerdown=begin;canvas.onpointermove=move;
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=release;
-  canvas.onwheel=e=>{e.preventDefault();if(photo||observing||state.paused)return;state.zoom=clamp(state.zoom*exp(e.deltaY*.00093),.61,1.59)};
+  canvas.onwheel=e=>{
+    e.preventDefault();if(photo||observing||state.paused)return;
+    cancelTap();state.zoom=clamp(state.zoom*exp(e.deltaY*.00093),.61,1.59);
+  };
   canvas.ondblclick=e=>{if(photo||observing||state.paused)return;view(state.view)};
   // Static obstacles, expanded by the largest body. Preserve insertion order:
   // a push across a cell edge resumes at the next index in the original list.

@@ -606,6 +606,32 @@ test('tap the visible cat with the mouse in first person, but not on a drag or i
   expect(errors).toEqual([]);
 });
 
+test('a drag sampled between frames or a wheel zoom interrupts a tap on Xiaoju', async ({ page }) => {
+  const errors = await open(page,'walk&stop=hearth');
+  const pet = page.locator('#petCat');
+  const {x,y} = await catHead(page);
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  // A browser can report the outward stroke and the return in one pointermove.
+  await page.locator('#sea').evaluate(canvas => {
+    canvas.addEventListener('pointermove', event => {
+      const e = event as PointerEvent;
+      const out = new PointerEvent('pointermove',{clientX:e.clientX+24,clientY:e.clientY});
+      Object.defineProperty(e,'getCoalescedEvents',{value:() => [out,e]});
+    },{once:true,capture:true});
+  });
+  await page.mouse.move(x,y);
+  await page.mouse.up();
+  expect(await pet.isVisible(),'out and back').toBe(false);
+  const before = await snapshot(page);
+  await page.mouse.down();
+  await page.mouse.wheel(0,-240);
+  await expect.poll(async () => (await snapshot(page)).eye).not.toEqual(before.eye);
+  await page.mouse.up();
+  expect(await pet.isVisible(),'wheel zoom').toBe(false);
+  expect(errors).toEqual([]);
+});
+
 test.describe('touch in the study', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test('tap the visible cat beside the desk and return to the same morning walk', async ({ page }) => {
@@ -613,6 +639,8 @@ test.describe('touch in the study', () => {
     const before = await snapshot(page), {x,y} = await catHead(page);
     const pet = page.locator('#petCat');
     await page.touchscreen.tap(x,y-80);
+    await expect(pet).toBeHidden();
+    await page.touchscreen.tap(x+23,y+44); // Exposed edge of the cushion.
     await expect(pet).toBeHidden();
     const session = await page.context().newCDPSession(page);
     await session.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x,y}]});
@@ -625,6 +653,7 @@ test.describe('touch in the study', () => {
     await page.locator('#endWatch').tap();
     await frames(page);
     expect(await snapshot(page)).toEqual(before);
+    await expect(page.locator('#hour')).toContainText('清晨');
     await expect(page.locator('#letter')).toContainText('书桌');
     // Orbit until the keeper stands between the lens and the cat.
     await page.mouse.move(135,320);
