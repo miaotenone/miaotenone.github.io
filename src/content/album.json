@@ -1,131 +1,75 @@
 [
   {
-    "cover": "visit-former",
-    "title": "从一盏灯开始",
-    "place": "故居",
+    "cover": "cove-1",
+    "title": "推门回家",
+    "place": "大鱼之家",
     "time": "06:26",
-    "stop": "former",
-    "summary": "这趟旅程从故居出发。我们把对毛主席笔下未来生活的想象，放进田里、窗前和一张张书桌上。天刚亮，屋前的水塘里还映着一盏灯。"
+    "stop": "home",
+    "summary": "天刚亮，院子里还带着凉意。推开两扇木门，顺着屋檐下的回廊走到书桌旁。"
+  },
+  {
+    "cover": "visit-orange",
+    "title": "朝阳照洲头",
+    "place": "橘子洲头",
+    "time": "06:26",
+    "stop": "orange",
+    "summary": "从橘林走到石铺的广场，仰头看青年毛泽东艺术雕塑。朝阳一点一点照亮花岗岩的切面。"
   },
   {
     "cover": "visit-terraces",
     "title": "田埂上的早晨",
-    "place": "稻香梯田",
+    "place": "红河哈尼梯田",
     "time": "06:26",
     "stop": "terraces",
-    "summary": "上田的谷穗已经低了头，下田的水里映着斗笠。顺着田埂往东走，粮仓里正等着今年的新米。"
+    "summary": "云南红河的哈尼人顺着山势开田，引水灌溉。水从高处一路漫下来，把天光分成了许多片。"
   },
   {
-    "cover": "visit-village",
-    "title": "巷里有灯",
-    "place": "徽州水巷",
+    "cover": "visit-former",
+    "title": "荷塘边",
+    "place": "故居",
+    "time": "06:26",
+    "stop": "former",
+    "summary": "沿两方荷塘间的小路走到晒谷坪，青山下的屋檐连成一个凹字。"
+  },
+  {
+    "cover": "visit-pagoda",
     "time": "17:50",
-    "stop": "village",
-    "summary": "晒谷的人从长廊下走过，孩子们抱着书回家。隔着一道白墙，听得见茶壶里的水开了。"
-  },
-  {
-    "cover": "visit-orange",
-    "title": "江上放纸鸢",
-    "place": "橘子洲头",
-    "time": "06:26",
-    "stop": "orange",
-    "summary": "沿北岸的朱栏石桥走到江边，青年毛泽东艺术雕塑立在橘林尽头。纸鸢越过树梢，朝阳照亮了江上的帆。"
-  },
-  {
-    "cover": "cove-1",
-    "title": "推门见日出",
-    "place": "大鱼之家",
-    "time": "06:26",
-    "stop": "home",
-    "summary": "山口透出第一缕晨光。推开南门，沿青石路走到天井，再往前就是月沼。过了石桥，去藏书楼还书。"
-  },
-  {
-    "cover": "visit-rice",
-    "title": "风过稻田",
-    "place": "稻香田",
-    "time": "06:26",
-    "stop": "rice",
-    "summary": "五月里一起插下的秧，如今压弯了腰。收完这一季，就能尝到新米。"
-  },
-  {
-    "cover": "visit-wheel",
-    "title": "水车悠悠",
-    "place": "水车埠",
-    "time": "12:15",
-    "stop": "wheel",
-    "summary": "一筒水升上来，顺着木槽流进田里。站在桥上数一数，转一圈能汲多少筒水？"
-  },
-  {
-    "cover": "visit-bridge",
-    "title": "石桥听澜",
-    "place": "听澜桥",
-    "time": "12:15",
-    "stop": "bridge",
-    "summary": "桥东有人赶早集，桥西有人送新茶。桥下的水，绕过小岛又汇到一起。"
+    "stop": "pagoda",
+    "title": "九层暮色",
+    "place": "延安宝塔",
+    "summary": "沿着山脊往上数，一层层砖檐渐渐收窄。太阳落下去，塔刹还留着一点亮光。"
   },
   {
     "cover": "visit-cafe",
     "title": "一盏新茶",
-    "place": "临水茶室",
+    "place": "茶室",
     "time": "06:26",
     "stop": "cafe",
-    "summary": "晨雾还在，第一壶水已经开了。靠窗的位子，留给远道而来的朋友。"
+    "summary": "把温过的杯子摆在手边。今天想喝龙井，还是给自己手冲一杯咖啡？"
   },
   {
     "cover": "visit-pier",
-    "title": "水榭观潮",
-    "place": "观潮水榭",
+    "title": "水边观潮",
+    "place": "落日露台",
     "time": "12:15",
-    "stop": "pier",
-    "summary": "从水榭往西走几步，木台伸到了水面上。对着水尺看一会儿，一道道刻线慢慢没入水中。"
+    "stop": "sunset",
+    "summary": "水面沿着标尺慢慢升高。坐下来等一等，看看这段时间潮水能涨多少。"
   },
   {
     "cover": "visit-work",
     "title": "晚霞入画",
-    "place": "水上画舫",
+    "place": "画室",
     "time": "17:50",
     "stop": "work",
-    "summary": "把今天的江面画在宣纸上，再添一座明天想去的桥。"
+    "summary": "把日落时看到的塔画下来，留出一半空白给天。最后在纸角钤一枚印。"
   },
   {
     "cover": "visit-camp",
     "title": "仰望北斗",
-    "place": "观星阁",
+    "place": "观星台",
     "time": "23:00",
     "stop": "camp",
-    "summary": "古人用北斗辨方向。今夜从阁中的望远镜看出去，七颗星连成了一把勺子。"
-  },
-  {
-    "cover": "visit-granary",
-    "title": "新谷满仓",
-    "place": "丰收粮仓",
-    "time": "12:15",
-    "stop": "granary",
-    "summary": "稻浪从田埂一路涌到仓门。拾起几颗新谷，在手心里搓一搓，第一粒白米露了出来。"
-  },
-  {
-    "cover": "visit-sunrise",
-    "title": "东方红",
-    "place": "旭日金楼",
-    "time": "06:26",
-    "stop": "sunrise",
-    "summary": "站在楼前，江上的晨雾已经散了。朝阳越过山脊，照亮了桥上第一辆运粮的车。"
-  },
-  {
-    "cover": "visit-opera",
-    "title": "锣鼓开场",
-    "place": "红绸戏台",
-    "time": "17:50",
-    "stop": "opera",
-    "summary": "戏台前的石坪刚洒过水。孩子们搬来小板凳，挨着坐成一排，等红幕拉开。"
-  },
-  {
-    "cover": "visit-silk",
-    "title": "云霞织成锦",
-    "place": "锦绣织坊",
-    "time": "06:26",
-    "stop": "silk",
-    "summary": "一根金线，一根红线。梭子从清早忙到傍晚，今天的云霞就留在了锦上。"
+    "summary": "等眼睛适应了夜色，从斗口的两颗星开始，顺着弯弯的斗柄一路找过去。"
   },
   {
     "cover": "home-4",
@@ -133,6 +77,6 @@
     "place": "主书房",
     "time": "23:00",
     "stop": "hearth",
-    "summary": "雨落在瓦上，猫伏在灯下。把明天要做的事写进手记，合上书，回家了。"
+    "summary": "把今天的几件小事写在手记里。小橘趴在身边，把前爪搭在软垫上。"
   }
 ]

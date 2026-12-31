@@ -219,6 +219,21 @@ test('the atlas offers only four outings and home; selecting a pin waits for con
   await expect(page.locator('#letter')).toBeHidden();
 });
 
+test('each destination has its own decodable search photograph, including the dock, tide staff and beach',async({page})=>{
+  await page.locator('#search').dispatchEvent('click');
+  await page.locator('#paper input').fill('地点');
+  const shots=await page.locator('#results .mail').filter({hasText:'地点 ·'}).locator('img').evaluateAll(async images=>{
+    return Promise.all(images.map(async node=>{
+      const image=node as HTMLImageElement;
+      image.loading='eager';
+      await image.decode();
+      return image.currentSrc;
+    }));
+  });
+  expect(shots.length).toBeGreaterThanOrEqual(16);
+  expect(new Set(shots).size).toBe(shots.length);
+});
+
 test('all four landscape searches show a local photograph and a working landing',async({page})=>{
   const failed:string[]=[];
   page.on('response',response=>{if(response.status()>=400)failed.push(response.url())});

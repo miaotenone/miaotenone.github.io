@@ -23,7 +23,7 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,sign
     paper.querySelectorAll('.mail').forEach((b,i)=>b.onclick=()=>read(projects[i].postId));
   }
   function search(entries,stops){
-    const covers={hall:'visit-hall',bike:'cove-1',dock:'visit-pier',sunset:'visit-pier',home:'cove-4',hearth:'home-4',loft:'loft-3',beach:'visit-pier',library:'visit-work'};
+    const covers={sunset:'visit-pier',home:'cove-4',hearth:'home-4',loft:'loft-3'};
     const features={
       home:'徽派小院、马头墙、南门、回家',hall:'月沼、天井、庭院、长廊',bike:'自行车、骑车、骑行、车架',dock:'码头、划船、乘舟',
       hearth:'书桌、手记、画册、推窗、摸猫',loft:'唱片、电台、床头灯、小憩',cafe:'龙井绿茶、沏茶、手冲咖啡',work:'毛笔作画、宣纸、钤印、画册',
@@ -32,7 +32,7 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,sign
       pagoda:'陕西、宝塔山、延安、陕北、砖塔',beach:'下水、游泳、虎鲸'
     };
     const items=[
-      {title:'毛泽东选集 · 四卷全文',cover:'visit-former',kind:'读书',fields:['毛选、159 篇、书签、续读'],go(){reader.close();openBooks()}},
+      {title:'毛泽东选集 · 四卷全文',cover:'visit-library',kind:'读书',fields:['毛选、159 篇、书签、续读'],go(){reader.close();openBooks()}},
       ...entries.map(({cover,title,body,summary,category,date,tags=[],id})=>({title,cover,kind:category==='文档'?'文档':'文章',fields:[category,...tags,date,summary,body],go:()=>read(id)})),
       ...projects.map(({cover,title,summary,tag,postId})=>({cover,title,kind:'项目',fields:[tag,summary],go:()=>read(postId)})),
       ...prints.map(({cover,title,place,time},i)=>({cover,title,kind:'相册',fields:[place,time],go:()=>photo(i)})),
