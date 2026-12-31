@@ -48,10 +48,11 @@ function estateWorld(T,scene,environment){
   }
   function gate(s){
     const x=s.x-origin,d=abs(s.z-gateZ);
-    return s.form==='fish'&&abs(x)<opening+.43&&d<3.6&&d>.51&&!islandEstate.sweep(x,s.z);
+    return s.form==='fish'&&abs(x)<opening+.43&&d<3.6&&d>=islandEstate.gateGap&&!islandEstate.sweep(x,s.z);
   }
   function toggle(s){if(gate(s))open=!open}
-  function ground(x,z,y){return floor(x-origin,z,y,open&&angle>1.24)}
+  // Give the walker the open passage once the tips are within 2 cm of the jambs.
+  function ground(x,z,y){return floor(x-origin,z,y,open&&angle>1.56)}
   function inside(x,z){return contains(x-origin,z)}
   function address(s){
     const x=s.x-origin,z=s.z;

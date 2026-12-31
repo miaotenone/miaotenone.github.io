@@ -102,22 +102,37 @@ const islandEstate=(()=>{
     return b?.id;
   }
   const terrace=(x,z)=>within(decks[2],x,z);
-  const sweep=(x,z)=>z<gateZ&&Math.abs(x)<opening+.44&&Math.hypot(opening-Math.abs(x),z-gateZ)<opening+.36;
+  // The bundled walker's swinging tail reaches .841 m from its pivot. Allow
+  // a full turn at rest; the gate rings project another .123 m from the leaf.
+  const radius=.86,gateGap=radius+.13;
+  const sweep=(x,z)=>z<gateZ&&Math.abs(x)<opening+gateGap&&Math.hypot(opening-Math.abs(x),z-gateZ)<opening+gateGap;
+  function touches(b,x,z,pad){
+    const dx=Math.max(0,Math.abs(x-b.x)-b.w/2),dz=Math.max(0,Math.abs(z-b.z)-b.d/2);
+    return dx*dx+dz*dz<pad*pad;
+  }
   function floor(x,z,from=0,open=true,obstacles=solids){
     if(from!==0)return null;
     for(const wall of walls){
       const dx=Math.abs(x-wall.x),dz=Math.abs(z-wall.z);
-      if((wall.side?dx:dz)>.51)continue;
+      const normal=wall.side?dx:dz;
+      if(normal>radius+.28)continue;
       const u=wall.side?dz:dx;
-      if(u<wall.w/2+.48&&(!wall.door||u>opening-.44||wall.gate&&!open))return null;
+      if(u<wall.w/2+radius+.19&&(!wall.door||u>opening-radius||wall.gate&&!open&&normal<gateGap))return null;
     }
     // Open leaves fold inward alongside the jambs.
-    if(open&&Math.abs(Math.abs(x)-opening)<.44&&z>gateZ-opening-.32&&z<gateZ)return null;
+    if(open&&Math.abs(Math.abs(x)-opening)<gateGap&&z>gateZ-opening-radius&&z<gateZ)return null;
     if(!open&&sweep(x,z))return null;
-    for(const [u,v] of posts)if((x-u)**2+(z-v)**2<.56**2)return null;
-    for(const [u,v,r] of trees)if((x-u)**2+(z-v)**2<(.83*r+.34)**2)return null;
-    for(let i=0;i<pools.length;i++)if(within(pools[i],x,z,.34)&&!within(decks[i],x,z,-.41))return null;
-    for(const f of obstacles)if(within(f,x,z,.33))return null;
+    for(const [u,v] of posts)if((x-u)**2+(z-v)**2<(radius+.26)**2)return null;
+    for(const [u,v,r] of trees)if((x-u)**2+(z-v)**2<(.83*r+radius)**2)return null;
+    for(let i=0;i<pools.length;i++){
+      if(!within(pools[i],x,z,.5))continue;
+      // The feet need support at a bare edge. Rails and bridge lamps need
+      // the full turning circle; leave the landward ends of each deck open.
+      const deck=decks[i];
+      if(i===0 ? Math.abs(x-deck.x)>1.67-.135-radius :
+         x<deck.x-deck.w/2+.5||Math.abs(z-deck.z)>deck.d/2-.19-radius)return null;
+    }
+    for(const f of obstacles)if(touches(f,x,z,radius+.04))return null;
     return 0;
   }
   // A room may have gained a seat since a history snapshot. Only displace
@@ -130,6 +145,6 @@ const islandEstate=(()=>{
       if(room(u,v)===id&&floor(u,v,y,open)===y)return {x:u,z:v};
     }
   }
-  return {origin,gateZ,opening,lintel,buildings,shelters,walls,posts,trees,pools,water,decks,paths,lanterns,
+  return {origin,gateZ,gateGap,opening,lintel,buildings,shelters,walls,posts,trees,pools,water,decks,paths,lanterns,
     furniture:active,fittings:fixed,stops,contains,room,terrace,sweep,floor,nearby};
 })();

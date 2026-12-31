@@ -72,11 +72,17 @@ test('every landing and every interaction can be reached on foot from the south 
 test('the gate opens onto a continuous bridge and porch, and cannot shut on the walker', () => {
   const scene = new T.Scene(), world = estateWorld(T,scene), z = estate.gateZ;
   assert.ok(z>0 && z<stops.home.z && stops.home.z<48);
-  // Walking straight into the gate stops right against the collision margin.
-  const state = walker(0,z+.52);
-  assert.equal(world.ground(origin,state.z,0),0);
-  assert.equal(world.ground(origin,state.z-.04,0),null);
-  assert.ok(world.gate(state));
+  // Stop at the actual walking limit on either side, including the leaf sweep.
+  const approach = (side:number) => {
+    const s=walker(0,z+side*4);
+    while(world.ground(origin,s.z-side*.01,0)===0 && Math.abs(s.z-z)>.01)s.z-=side*.01;
+    assert.ok(world.gate(s),'no prompt where the walker stops');
+    return s;
+  };
+  const state = approach(1);
+  assert.equal(world.ground(origin,z+.52,0),null,'idle walker inside the closed gate');
+  assert.ok(state.z-z>=.97 && state.z-z<1.1);
+  assert.ok(approach(-1).z<z-2);
   assert.equal(world.ground(origin,z,0),null);
   world.toggle(state);
   assert.equal(world.ground(origin,z,0),null,'doors still swinging');
@@ -85,13 +91,36 @@ test('the gate opens onto a continuous bridge and porch, and cannot shut on the 
   assert.ok(world.open);
   scene.updateMatrixWorld();
   const court = scene.getObjectByName('大鱼之家').parent;
-  for (let x=-.75;x<=.75;x+=.75) {
+  // The 27 cm bridge lamps leave 1.535 m on either side of the centre line.
+  for (let x=-.65;x<=.65;x+=.65) {
     for (let v=48;v>=-10;v-=.1) assert.equal(world.ground(origin+x,v,0),0,`${x},${v}`);
     for (const h of [.3,1.6]) assert.equal(ray(court,[origin+x,h,48],[0,0,-1],58).length,0,'invisible barrier');
   }
+  assert.equal(world.ground(origin+.8,4.3,0),null,'tail crosses the bridge lamp');
+  world.toggle(walker(0,z-1.7));
+  assert.ok(world.open,'swing would catch the walker');
   world.toggle(state);
   assert.equal(world.ground(origin,z,0),null);
   assert.equal(estate.nearby(0,z,0,false),undefined);
+});
+
+test('the turned walker fits between the real bed, desk, screen and gate at the closest legal stops', () => {
+  const scene=new T.Scene(),world=estateWorld(T,scene),s=walker(0,16);
+  world.update(s,s,.1);scene.updateMatrixWorld();
+  const root=scene.getObjectByName('大鱼之家').parent;
+  // Maximum horizontal distance of a posed GLB vertex from the root across
+  // idle, walk and run is 0.841 m (the tail, when turning sideways).
+  for(const [name,x,z,dx,dz,height] of [
+    ['bed',4.55,-14.07,0,-1,.7],['desk',-5.3,-12.9,0,-1,.75],
+    ['screen',0,-10,1,0,.72],['gate',.27,16,0,-1,.72]
+  ] as const){
+    const hit=ray(root,[origin+x,height,z],[dx,0,dz],4)[0];
+    assert.ok(hit,`missing ${name}`);
+    let distance=0;
+    while(distance<hit.distance && world.ground(origin+x+dx*distance,z+dz*distance,0)===0)distance+=.01;
+    const gap=hit.distance-distance+.01;
+    assert.ok(gap>=.84 && gap<1.06,`${name}: ${gap.toFixed(3)} m of room`);
+  }
 });
 
 test('the boom clears both the swinging and open gate, its tiled hood, the trees and gallery roof', () => {
@@ -124,13 +153,14 @@ test('furniture, garden walls, columns and planted banks are real solids with op
     assert.ok(ray(root,[x,3.25,z],[0,-1,0],3.13).length,`invisible ${id} at ${x},${z}`);
   }
   for (const [x,z] of [[4,-8],[9,5],[-9,5],[2.16,-16],[3,1.5],[6,estate.gateZ]]) assert.equal(floor(x,z,0),null);
-  for (const [x,z] of [[0,-8],[9,1.5],[-9,1.5],[2.16,-12],[1.25,-9]]) assert.equal(floor(x,z,0),0);
+  for (const [x,z] of [[0,-8],[9,1.5],[-9,1.5],[2.16,-13],[.9,-9]]) assert.equal(floor(x,z,0),0);
   for (const [x,z] of estate.trees) assert.equal(floor(x,z,0),null);
   for (const k of [-1,1]) assert.equal(ray(root,[k*7.5,1.5,0],[0,1,0],3).length>0,true,'missing veranda');
 });
 
 test('a reading return can move off a new seat but cannot start inside a desk, a wall or a missing floor', () => {
-  const chair = estate.fittings.find(f=>f.id==='stool');
+  // At the study stool the larger turning circle also overlaps the desk.
+  const chair = estate.fittings.find(f=>f.id==='stool' && estate.room(f.x,f.z)==='library');
   const spare = estate.nearby(chair.x,chair.z,0,true);
   assert.equal(estate.room(spare.x,spare.z),estate.room(chair.x,chair.z));
   assert.equal(floor(spare.x,spare.z,0),0);
