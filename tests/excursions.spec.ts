@@ -113,6 +113,45 @@ test('a walker descends the exposed beach at low tide and starts swimming at the
   expect(result.high.bank.x).toBeLessThan(796);
 });
 
+test('the seated rider reaches the pedals instead of floating above the saddle',async({page})=>{
+  const ride=await page.evaluate(async()=>{
+    const {world,trip}=window as any;
+    trip.travel('bike');trip.ride();
+    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+    const body=world.getObjectByName('dafeiyu_body');
+    const bike=world.getObjectByName('bike-ridden');
+    const local=(name:string)=>bike.worldToLocal(world.getObjectByName(name).getWorldPosition(bike.position.clone()));
+    const pedals=bike.children.filter((part:any)=>part.name==='pedal');
+    const samples=[];
+    trip.key('w',true);
+    const start=trip.state.t;
+    for(let i=0;i<9;){
+      await new Promise(requestAnimationFrame);
+      if(trip.state.t-start<i*.06)continue;
+      i++;
+      const point=bike.position.clone();
+      const soles=[Infinity,Infinity];
+      for(let j=0;j<body.geometry.attributes.position.count;j++){
+        const bone=body.skeleton.bones[body.geometry.attributes.skinIndex.getX(j)];
+        if(!bone.name.startsWith('foot_'))continue;
+        body.getVertexPosition(j,point).applyMatrix4(body.matrixWorld);
+        bike.worldToLocal(point);
+        for(const [k,p] of pedals.entries())if(Math.abs(point.x-p.position.x)<.07&&Math.abs(point.z-p.position.z)<.045)
+          soles[k]=Math.min(soles[k],point.y-p.position.y-.016);
+      }
+      samples.push({soles,hip:local('hips').y,ankle:local('foot_L').y});
+    }
+    trip.key('w',false);
+    return {pedals:pedals.length,samples};
+  });
+  expect(ride.pedals).toBe(2);
+  const heights=ride.samples.map(s=>s.ankle);
+  expect(Math.max(...heights)-Math.min(...heights)).toBeGreaterThan(.035);
+  for(const sample of ride.samples){
+    expect(sample.hip).toBeGreaterThan(.74);
+    for(const gap of sample.soles)expect(Math.abs(gap)).toBeLessThan(.045);
+  }
+});
 
 test('photography holds the walker still but the waves keep moving',async({page})=>{
   const result=await page.evaluate(async()=>{

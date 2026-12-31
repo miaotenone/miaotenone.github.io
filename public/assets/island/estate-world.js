@@ -217,5 +217,6 @@ function estateWorld(T,scene,environment){
       override:false,target:live?.gauge??-.73};
   }
   return {origin,stops,inside,ground,address,action,gate,toggle,station,toggleRide,clearance,update,build,watch,canPet,pointCat,tide,
+    get pedals(){return rides?.pedals},
     get open(){return open},restoreGate(value){open=value===true;angle=open?PI/2:0},act(id,point){return house?.act(id,point)}};
 }

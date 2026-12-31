@@ -74,37 +74,49 @@ const estateRides = (() => {
     }
     wheel.box(brass,.026,.08,.025,0,.24,0);
     const bike = new T.Group(), frame = batch('frame');
-    const crank = [0,.34,-.33], seat = [0,.81,-.22], head = [0,.87,-.79];
+    // Short cranks and a low saddle fit the keeper's 34 cm leg span.
+    const crank = [0,.51,-.37], seat = [0,.58,-.22], head = [0,.72,-.76];
     frame.rod(green,.027,crank,seat);
     frame.rod(green,.031,crank,head);
     frame.rod(green,.021,seat,head);
-    frame.rod(steel,.019,seat,[0,.93,-.2]);
-    frame.add(new T.SphereGeometry(1,16,8).scale(.137,.05,.175),leather,0,.93,-.2);
-    frame.rod(green,.036,[0,.73,-.83],[0,.96,-.76]);
-    frame.rod(steel,.019,[0,.96,-.76],[0,1.1,-.72]);
-    frame.ring(brass,.115,.013,.09,.34,-.33);
-    frame.ring(ink,.054,.009,.09,.366,.27);
+    frame.rod(steel,.019,seat,[0,.65,-.2]);
+    frame.add(new T.SphereGeometry(1,16,8).scale(.137,.05,.175),leather,0,.65,-.2);
+    frame.rod(green,.036,[0,.62,-.79],[0,.83,-.74]);
+    frame.rod(steel,.019,[0,.83,-.74],[0,.92,-.69]);
+    frame.ring(brass,.087,.013,.09,crank[1],crank[2]);
+    frame.ring(ink,.038,.009,.09,.275,.27);
+    const arms=batch('cranks'),pedals=[];
     for (const s of sides) {
-      const rear = [s*.07,.366,.27];
+      const rear = [s*.07,.275,.27];
       frame.rod(green,.015,rear,seat);
       frame.rod(green,.016,rear,crank);
-      frame.rod(green,.021,[s*.07,.366,-.92],[s*.035,.76,-.82]);
-      frame.rod(ink,.006,[.09,.34+s*.115,-.33],[.09,.366+s*.054,.27]);
-      frame.rod(steel,.016,[s*.115,.34,-.33],[s*.115,.34+s*.14,-.33+s*.07]);
-      frame.box(ink,.13,.032,.078,s*.16,.34+s*.14,-.33+s*.07);
-      frame.rod(steel,.017,[0,1.1,-.72],[s*.275,1.15,-.68]);
-      frame.rod(leather,.025,[s*.275,1.15,-.68],[s*.3,1.15,-.52]);
-      frame.rod(brass,.012,rear,[s*.085,.78,.39]);
-      frame.rod(brass,.012,[s*.085,.78,.48],[s*.085,.78,-.06]);
+      frame.rod(green,.021,[s*.07,.275,-.87],[s*.035,.67,-.78]);
+      frame.rod(ink,.006,[.09,crank[1]+s*.087,crank[2]],[.09,.275+s*.038,.27]);
+      arms.rod(steel,.014,[s*.11,0,0],[s*.11,s*.068,0]);
+      const pad=batch('pedal');
+      pad.box(ink,.134,.032,.09,0,0,0);
+      pedals.push(pad.finish());
+      frame.rod(steel,.017,[0,.92,-.69],[s*.26,.95,-.59]);
+      frame.rod(leather,.025,[s*.26,.95,-.59],[s*.28,.95,-.44]);
+      frame.rod(brass,.012,rear,[s*.085,.6,.39]);
+      frame.rod(brass,.012,[s*.085,.6,.48],[s*.085,.6,-.06]);
     }
-    for (let i=0;i<5;i++) frame.box(teak,.19,.024,.085,0,.795,.105*i);
-    frame.rod(brass,.07,[0,.96,-.79],[0,.96,-.91]);
-    frame.rod(ivory,.057,[0,.96,-.91],[0,.96,-.93]);
-    frame.box(0xb33228,.08,.05,.035,0,.77,.49);
+    for (let i=0;i<5;i++) frame.box(teak,.19,.024,.085,0,.615,.105*i);
+    frame.rod(brass,.065,[0,.82,-.75],[0,.82,-.87]);
+    frame.rod(ivory,.052,[0,.82,-.87],[0,.82,-.89]);
+    frame.box(0xb33228,.08,.05,.035,0,.59,.49);
     const front = wheel.finish(), rear = front.clone();
-    front.position.set(0,.366,-.92);
-    rear.position.set(0,.366,.27);
-    bike.add(frame.finish(), front, rear);
+    front.scale.setScalar(.275/.366);rear.scale.copy(front.scale);
+    front.position.set(0,.275,-.87);
+    rear.position.set(0,.275,.27);
+    arms.rod(steel,.015,[-.11,0,0],[.11,0,0]);
+    const axle=arms.finish();axle.position.set(...crank);
+    function pedal(angle){
+      axle.rotation.x=angle;
+      pedals.forEach((pad,i)=>pad.position.set(sides[i]*.16,sides[i]*.068,0).applyQuaternion(axle.quaternion).add(axle.position));
+    }
+    pedal(0);
+    bike.add(frame.finish(), front, rear, axle, ...pedals);
 
     const boat = new T.Group(), hull = batch('hull');
     // Loft the planks between transverse sections, raising the sheer at the bow.
@@ -211,8 +223,9 @@ const estateRides = (() => {
       if (bike.visible) {
         bike.position.set(x,0,z);
         bike.rotation.y = yaw;
-        front.rotation.x -= speed*dt/.366;
+        front.rotation.x -= speed*dt/.275;
         rear.rotation.x = front.rotation.x;
+        pedal(front.rotation.x*.038/.087);
       } else {
         boat.position.set(x,-.45,z);
         boat.rotation.y = yaw;
@@ -226,7 +239,7 @@ const estateRides = (() => {
         });
       }
     }
-    return {root,update};
+    return {root,update,pedals};
   }
   // The two scripts load concurrently; defer access to the shared survey.
   return {canRide,get stations(){return islandEstate.stations},build};

@@ -176,16 +176,35 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     qb.setFromUnitVectors(rayA,rayB).multiply(joint.quaternion);
     joint.quaternion.slerp(qb,weight);
   }
-  function grip(chain,weight){
-    const [arm,fore,hand]=chain;
+  function grip(chain,weight,leg=false){
+    const i=leg?3:0,arm=chain[i],fore=chain[i+1],hand=chain[i+2];
     arm.getWorldPosition(shoulder);fore.getWorldPosition(elbow);hand.getWorldPosition(wrist);
     const upper=elbow.distanceTo(shoulder),lower=wrist.distanceTo(elbow);
     const d=clamp(axis.subVectors(handle,shoulder).length(),abs(upper-lower)+.001,upper+lower-.001);
-    axis.normalize();pole.set(0,-1,0).addScaledVector(axis,axis.y).normalize();
+    axis.normalize();
+    if(leg)pole.set(-sin(state.yaw),0,-cos(state.yaw));else pole.set(0,-1,0);
+    pole.addScaledVector(axis,-pole.dot(axis)).normalize();
     const along=(upper*upper-lower*lower+d*d)/(2*d);
     goal.copy(shoulder).addScaledVector(axis,along).addScaledVector(pole,Math.sqrt(max(0,upper*upper-along*along)));
     bend(arm,shoulder,elbow,goal,weight);
     fore.getWorldPosition(elbow);hand.getWorldPosition(wrist);bend(fore,elbow,wrist,handle,weight);
+  }
+  const ankle=new T.Quaternion();
+  function cyclePose(){
+    // Capture the seated clip before bending the knees. Keep the soles level
+    // in world space, even on the return stroke and while steering.
+    for(const [joint,q] of savedPose)q.copy(joint.quaternion);
+    for(const [joint,p] of hem)p.copy(joint.position);
+    posed=true;
+    for(const [i,pad] of estate.pedals.entries()){
+      const chain=limbs[i],foot=chain[5];
+      foot.getWorldQuaternion(ankle);
+      handle.set(0,.082,.015);pad.localToWorld(handle);
+      grip(chain,1,true);
+      foot.parent.getWorldQuaternion(qa).invert();foot.quaternion.multiplyQuaternions(qa,ankle);
+      handle.set(i?.27:-.27,.95,-.48);pad.parent.localToWorld(handle);
+      grip(chain,1);
+    }
   }
   function closeDoors(){for(const d of van.doors)d.rotation.y=0;van.controls(0)}
   function cabinPose(dt){
@@ -847,7 +866,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
       person.rotation.y+=clamp(turnBy,-18*dt,18*dt);
       fishShadow.position.set(s.x,s.level+.065,s.z);fishShadow.rotation.y=s.yaw;fishShadow.material.opacity=.78/(1+s.y*2.4);
     }else if(gardenRide()){
-      person.position.set(s.x,s.form==='bike'?.8:-.31,s.z);person.rotation.y=s.yaw+PI;
+      person.position.set(s.x,s.form==='bike'?.54:-.31,s.z);person.rotation.y=s.yaw+PI;
     }else{
       // The vertical velocity resets on contact. Let the body settle through that change.
       const pitch=orca.rotation.x,targetPitch=jumping*.081;
@@ -960,7 +979,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     van.update(state.t,state.night,state.form==='car'?total:0,state.form==='car'?steer*.5:0);
     if(orca.visible)shoal.update(state.t,state.speed,state.night);
 
-    compose(dt);surroundings(camera,dt);light.render();refresh=false;
+    compose(dt);surroundings(camera,dt);
+    if(state.form==='bike'&&e3&&!avatar&&estate.pedals)cyclePose();
+    light.render();refresh=false;
     hud.frame(state,estate.action(state),angle,estate.gate(state));
   }
   day(0);reset();view(0);
