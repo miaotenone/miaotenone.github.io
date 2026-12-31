@@ -141,7 +141,7 @@ function northernCourt(T,k,o,g,road,coast){
 }
 
 function riceTerraces(T,k,o){
-  const {yard,solid,grid,grassPos,grassCol,grassTip}=k,{sin,cos,PI,min,max}=Math;
+  const {yard,solid,grid,grassPos,grassCol,grassTip}=k,{sin,cos,PI,min,max,abs}=Math;
   const workers=[],soil={p:[],c:[]},water={p:[],c:[]},colors=new Map();
   function color(hex){
     if(!colors.has(hex))colors.set(hex,new T.Color(hex));
@@ -157,10 +157,15 @@ function riceTerraces(T,k,o){
   // A Hani hillside section: ten narrow mirror paddies climb ~7.6 m behind the
   // granary and four low paddies step down toward the water. Retaining faces
   // are waist-to-chest height earth banks, not tall dark slabs.
-  const northEnds=[26,29.5,32,33.5,34,33.5,32,29.5,26,21.5,16.5];
+  const northStarts=[9,9.3,9.6,9.85,10.1,10.35,10.6,10.85,11.1,11.35,11.6];
+  const northEnds=[26,29,30,30.2,30,29.8,29,26.7,24.3,21.8,19];
   const northWidths=[1.4,1.5,1.6,1.65,1.65,1.6,1.55,1.45,1.35,1.25];
   const northHeights=[.62,1.42,2.26,3.12,3.96,4.78,5.58,6.34,7.02,7.64];
-  const southEnds=[18,21,23,24,22];
+  // The south paddies follow the dry pockets between the north-loop detour
+  // and the shore. Their ends taper with the coast, and the east arm shears
+  // inward as it descends toward the water.
+  const southStarts={'-1':[12,11.8,11,10,8.6],'1':[25.7,21.4,16.6,11.3,6.3]};
+  const southEnds={'-1':[25.4,23.9,21.6,15.4,14.1],'1':[26.5,24.4,21.6,19,13.7]};
   const southWidths=[1.5,1.55,1.55,1.5];
   const southHeights=[.48,.94,1.38,1.78];
   function blade(x,y,z,u,h,v,w,c,bend=0,tip=1){
@@ -170,15 +175,13 @@ function riceTerraces(T,k,o){
     grassTip.push(bend,bend,tip);
   }
   for(const s of [-1,1])for(const south of [false,true]){
-    const first=solid.length,edgePoints=[];
     const widths=south?southWidths:northWidths,heights=south?southHeights:northHeights,
-      endsArr=south?southEnds:northEnds;
+      starts=south?southStarts[s]:northStarts,endsArr=south?southEnds[s]:northEnds;
     const depth=[0];for(let i=0;i<widths.length;i++)depth.push(depth[i]+widths[i]);
-    const baseZ=south?o.house+12.6:o.house+3.78,dirZ=south?1:-1;
+    const baseZ=south?o.house+13.2:o.house+3.3,dirZ=south?1:-1;
     function contour(i,t){
-      const start=(south?11.5:9.0)+(south?.1:.32)*i+.22*sin(i*.9+s);
-      const u=start+(endsArr[i]-start)*t;
-      const wave=(south?.72:1.12)*(.66*sin(.37*u+s*.9+i*.24)+.34*cos(.62*u-i*.17+s*.5));
+      const start=starts[i],u=start+(endsArr[i]-start)*t;
+      const wave=(south?.35:1.12)*(.66*sin(.37*u+s*.9+i*.24)+.34*cos(.62*u-i*.17+s*.5));
       return [o.x+s*u,baseZ+dirZ*depth[i]+wave];
     }
     function bank(a,b,y,base,i){
@@ -195,7 +198,7 @@ function riceTerraces(T,k,o){
     for(let i=0;i<widths.length;i++){
       const y=heights[i],prev=i?heights[i-1]:-.04,green=south||i===1||i===4||i===7;
       const point=(t,f)=>mix(contour(i,t),contour(i+1,t),f);
-      const length=endsArr[i]-(south?11.5:9.0)+(south?.1:.32)*i,segments=Math.ceil(length/.52);
+      const length=abs(endsArr[i]-starts[i]),segments=max(1,Math.ceil(length/.52));
       const job=south?(i===0?'plant':i===2?'cut':null)
         :i===0?'cut':i===2?'hoe':i===4?'cut':i===6?'plant':i===8?'hoe':null;
       let farmer;
@@ -212,14 +215,11 @@ function riceTerraces(T,k,o){
       }
       for(let j=0;j<segments;j++){
         const t=j/segments,u=(j+1)/segments,a=point(t,0),b=point(u,0),c=point(u,1),d=point(t,1);
-        if(!i)edgePoints.push(a,b);
-        if(i===widths.length-1)edgePoints.push(c,d);
         bank(a,b,y,prev,i);
-        if(i===widths.length-1)bank(c,d,y,max(0,y-.6),i);
+        if(i===widths.length-1)bank(c,d,y,0,i);
         for(const edge of [0,1])if(j===(edge?segments-1:0)){
           const f=edge?b:a,l=edge?c:d;
-          for(let n=0;n<=16;n++)edgePoints.push(mix(f,l,n/16));
-          bank(f,l,y,prev,j);
+          bank(f,l,y,0,j);
           quad(soil,f,l,point(edge?u-.015:t+.015,1),point(edge?u-.015:t+.015,0),y+.06,y+.06,0x8a7a50);
         }
         // Earth bund, then an irrigated mirror paddy with occasional floating
@@ -233,8 +233,15 @@ function riceTerraces(T,k,o){
           quad(water,point(t,f),point(u,f),point(u,f+.012),point(t,f+.012),y+.008,y+.008,0xa9c489);
         }
       }
-      const discs=Math.ceil(length/1.45),radius=min(.96,max(.72,widths[i]*.5+.1));
-      for(let j=0;j<discs;j++)solid.push([...point((j+.5)/discs,.5),radius]);
+      // Collision circles sit slightly inland inside each paddy, stay clear of
+      // the road lane and the shore buffer, and overlap tighter than a walker.
+      const radius=min(.96,max(.38,widths[i]*.32));
+      let centre=point(0,.18),run=0;
+      for(let k=1;k<=48;k++){
+        const next=point(k/48,.18);run+=Math.hypot(next[0]-centre[0],next[1]-centre[1]);centre=next;
+      }
+      const discs=max(1,Math.ceil(run/(radius*2)));
+      for(let j=0;j<discs;j++)solid.push([...point((j+.5)/discs,.18),radius]);
       const rows=green?Math.max(4,Math.round(widths[i]/.28)):Math.max(5,Math.round(widths[i]/.24)),
         cols=Math.ceil(length/(green?.3:.27));
       for(let r=0;r<rows;r++)for(let j=1;j<cols;j++){
@@ -256,18 +263,6 @@ function riceTerraces(T,k,o){
             if(l%2)blade(X,Y,Z,X+.056,Y-.062,Z-.037,.018,0xe2b45b,1,1);
           }
         }
-      }
-    }
-    // Tapered ends can extend beyond the last full-width collision disc.
-    for(const [x,z] of edgePoints){
-      let j=first;
-      for(;j<solid.length;j++){
-        const [u,v,r]=solid[j];
-        if((x-u)**2+(z-v)**2<(r+.42)**2)break;
-      }
-      if(j===solid.length){
-        const lane=o.house+8;
-        solid.push([x,lane+Math.sign(z-lane)*Math.max(3.8,Math.abs(z-lane)),.69]);
       }
     }
   }
