@@ -78,9 +78,9 @@ function outerIsles(T){
   // Join the two shores before applying the same ripple as the water shader.
   // Widening the original landing instead would close the channel under the bridge.
   const rim=(o,x,z)=>hypot((x-o.x)/o.w,(z-o.z)/o.h);
-  function coast(o,x,z){
+  function coast(o,x,z,original=false){
     let r=rim(o,x,z);
-    if(o.headland)r=min(r,rim(o.headland,x,z));
+    if(o.headland&&!original)r=min(r,rim(o.headland,x,z));
     return (r-1)*17+.58*sin(x*.56+z*.23)+.44*cos(z*.69-x*.14);
   }
   const ink=strokes.flatMap((s,i)=>s.slice(1).map((p,j)=>[line(...s[j],...p),[13,12,11,12,12][i]]));
@@ -97,7 +97,7 @@ function outerIsles(T){
     for(const cut of cuts)d=max(d,cut(x,z));
     return d;
   }
-  const land=(x,z)=>islands.some(o=>coast(o,x,z)<-1.07)||bank(x,z)<-.85;
+  const land=(x,z,original=false)=>islands.some(o=>coast(o,x,z,original)<-1.07)||bank(x,z)<-.85;
   const meadowHeight=d=>-min(2.5,max(0,d+.69)**2*3.2);
   function groundHeight(x,z){
     let height=bankHeight(bank(x,z));

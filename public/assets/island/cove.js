@@ -218,11 +218,11 @@ function makeCove(T,scene,sun,mountains={value:null},monument,terrain=islandGrou
   }
   function allowed(x,z){return channel(x,z)<-1.12||onBridge(x,z)&&abs(z-1.1)<1.33||outer.deck(x,z)<1.79||outer.land(x,z)}
   // Keep the neutral strip between walkable land and swimming water.
-  function surface(x,z){
+  function surface(x,z,original=false){
     const d=channel(x,z),bridge=onBridge(x,z);
     if(d< -1.12||bridge&&abs(z-1.1)<1.33)return 1;
     const gap=outer.deck(x,z);
-    if(gap<1.79||outer.land(x,z))return 1;
+    if(gap<1.79||outer.land(x,z,original))return 1;
     return d>.1&&!bridge&&gap>2.78?-1:0;
   }
   const ground=canvas(size),{paving}=terrain;

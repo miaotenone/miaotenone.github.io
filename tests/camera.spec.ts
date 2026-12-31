@@ -172,6 +172,31 @@ test('the static monument stays grounded at human scale with and without its det
   expect(errors).toEqual([]);
 });
 
+test('a swimmer displaced by the new headland resumes in nearby water with the same bank and lens', async ({ page }) => {
+  const errors = await open(page,'walk&stop=orange');
+  const result = await page.evaluate(() => {
+    const d = (window as any).exploration, current = d.snapshot();
+    // This used to be deep water just north of the grove. The old bank is still dry.
+    const prior = {...current,version:2,form:'orca',x:122.639,z:-125.83,bank:{x:121,z:-100,yaw:2.7},
+      dx:.72,dy:.13,period:3,zoom:1.22};
+    const bad = [d.restore({...prior,version:current.version}),d.restore({...prior,x:129,z:-85}),
+      d.restore({...prior,bank:{x:79,z:-154,yaw:0}}),d.restore({...prior,level:4.2})];
+    const accepted = d.restore(prior), next = d.snapshot();
+    return {bad,accepted,next,wet:!d.outer.land(next.x,next.z),stable:d.restore(next)};
+  });
+  expect.soft(result.accepted).toBe(true);
+  expect(result.bad).toEqual([false,false,false,false]);
+  expect(result.next).toMatchObject({form:'orca',dx:.72,dy:.13,period:3,zoom:1.22,bank:{x:121,z:-100,yaw:2.7}});
+  expect(Math.hypot(result.next.x-122.639,result.next.z+125.83)).toBeLessThan(38);
+  expect(result.wet && result.stable).toBe(true);
+  await frames(page);
+  expect((await snapshot(page)).form).toBe('orca');
+  await page.keyboard.press('c');
+  await expect.poll(async () => (await snapshot(page)).form).toBe('fish');
+  expect((await snapshot(page)).position).toMatchObject([121,expect.any(Number),-100,expect.any(Number)]);
+  expect(errors).toEqual([]);
+});
+
 test('Orange Isle at eye height frames the crown and tablet until the visitor turns', async ({ page }) => {
   test.setTimeout(240000 * renderBudget);
   await page.setViewportSize({width:980,height:578});

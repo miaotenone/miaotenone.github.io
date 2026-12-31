@@ -491,7 +491,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   // Keep the walking rig, not transient motion, input, or the free photo lens.
   function snapshot(){
     const {x,z,yaw,form,view,dx,dy,zoom,period}=state;
-    return {version:2,x,z,yaw,form,view,dx,dy,zoom,period,mode:photo?.mode??state.mode,
+    return {version:3,x,z,yaw,form,view,dx,dy,zoom,period,mode:photo?.mode??state.mode,
       level:state.level,gate:estate.open,trackYaw,firstPitch,hasWalked,bank:{...lastBank},van:{x:car.position.x,z:car.position.z,yaw:car.rotation.y}};
   }
   // The two default moorings are known even before the lake has loaded.
@@ -529,11 +529,22 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     const spot=islandEstate.nearby(x,p.z,level,gate);
     return spot?{x:spot.x+estate.origin,z:spot.z,yaw:p.yaw}:p;
   }
+  // A swimmer saved before the headland grew may now be under the stone.
+  // Find nearby open water without changing the saved return bank or lens.
+  function swimPoint(saved){
+    const {x,z}=saved;
+    if(saved.version>=3||!lakeFloor(x,z)||terrain(x,z)!==1||isle.surface(x,z,true)!==-1)return saved;
+    for(let r=1;r<=50;r++)for(let i=0;i<16;i++){
+      const u=x+r*sin(i*PI/8),v=z+r*cos(i*PI/8);
+      if(terrain(u,v)===-1&&!outer.railing(u,v,.83))return {x:u,z:v};
+    }
+    return saved;
+  }
   function restore(saved){
     const {west,east,north,south}=bounds;
     const within=(n,low,high)=>Number.isFinite(n)&&n>=low&&n<=high;
     const pose=p=>p&&within(p.x,west,east)&&within(p.z,north,south)&&within(p.yaw,-1e6,1e6);
-    if(![1,2].includes(saved?.version)||!pose(saved)||!pose(saved.bank)||!pose(saved.van))return false;
+    if(![1,2,3].includes(saved?.version)||!pose(saved)||!pose(saved.bank)||!pose(saved.van))return false;
     const {yaw,form:kind,view:lens,dx,dy,zoom,period,mode}=saved;
     if(!['car','fish','orca','boat','bike'].includes(kind)||!['first','follow'].includes(mode)||
        ![0,1,2].includes(lens)||![0,1,2,3,4].includes(period)||typeof saved.hasWalked!=='boolean'||
@@ -542,7 +553,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     const level=saved.version===1?0:saved.level;
     const gate=saved.gate===true;
     if(!Number.isFinite(level)||level<0)return false;
-    const position=kind==='fish'?returnPoint(saved,level,gate):saved;
+    const position=kind==='fish'?returnPoint(saved,level,gate):kind==='orca'?swimPoint(saved):saved;
     const bank=returnPoint(saved.bank,0,gate);
     if(!safePose(position,kind,level,gate,kind==='fish')||
        !at(bank,coast)&&!safePose(bank,'fish',islandCoast.elevation(bank.x,bank.z),gate)||
