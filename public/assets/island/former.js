@@ -116,10 +116,10 @@ window.formerHouse=function formerHouse(T,k){
     shell(wing,wingW,wingD,2.44,.82);
     if(east)roof(wing,4.86,2.98,2.52,1.12);
     else thatchRoof(wing,4.86,2.98,2.34,1.0);
-    const outerZ=s*(wingD/2+.012);
+    const outerZ=wingD/2+.012;
     for(const lx of [-.92,.88]){
       lattice(wing,lx,1.42,outerZ,.78,.92,5);
-      box(wing,stone,lx,.86,outerZ+Math.sign(outerZ)*.03,.98,.1,.16);
+      box(wing,stone,lx,.86,outerZ+.03,.98,.1,.16);
     }
   }
 

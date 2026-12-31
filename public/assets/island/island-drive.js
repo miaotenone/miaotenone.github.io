@@ -407,8 +407,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       }
     };
     const extent=carExtent(shape);
-    for(const o of buildings)if(abs(s.x-o.x)<4.84+extent.x&&abs(s.z-o.house)<3.38+extent.z)
-      box(o.x,o.house,4.84,3.38,r);
+    for(const b of buildingHulls)if(abs(s.x-b.x)<b.hx+extent.x&&abs(s.z-b.z)<b.hz+extent.z)
+      box(b.x,b.z,b.hx,b.hz,r);
     if(isle&&nearLake(s.x,s.z)){
       const {studio}=isle;
       if(abs(s.x-studio.x)<4.33+extent.x&&abs(s.z-studio.z)<3.1+extent.z)box(studio.x,studio.z,4.33,3.1,r);
@@ -424,10 +424,10 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       const blocked=shape
         ? outer.railing(x,z,CAR_RAIL_PAD,null,shape)||outer.atStone(x,z,0,null,shape)||
           isle?.solid.some(([u,v,r])=>spineDistance(x,z,shape,u,v)<r)||
-          buildings.some(o=>abs(x-o.x)<4.84+extent.x&&abs(z-o.house)<3.38+extent.z)
+          buildingHulls.some(b=>abs(x-b.x)<b.hx+extent.x&&abs(z-b.z)<b.hz+extent.z)
         : outer.railing(x,z,railRadius(kind))||outer.atStone(x,z,1.05)||
           isle?.solid.some(([u,v,r])=>hypot(x-u,z-v)<r+1.05)||
-          buildings.some(o=>abs(x-o.x)<6.05&&abs(z-o.house)<4.58);
+          buildingHulls.some(b=>abs(x-b.x)<b.hx+1.21&&abs(z-b.z)<b.hz+1.2);
       if(allowed(x,z)&&!blocked&&(nearLake(x,z)||islandCoast.road(x,z)))return {x,z};
     }
   }
@@ -567,9 +567,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     if(kind==='boat'||kind==='bike')return level===0&&estateRides.canRide(kind,x-estate.origin,z);
     const shape=kind==='car'?carShape(Number.isFinite(yaw)?yaw:0):null;
     const extent=shape&&carExtent(shape);
-    const blockedByBuilding=shape
-      ?buildings.some(o=>abs(x-o.x)<4.84+extent.x&&abs(z-o.house)<3.38+extent.z)
-      :buildings.some(o=>abs(x-o.x)<4.84&&abs(z-o.house)<3.38);
+    const blockedByBuilding=buildingHulls.some(b=>shape
+      ?abs(x-b.x)<b.hx+extent.x&&abs(z-b.z)<b.hz+extent.z
+      :abs(x-b.x)<b.hx&&abs(z-b.z)<b.hz);
     if(estate.inside(x,z)){
       if(kind==='orca'||level>8.4||islandEstate.floor(x-estate.origin,z,level,gate)!==level)return false;
       return kind==='fish'||level===0&&islandCoast.road(x,z)&&!blockedByBuilding&&
@@ -792,6 +792,15 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   const held=k=>keys.has(k)||presses.has(k);
   const bodyRadius=kind=>kind==='car'?1.025:.74;
   const northernStops=outer.islands.filter(o=>o.north),buildings=outer.islands.filter(o=>!o.outdoor);
+  // The former residence is a U, not a solid block: its hall closes the rear
+  // and the two wings reach forward, leaving the courtyard and its approach
+  // walkable. Other buildings keep the original single collision box.
+  const buildingBoxes=o=>o.id==='former'?[
+    {x:o.x,z:o.house-.98,hx:5,hz:2.45},
+    {x:o.x-3.485,z:o.house+1.85,hx:1.49,hz:2.43},
+    {x:o.x+3.485,z:o.house+1.85,hx:1.49,hz:2.43},
+  ]:[{x:o.x,z:o.house,hx:4.84,hz:3.38}];
+  const buildingHulls=buildings.flatMap(buildingBoxes);
   function repel(x,z,r){
     const s=state;
     if(abs(s.x-x)>=r||abs(s.z-z)>=r)return;
@@ -893,7 +902,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     }else{
       outer.atStone(s.x,s.z,radius,s);
       outer.railing(s.x,s.z,railRadius(s.form),repel);
-      for(const o of buildings)if(abs(s.x-o.x)<6&&abs(s.z-o.house)<4.6)repel(clamp(s.x,o.x-4.84,o.x+4.84),clamp(s.z,o.house-3.38,o.house+3.38),1.13);
+      for(const b of buildingHulls)if(abs(s.x-b.x)<b.hx+1.13&&abs(s.z-b.z)<b.hz+1.13)
+        repel(clamp(s.x,b.x-b.hx,b.x+b.hx),clamp(s.z,b.z-b.hz,b.z+b.hz),1.13);
       if(isle&&nearLake(s.x,s.z)){
         const {studio}=isle;
         repel(clamp(s.x,studio.x-4.33,studio.x+4.33),clamp(s.z,studio.z-3.1,studio.z+3.1),1.19);

@@ -316,6 +316,7 @@ function outerIsles(T){
       const side=2*max(w,h)+8,scale=1024/side;
       // Two adjacent lotus ponds sit west of the front approach.
       const ponds=id==='former'?[[x-5.5,house+6.65],[x-10.6,house+6.65]]:null;
+      const formerShadows=[];
       const inPond=(u,v,pad=1)=>!!ponds&&ponds.some(([px,pz])=>((u-px)/(2.25*pad))**2+((v-pz)/(1.15*pad))**2<1);
       const g=canvas(1024);g.setTransform(scale,0,0,scale,512-x*scale,512-z*scale);
       const turf=({granary:['#ab9142','#d4af4a','#77893e'],sunrise:['#65834d','#839e58','#486c45'],opera:['#6d8449','#a1ab5d','#5a763d'],silk:['#53836a','#84a664','#356951']})[id]||
@@ -373,7 +374,8 @@ function outerIsles(T){
       }
       for(let j=0;j<127;j++){
         const u=span(x-w,x+w),v=span(z-h,z+h),s=span(2.6,4.6),b=road(u,v);
-        if(o.outdoor||b<4.85||coast(o,u,v)>-1.4||abs(u-x)<7.1&&abs(v-house)<5.3||solid.some(([a,b])=>(a-u)**2+(b-v)**2<9))continue;
+        if(o.outdoor||b<4.85||coast(o,u,v)>-1.4||abs(u-x)<7.1&&abs(v-house)<5.3||
+          solid.some(([a,b])=>(a-u)**2+(b-v)**2<9)||formerShadows.some(([a,b])=>(a-u)**2+(b-v)**2<9))continue;
         if(o.north&&(abs(u-x)<10&&v>house-5||v>house+6&&abs(u-x)<16||id==='granary'&&v<house+5&&abs(u-x)<21))continue;
         // Keep the berth clear: the camera sits on the park spot at every stop.
         if(hypot(u-o.park[0],v-o.park[1])<5.4)continue;
@@ -382,7 +384,10 @@ function outerIsles(T){
         // reserving the same stream draws so later islands do not shift.
         if(id==='former'&&(inPond(u,v,1.24)||v<house-4.6&&abs(u-x)<10.5||abs(u-x-1)<5.2&&v>house-1&&v<house+20)){
           const woody=j%4===0||v<house-5&&j%3===0;
-          decorate(()=>{},woody?9894:235*7+4);
+          // A skipped tree still occupied the original survey stream's solid
+          // list, so later candidates near it are rejected the same way.
+          if(woody)formerShadows.push([u,v,s*.16]);
+          decorate(()=>{},woody?9895:1651);
           continue;
         }
         if(id==='camp'&&j%4!==0)pine(u,v,s*1.05);
