@@ -340,6 +340,135 @@ test('Orange Isle at eye height frames the crown and tablet until the visitor tu
   expect(errors).toEqual([]);
 });
 
+test('Orange Isle keeps its arrival pitch and manual elevation across lens changes and returns', async ({ page }) => {
+  test.setTimeout(240000 * renderBudget);
+  await page.setViewportSize({width:980,height:578});
+  const errors = await open(page,'walk&time=dawn&stop=orange');
+  await page.waitForFunction(() => (window as any).islandScene.getObjectByName('青年毛泽东艺术雕塑').material.map != null);
+  const pose = () => page.evaluate(() => {
+    const d = (window as any).exploration, euler = new (window as any).THREE.Euler()
+      .setFromQuaternion((window as any).lens.quaternion,'YXZ');
+    return {...d.snapshot(), cameraYaw: euler.y, cameraPitch: euler.x};
+  });
+  const checkFrame = async () => {
+    await frames(page);
+    const points = await page.evaluate(() => {
+      const {THREE:T, islandScene:scene, lens, screenPosition} = window as any;
+      const stone = scene.getObjectByName('青年毛泽东艺术雕塑');
+      const tablet = scene.getObjectByName('橘子洲头 · 题字');
+      const samples = [[-.78,8.05,.20],[-.66,6.19,1.52],[.68,6.19,1.50]].map(p => stone.localToWorld(new T.Vector3(...p)));
+      for (const x of [-4.6,4.6]) samples.push(tablet.localToWorld(new T.Vector3(x,.5,0)));
+      return samples.map(v => v.clone().project(lens).toArray());
+    });
+    for (const [x,y] of points) {
+      expect(Math.abs(x)).toBeLessThan(.90);
+      expect(y).toBeGreaterThan(-.70);
+      expect(y).toBeLessThan(.76);
+    }
+  };
+  const arrived = await pose();
+  expect(arrived).toMatchObject({view: 0, mode: 'follow'});
+  expect(arrived.firstPitch).toBeCloseTo(.31, 5);
+  await page.keyboard.press('i');
+  await frames(page);
+  expect(await pose()).toMatchObject({view: 0, mode: 'first'});
+  expect((await pose()).cameraPitch).toBeCloseTo(.31, 4);
+  await checkFrame();
+  // Cycle through the other lenses and back before entering first person again.
+  await page.keyboard.press('v');
+  await page.keyboard.press('i');
+  await page.keyboard.press('i');
+  await frames(page);
+  expect(await pose()).toMatchObject({view: 1, mode: 'first', firstPitch: .31});
+  await page.keyboard.press('ArrowLeft');
+  await frames(page);
+  expect(await pose()).toMatchObject({view: 0, mode: 'first', firstPitch: .31});
+  expect((await pose()).cameraPitch).toBeCloseTo(.31, 4);
+  await checkFrame();
+  // A purely vertical drag changes elevation and must survive repeated lens toggles.
+  await page.mouse.move(490,300);
+  await page.mouse.down();
+  await page.mouse.move(490,200);
+  await page.mouse.up();
+  await frames(page);
+  const dragged = await pose();
+  expect(dragged.firstPitch).toBeCloseTo(.71, 4);
+  expect(dragged.cameraPitch).toBeCloseTo(.71, 4);
+  for (const key of ['i','i','v','ArrowLeft','i','i']) await page.keyboard.press(key);
+  await frames(page);
+  expect(await pose()).toMatchObject({view: 0, mode: 'first'});
+  expect((await pose()).firstPitch).toBeCloseTo(.71, 4);
+  expect((await pose()).cameraPitch).toBeCloseTo(.71, 4);
+  // Leaving through the full list and returning keeps the exact manual view.
+  const before = await pose();
+  await page.keyboard.press('b');
+  await expect(page).toHaveURL(/\/$/);
+  await page.goBack();
+  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, {timeout: 90000});
+  await frames(page);
+  const restored = await pose();
+  expect(restored).toMatchObject({view: before.view, mode: before.mode, firstPitch: before.firstPitch});
+  expect(restored.cameraYaw).toBeCloseTo(before.cameraYaw, 5);
+  expect(restored.cameraPitch).toBeCloseTo(before.cameraPitch, 5);
+  // Reaching the landing again restores its opening composition, not the old pitch.
+  await page.evaluate(() => {
+    const d = (window as any).exploration;
+    d.travel('home');
+    d.travel('orange');
+  });
+  await frames(page);
+  expect(await pose()).toMatchObject({view: 0, firstPitch: .31});
+  // A north tour disembark gets a fresh level first-person view, not Orange Isle's pitch.
+  await page.evaluate(() => {
+    const d = (window as any).exploration;
+    d.setMode('follow');
+    d.travel('north');
+  });
+  expect((await pose()).firstPitch).toBeCloseTo(0, 5);
+  await page.keyboard.press('c');
+  await expect(page.locator('body')).toHaveAttribute('data-form','fish');
+  await page.keyboard.press('i');
+  // Let the vehicle-to-walker door transition hand over to the first-person lens.
+  await expect.poll(async () => (await snapshot(page)).visible, {timeout: 120000}).toBe(false);
+  await frames(page);
+  const north = await pose();
+  expect(north.mode).toBe('first');
+  expect(north.firstPitch).toBeCloseTo(0, 5);
+  expect(north.cameraPitch).toBeCloseTo(0, 4);
+  expect(errors).toEqual([]);
+});
+
+test('legacy version 2 manual Orange Isle headings keep their saved view on restore', async ({ page }) => {
+  const errors = await open(page,'walk&stop=orange');
+  const result = await page.evaluate(async () => {
+    const d = (window as any).exploration, T = (window as any).THREE;
+    const base = d.snapshot();
+    const yaw = () => new T.Euler().setFromQuaternion((window as any).lens.quaternion,'YXZ').y;
+    const settle = () => new Promise<void>(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const heading = async (saved: any) => {
+      d.travel('home');
+      const accepted = d.restore({...base, ...saved});
+      await settle();
+      return {accepted, dx: d.snapshot().dx, cameraYaw: yaw()};
+    };
+    return {
+      legacy: await heading({version: 2, view: 0, mode: 'first', dx: -.882}),
+      legacyFollow: await heading({version: 2, view: 1, mode: 'follow', trackYaw: -.649, dx: 0}),
+      current: await heading({version: 3, view: 0, mode: 'first', dx: -.882}),
+    };
+  });
+  // Before the new headland the stop's village easing shifted an old save by .26.
+  expect(result.legacy.accepted).toBe(true);
+  expect(result.legacy.cameraYaw).toBeCloseTo(-.649, 5);
+  expect(result.legacy.dx).toBeCloseTo(-1.142, 5);
+  expect(result.legacyFollow).toMatchObject({accepted: true, dx: 0});
+  expect(result.legacyFollow.cameraYaw).toBeCloseTo(-.649, 5);
+  expect(result.current).toMatchObject({accepted: true, dx: -.882});
+  expect(result.current.cameraYaw).toBeCloseTo(-.389, 5);
+  expect(errors).toEqual([]);
+});
+
 for (const id of ['beach', 'orange']) {
   test(`variant A keeps the ${id} postcard composition`, async ({ page }) => {
     const errors = await open(page, `walk&stop=${id}&variant=A`);

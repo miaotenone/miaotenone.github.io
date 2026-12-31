@@ -3,6 +3,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   const controller=new AbortController(),signal=controller.signal;
   const {sin,cos,min,max,abs,PI,exp,hypot}=Math,V=T.Vector3;
   const clamp=(v,lo,hi)=>min(hi,max(lo,v)),lerp=(a,b,u)=>a+(b-a)*u,follow=(a,b,k,dt)=>lerp(a,b,1-exp(-dt*k));
+  const blend=(d,inner,span)=>{const u=clamp((d-inner)/span,0,1);return 1-u*u*(3-2*u)};
   const bearing=(a,b)=>((a-b+PI)%(2*PI)+2*PI)%(2*PI)-PI;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.22,420);
   const light=printLight(T,scene,camera,canvas,signal),van=mailvan(T);
@@ -522,8 +523,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
       photo=null;
     }else{
       // Walking lenses use different pitch origins and opposite drag signs.
+      // Arrival pitch and manual elevation persist across lens switches.
       drag=null;refresh=true;
-      firstPitch=at(state,approach)&&!hasWalked&&state.view===0&&state.dx===approach.dx?approachPitch:0;
     }
     state.mode=mode;
     // Photography renders without running compose or advancing the walking rig.
@@ -626,8 +627,13 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
        !at(bank,coast)&&!safePose(bank,'fish',islandCoast.elevation(bank.x,bank.z),gate)||
        !at(saved.van,berth)&&!safePose(saved.van,'car',0,gate))return false;
     estate.restoreGate(gate);
+    // Before v3 the village easing also applied to the open Orange Isle stop.
+    // Shift its legacy horizontal offset so a saved manual heading stays put.
+    const oldStop=kind!=='orca'&&lens===0&&saved.version<3
+      ? outer.islands.find(o=>o.outdoor&&hypot(o.x-position.x,o.house-position.z)<17) : null;
+    const legacyDx=oldStop?dx-.26*blend(hypot(oldStop.x-position.x,oldStop.house-position.z),8,9):dx;
     halt();park(saved.van);form(kind,true);view(lens);day(period);setMode(mode);
-    Object.assign(state,{x:position.x,z:position.z,yaw,dx,dy,zoom,level});
+    Object.assign(state,{x:position.x,z:position.z,yaw,dx:legacyDx,dy,zoom,level});
     trackYaw=saved.trackYaw;firstPitch=saved.firstPitch;hasWalked=saved.hasWalked;
     lastBank={x:bank.x,z:bank.z,yaw:bank.yaw};
     if(hasWalked)person.rotation.y=yaw+PI;
@@ -635,7 +641,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
   }
   function reset(){
     halt();Object.assign(state,origin,{y:0,level:0,speed:0,dx:0,dy:0,zoom:1,tour:0});
-    total=roll=accel=spring=jumping=0;trackYaw=state.yaw;lastBank=coast;form('car',true);park();
+    total=roll=accel=spring=jumping=0;trackYaw=state.yaw;firstPitch=0;lastBank=coast;form('car',true);park();
     for(const p of parcels){p.resting=false;p.vx=p.vy=p.vz=p.spin=0;p.root.position.set(p.x,.4*p.s,p.z);p.root.rotation.set(0,p.angle,0)}
     for(const p of puffs)p.life=0;
     spray.visible=false;
@@ -1019,7 +1025,6 @@ function driveIsland(T,canvas,hud,walker,loadMonument,prepareLake){
     const lead=foot?0:c?.27:.19;
     // Let the roofline and the horizon share the frame while standing in the
     // courtyard. Ease back to the travelling view as the visitor leaves it.
-    const blend=(d,inner,span)=>{const u=clamp((d-inner)/span,0,1);return 1-u*u*(3-2*u)};
     const courtyard=!map&&!c&&s.form!=='orca';
     const home=courtyard?blend(hypot(s.x-origin.x,s.z-origin.z),3.4,8.6):0;
     aim.set(s.x-sin(s.yaw)*s.speed*lead,(s.form==='orca'?-.13:foot?1.0:1.07)+s.y*.34,s.z-cos(s.yaw)*s.speed*lead);
