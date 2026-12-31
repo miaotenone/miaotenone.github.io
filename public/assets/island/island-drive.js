@@ -554,6 +554,8 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     if(!Number.isFinite(level)||level<lowTide)return false;
     const position=kind==='fish'?returnPoint(saved,level,gate):saved;
     const bank=returnPoint(saved.bank,0,gate);
+    // Like the walking rig, reserve the return point for permanent land.
+    if(!land(bank.x,bank.z))return false;
     // Validate against the same tide day() will render, even between sea updates.
     const now=new Date(),sample=environment.sample(now),waterline=sample.tide.gauge;
     const exposed=allowed(position.x,position.z,waterline);

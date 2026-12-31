@@ -152,12 +152,15 @@ for(const [start,end,form] of [['03','09','fish'],['09','15','orca']]){
       const next=trip.snapshot();
       trip.day(saved.period);
       const invalid=trip.restore({...saved,level:-.05});
+      // The exposed shelf is fine to stand on now, but it will flood again.
+      const temporaryBank=trip.restore({...saved,bank:{x:saved.x,z:saved.z,yaw:saved.yaw}});
       const afterRefresh=resume();
       if(afterRefresh?.form==='orca')trip.ride();
-      return {beforeRefresh,afterRefresh,invalid,next,ashore:trip.snapshot()};
+      return {beforeRefresh,afterRefresh,invalid,temporaryBank,next,ashore:trip.snapshot()};
     },saved);
     const expected={...saved,...(form==='fish'?{form:'orca',level:0}:{form:'fish',level:sand})};
     expect(result.invalid).toBe(false);
+    expect(result.temporaryBank).toBe(false);
     expect(result.afterRefresh).toEqual(expected);
     expect(result.beforeRefresh).toEqual(expected);
     expect(result.next).toEqual(expected);
