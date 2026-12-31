@@ -2,22 +2,23 @@
 const islandCoast=(()=>{
   const {sin,cos,PI,abs,min,max,hypot,floor}=Math;
   const clamp=t=>max(0,min(1,t));
-  const lake=(x,z)=>abs(x)<=180 && abs(z)<=170;
-  const outline=[];
-  for(let i=0;i<=256;i++){
-    const a=PI*(i/256-.5),z=820*sin(a),c=cos(a);
-    const surf=17*sin(13*a)+10*cos(27*a)+5*sin(63*a)+3*cos(119*a);
-    outline.push([-716+1060*c+surf,z+surf*sin(a)*.38]);
-  }
-  for(let i=1;i<192;i++){
-    const a=PI*i/192,z=820*cos(a);
-    outline.push([-699-151*sin(a)**.34+14*sin(z*.031)+7*cos(z*.068)+3*sin(z*.157),z]);
-  }
-  // The island outline and the long-distance ring are surveyed on a shared
-  // grid. Keep the western junction fixed and the local lanes in real metres.
-  const project=([x,z])=>[-764+(x+764)*6.6,z*6.6];
-  outline.forEach((p,i)=>outline[i]=project(p));
-  const bounds={west:-1800,east:7200,north:-5900,south:5900};
+  // The steep west coast breaks into coves; the longer eastern shore wraps
+  // back around the northern promontory and the south-facing farmland.
+  const outline=curve([[-799,-110],[-824,-259],[-782,-410],[-805,-582],[-731,-758],[-627,-857],
+    [-458,-908],[-273,-874],[-192,-834],[-46,-814],[31,-733],[106,-762],[184,-746],[232,-655],
+    [349,-656],[485,-559],[565,-433],[679,-370],[717,-228],[798,-110],[792,0],[809,128],
+    [730,210],[706,319],[586,446],[470,491],[399,614],[272,719],[105,744],[-28,842],
+    [-197,853],[-361,921],[-514,904],[-712,830],[-775,675],[-809,491],[-787,360],[-818,247],[-786,99]],true);
+  outline.pop();
+  outline.forEach((p,i)=>{p[0]+=4*sin(i*1.2)+1.7*cos(i*2.4);p[1]+=3.7*cos(i*.9)+1.9*sin(i*2.1)});
+  const bounds={west:-1110,east:1110,north:-1160,south:1160};
+  // Local photo landings lie between each landmark and the passing lane.
+  const sites=[
+    {id:'orange',x:145,z:-645,dx:16,dz:38,rx:65,rz:65},
+    {id:'terraces',x:495,z:88,dx:0,dz:24,rx:124,rz:109},
+    {id:'former',x:-350,z:563,dx:1,dz:12,rx:42,rz:43},
+    {id:'pagoda',x:-485,z:-482,dx:0,dz:65,rx:72,rz:73}
+  ];
 
   // Pre-bin coastline edges and lane capsules so movement only visits local segments.
   const shore=new Map(),lanes=new Map(),slopes=new Map();
@@ -50,23 +51,14 @@ const islandCoast=(()=>{
     }
     return [...out,loop?points[0]:points[n-1]];
   }
-  const westBridge={west:-180,east:-124,z:-81,half:3.25,railStart:-179,railEnd:-139,railOffset:3};
-  const roads=[
-    curve([[-764,-75],[-756,-284],[-701,-549],[-541,-680],[-292,-621],[-76,-511],
-      [117,-363],[231,-194],[259,10],[219,204],[88,385],[-139,537],[-338,639],
-      [-566,663],[-711,537],[-756,303],[-764,75]],true),
-    [[-764,-75],[-576,-75],[-576,75],[-764,75]],
-    [[-670,71],[-670,75],...curve([[-670,102],[-620,126],[-533,106],[-454,37],
-      [-385,15],[-284,-64],[-219,westBridge.z]]),
-      ...[westBridge.west,westBridge.railEnd,westBridge.east].map(x=>[x,westBridge.z])],
-    curve([[-576,-75],[-537,-184],[-395,-244],[-202,-220],[-76,-253],[117,-363]]),
-    curve([[-620,126],[-529,275],[-349,319],[-202,257],[-53,236],[88,385]])
-  ];
-  roads.unshift(roads[0].map(project));
-  // Both loops meet the western lane, with two links over the eastern plains.
-  roads.push(curve([[259,10],[806,-131],[1740,105],[2600,215],[4300,-170],project([259,10])]),
-    curve([[-292,-621],[-65,-1960],[834,-3000],project([-292,-621])]));
-  const widths=[4.3,3.6,2.6,westBridge.half,1.9,1.9,3.5,3.5];
+  const ring=curve([[-670,48],[-632,48],[-577,36],[-538,-49],[-592,-181],[-625,-303],
+    [-569,-381],[-485,-393],[-379,-412],[-299,-529],[-191,-626],[-41,-650],[77,-584],
+    [173,-565],[296,-560],[442,-458],[517,-331],[631,-212],[669,-49],[654,94],
+    [592,166],[495,170],[369,181],[325,296],[355,421],[271,537],[163,594],
+    [62,674],[-127,704],[-257,634],[-350,619],[-484,622],[-643,527],[-678,361],
+    [-739,245],[-749,111],[-725,59],[-702,48]],true);
+  const roads=[ring,curve([[-577,36],[-448,45],[-322,109],[-213,69],[-131,84],[39,196],[184,211],[369,181]])];
+  const widths=[4.3,3.3];
   const cell=(i,j)=>i*1024+j;
   roads.forEach((path,k)=>path.slice(1).forEach(([u,v],i)=>{
     const [x,z]=path[i],dx=u-x,dz=v-z,len=dx*dx+dz*dz;
@@ -75,14 +67,13 @@ const islandCoast=(()=>{
       for(let b=floor((min(z,v)-16)/32);b<=floor((max(z,v)+16)/32);b++)index(lanes,cell(a,b),segment);
   }));
   function road(x,z,pad=0){
-    if(lake(x,z))return x<=westBridge.east+pad&&abs(z-westBridge.z)<=westBridge.half+pad;
     for(const s of lanes.get(cell(floor(x/32),floor(z/32)))||[]){
       const a=x-s.x,b=z-s.z,t=clamp((a*s.dx+b*s.dz)/s.len);
       if((a-t*s.dx)**2+(b-t*s.dz)**2<=(s.w+pad)**2)return true;
     }
     return false;
   }
-  const land=(x,z)=>lake(x,z)?road(x,z):inside(x,z);
+  const land=inside;
 
   // Shrink each footprint to the nearest road edge, including the spans
   // between waypoints. Use ellipse space so even long narrow ridges fit.
@@ -135,15 +126,14 @@ const islandCoast=(()=>{
     }
     // Clipping two island-wide triangles can put the sea in front of the
     // moon pond at eye level. Keep depth interpolation local to 1 km cells.
-    const sea=mesh(new T.PlaneGeometry(18000,18000,18,18),new T.MeshBasicMaterial({color:0x599ca6}),'Sea');
+    const sea=mesh(new T.PlaneGeometry(3600,3600,72,72),new T.MeshLambertMaterial({color:0x619c9d}),'Sea');
     sea.rotation.x=-PI/2;
-    // The inner lake supplies its own reflections, foam and wakes at -0.85 m.
     sea.position.y=-.96;
 
     // Cut the water footprints before triangulation. World-space UVs keep grass
     // grain continuous even across the long triangles beside the canal.
-    const rect=(x,z,w,h)=>[[x-w,z-h],[x+w,z-h],[x+w,z+h],[x-w,z+h]];
-    const rings=[outline,rect(0,0,180,170),rect(-670,0,15,13),rect(-736,0,13,25),rect(-751.5,34.5,8.5,8.5)];
+    const water=typeof islandEstate==='undefined'?[]:islandEstate.water??[];
+    const rings=[outline,...water.map(r=>r.map(([x,z])=>[islandEstate.origin+x,z]))];
     const vectors=rings.map(r=>r.map(([x,z])=>new T.Vector2(x,z)));
     const faces=T.ShapeUtils.triangulateShape(vectors[0],vectors.slice(1));
     const lawn=new T.BufferGeometry(),points=rings.flat();
@@ -198,25 +188,14 @@ const islandCoast=(()=>{
         left=l;right=r;
       });
     }
-    const streams=[
-      curve([[-507,-477],[-543,-413],[-510,-361],[-536,-289],[-461,-243],[-412,-186],[-326,-154],[-287,-110],[-180,-123]]),
-      curve([[-357,508],[-279,464],[-247,393],[-166,367],[-129,305],[-53,283],[11,215],[76,170]])
-    ];
-    streams.forEach(path=>{
-      ribbon(path,5.2,.007,0xaeb77b);
-      ribbon(path,3.6,.012,0x63aba6);
-      ribbon(path,2.2,.016,0x529b9e);
-    });
     roads.forEach((path,i)=>{
       const y=.028+.006*i;
       ribbon(path,widths[i],y,0xb29972);
       ribbon(path,widths[i]-.46,y+.003,i<3?0xdac49d:0xc9b287);
     });
-    const {west,east,z:mid,half,railStart,railEnd,railOffset}=westBridge;
-    const bridge=tile((west+east)/2,mid),railSides=[mid-railOffset,mid+railOffset];
-    for(let x=west;x<east;x++){
-      quad(bridge,[x,.052,mid-half],[x,.052,mid+half],[x+.96,.052,mid+half],[x+.96,.052,mid-half],
-        rand()<.5?0xb68b62:0xc09870);
+    for(const o of sites){
+      const end=ring.reduce((best,p)=>hypot(p[0]-o.x-o.dx,p[1]-o.z-o.dz)<hypot(best[0]-o.x-o.dx,best[1]-o.z-o.dz)?p:best);
+      ribbon([[o.x+o.dx,o.z+o.dz],end],1.43,.017,0xc8b99d);
     }
 
     // Stacked irregular sections give each ridge, crown and stem a continuous silhouette.
@@ -236,19 +215,11 @@ const islandCoast=(()=>{
     function stem(batch,x,z,y,r,h,tint,n=5){
       join(batch,section(x,z,y,r,r,n,0),section(x,z,y+h,r*.78,r*.78,n,0),tint);
     }
-    for(let x=railStart;x<=railEnd;x+=5)for(const z of railSides){
-      stem(bridge,x,z,-1,.19,1.96,0x79553e);
-      stem(bridge,x,z,.96,.24,.1,0xd8ae77);
-    }
-    for(const z of railSides){
-      const rail=mesh(new T.BoxGeometry(railEnd-railStart,.14,.15),new T.MeshLambertMaterial({color:0x906345}),'Bridge rail');
-      rail.position.set((railStart+railEnd)/2,.79,z);
-    }
     // A narrow sand shelf, a dark undercut and a pale tide line.
     const edge=outline.map(([x,z])=>[x,.018,z]);
     const inset=outline.map(([x,z])=>{
       const s=.982+.009*rand();
-      return [2000+(x-2000)*s,.018,z*s];
+      return [x*s,.018,z*s];
     });
     edge.forEach((p,i)=>{
       const j=(i+1)%edge.length,q=edge[j],batch=tile(p[0],p[2]);
@@ -257,14 +228,11 @@ const islandCoast=(()=>{
     });
     ribbon([...outline,outline[0]],2.6,-.78,0xa4d4c3);
 
-    const ridges=[[-595,-442,96,79,83],[-469,-518,125,81,136],[-345,-473,112,91,110],
-      [-240,-414,107,68,92],[-114,-365,77,62,61],[-681,405,55,86,62],
-      [-546,483,104,113,115],[-425,524,99,75,89],[-309,550,75,53,54],
-      [24,-339,48,52,57],[104,292,57,48,49]];
-    for(const [x,z,rx,rz,h] of ridges.slice()){
-      const [u,v]=project([x,z]);
-      if(!road(u,v,10))ridges.push([u,v,rx*4,rz*4,h*3]);
-    }
+    const ridges=[[-640,-592,90,129,59],[-499,-661,98,82,63],[-382,-684,142,102,77],
+      [-336,-265,189,117,62],[-192,-310,186,132,84],[-110,-170,237,201,103],
+      [48,-268,193,199,108],[193,-182,159,151,75],[327,-97,144,132,57],[475,-119,133,76,49],
+      [-555,262,128,162,62],[-401,333,182,131,71],[-286,299,145,199,75],[-123,387,202,168,94],
+      [67,413,190,175,63],[145,372,135,128,43],[476,339,108,101,48]];
     slopes.clear();
     for(const ridge of ridges){
       const scale=setback(...ridge);
@@ -311,11 +279,12 @@ const islandCoast=(()=>{
       const grove={xyz:[],rgb:[]};
       for(let i=0;i<72;i++){
         const x=(a+rand())*size,z=(b+rand())*size;
-        if((abs(x+670)<102&&abs(z)<82)||(abs(x)<191&&abs(z)<181)||!inside(x,z)||road(x,z,6)||elevation(x,z)>0)continue;
+        if((abs(x+670)<64&&abs(z)<45)||!inside(x,z)||road(x,z,4))continue;
+        if(sites.some(o=>abs(x-o.x)<o.rx&&abs(z-o.z)<o.rz||
+          abs(x-o.x-o.dx)<12&&z>o.z&&z<o.z+100))continue;
         const density=sin(x*.026+sin(z*.043))+cos(z*.032+x*.013)+.54*sin(x*.081-z*.058);
         if(density<rand()*1.5-.64&&!road(x,z,15))continue;
-        if(abs(x)<560&&abs(z)<530&&streams.some(p=>p.some(([u,v])=>(u-x)**2+(v-z)**2<144)))continue;
-        const h=5+rand()*9;
+        const h=4.5+rand()*7,base=grove.xyz.length;
         if(x<-320&&abs(z)<265&&density>1){
           for(let j=0;j<4;j++){
             const u=x+rand()*4-2,v=z+rand()*4-2,k=h*(.65+.5*rand());
@@ -335,13 +304,15 @@ const islandCoast=(()=>{
           }
         }
         if(rand()<.54)crown(grove,x+1,z+1,.54,1.55,1.1,0x697e4d);
+        const y=elevation(x,z);
+        if(y)for(let j=base+1;j<grove.xyz.length;j+=3)grove.xyz[j]+=y;
       }
       if(!grove.xyz.length)return null;
       const tree=bake(grove,'Grove');tree.castShadow=tree.receiveShadow=true;
       return tree;
     }
     group.populate=(x,z,far=70)=>{
-      const radius=far+12;
+      const radius=far+32;
       const left=floor((x-radius)/size),right=floor((x+radius)/size);
       const top=floor((z-radius)/size),bottom=floor((z+radius)/size);
       for(const [id,{a,b,tree}] of groves){
@@ -356,5 +327,5 @@ const islandCoast=(()=>{
     };
     return group;
   }
-  return {outline,roads,bounds,westBridge,land,road,elevation,build};
+  return {outline,roads,sites,bounds,land,road,elevation,build};
 })();
