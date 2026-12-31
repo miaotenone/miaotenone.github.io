@@ -384,11 +384,35 @@ test('legacy garden arrivals face their new activities, preserving a manual pan'
   const arrivals=await page.evaluate(()=>{
     const {trip}=window as any;
     const base={...trip.snapshot(),version:3,mode:'first',view:1,dx:.15};
-    return [[-668,41.5,-.49],[-746,15,-Math.PI/2],[-666,76.6,0],[-693,0,-Math.PI/2]].map(([x,z,yaw])=>{
+    const oldStops=[['hall',-668,41.5,-.49],['dock',-746,15,-Math.PI/2],['bike',-666,76.6,0],['library',-693,0,-Math.PI/2]] as const;
+    return oldStops.map(([id,x,z,yaw])=>{
+      trip.travel(id);
+      const arrival=trip.snapshot();
       if(!trip.restore({...base,x,z,yaw,trackYaw:yaw}))return null;
       const s=trip.snapshot();
-      return [trip.estate.address(s),Math.round((s.trackYaw+s.dx)*100)];
+      return [trip.estate.address(s),s.trackYaw===arrival.trackYaw,s.dx];
     });
   });
-  expect(arrivals).toEqual([['hall',15],['dock',172],['bike',-142],['library',211]]);
+  expect(arrivals).toEqual([['hall',true,.15],['dock',true,.15],['bike',true,.15],['library',true,.15]]);
+});
+
+test('both wheels fit in the portrait first-person view at the south rack',async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const wheels=await page.evaluate(async()=>{
+    const {trip,world,eye,THREE}=window as any;
+    trip.travel('bike');trip.setMode('first');
+    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+    const bike=world.getObjectByName('bike-supply');
+    return bike.children.filter((o:any)=>o.name==='wheel').map((o:any)=>{
+      const p=new THREE.Vector3(),vertices=o.geometry.attributes.position;
+      let extent=0;
+      for(let i=0;i<vertices.count;i++){
+        p.fromBufferAttribute(vertices,i).applyMatrix4(o.matrixWorld).project(eye);
+        extent=Math.max(extent,Math.abs(p.x),Math.abs(p.y),p.z);
+      }
+      return extent;
+    });
+  });
+  expect(wheels).toHaveLength(2);
+  expect(Math.max(...wheels)).toBeLessThan(1);
 });

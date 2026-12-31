@@ -108,7 +108,8 @@ const islandEstate=(()=>{
     loft:stop('卧室',4.55,-14.07,-.22),library:stop('藏书斋',-16.9,5.05,1.96),
     work:stop('画案',-14.75,-1.42,.21),cafe:stop('临水茶室',14.45,1.76,.046),
     camp:stop('观星台',0,-22.1,.34),sunset:stop('落日露台',-30,28,Math.PI/2),
-    dock:stop('小舟埠',dock.landX,dock.landZ,Math.PI/2),bike:stop(south.label,south.landX,south.landZ,-.3)
+    dock:stop('小舟埠',dock.landX,dock.landZ,Math.PI/2),
+    bike:stop(south.label,south.landX,south.landZ,Math.atan2(south.landX-south.x,south.landZ-south.parkZ))
   };
   const contains=(x,z)=>Math.abs(x)<=70&&Math.abs(z)<=70;
   const within=(b,x,z,pad=0)=>Math.abs(x-b.x)<b.w/2+pad&&Math.abs(z-b.z)<b.d/2+pad;
