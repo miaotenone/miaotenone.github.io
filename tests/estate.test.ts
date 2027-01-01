@@ -361,11 +361,17 @@ test('paper wraps continuously around the hanging hoops and the bedside switch o
   assert.ok(bedside.emissiveIntensity>0 && hanging.emissiveIntensity>0);
   house.act('lamp');house.update(.1,1,x,z+2,0);
   assert.ok(bedside.emissiveIntensity===0 && hanging.emissiveIntensity>0);
-  // A hoop partly emerging through the paper makes a broken band of dark wedges.
-  for (let i=0;i<16;i++) {
-    const a=i*Math.PI/24,dx=Math.sin(a),dz=Math.cos(a);
-    const hit=ray(house.root,[u+.5*dx,y-.21*s,v+.5*dz],[-dx,0,-dz],.5)[0];
-    assert.ok(hit?.object.material===hanging,`exposed hoop at ${a}`);
+  // The paper between the rims and the two trims at each end must all be
+  // continuous. A partially buried hoop makes a broken band of dark wedges.
+  for (const band of [-.333,-.303,-.21,.21,.303,.333]) {
+    const materials = new Set();
+    for (let i=0;i<16;i++) {
+      const a=i*Math.PI/24,dx=Math.sin(a),dz=Math.cos(a);
+      const hit=ray(house.root,[u+.5*dx,y+band*s,v+.5*dz],[-dx,0,-dz],.5)[0];
+      materials.add(hit.object.material);
+    }
+    assert.equal(materials.size,1,`broken band at ${band}`);
+    assert.equal(materials.has(hanging),Math.abs(band)<.3,`missing trim or exposed hoop at ${band}`);
   }
 });
 
