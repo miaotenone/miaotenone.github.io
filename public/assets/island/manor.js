@@ -2,7 +2,7 @@
 const manorSource=typeof document!=='undefined'&&document.currentScript?.src;
 
 // Local metres; the coast owns the lawn and the survey owns all walk surfaces.
-function makeManor(T,estate,environment){
+function makeManor(T,estate,environment,print){
   const root=new T.Group(),{sin,cos,PI,hypot}=Math,half=PI/2;
   root.name='大鱼之家';
   let seed=72341;
@@ -843,6 +843,19 @@ function makeManor(T,estate,environment){
     if(indoor)rod(beam,x,3.6,z,.026,1.92,.026);
     lantern(x,y,z,s);
   }
+  const easel=new T.MeshLambertMaterial();
+  let edition=0;
+  function hang(image){
+    if(!manorSource)return;
+    const current=++edition;
+    const url=image||new URL('dawn-wash.webp',manorSource).href;
+    new T.TextureLoader().load(url,map=>{
+      // An older download can finish after a fresh seal.
+      if(current!==edition){map.dispose();return}
+      map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+      easel.map?.dispose();easel.map=map;easel.needsUpdate=true;
+    },undefined,()=>{if(image&&current===edition&&!easel.map)hang()});
+  }
   for(const {id,x,z,w,d,y} of estate.furniture){
     parent=estate.room(x,z)?interior:root;
     if(['desk','paint','tea','vinyl'].includes(id))table(x,y,z,w,d);
@@ -906,13 +919,31 @@ function makeManor(T,estate,environment){
       span(jade,aim(.6),aim(.61),.22);span(brass,aim(-.68),aim(-.52),.114);
     }
     if(id==='paint'){
-      box(cedar,x,1.53,z-.18,1.4,1.35,.09);box(paper,x,1.53,z-.12,1.32,1.25,.04);
-      orb(0xc46c46,x+.24,1.87,z-.09,.205,.205,.017);
-      for(let i=0;i<16;i++){
-        const h=.32+.54*rand();
-        put(cone,i%2?0x657e77:0x44575a,x-.49+i*.064,.96+h/2,z-.084+i*.001,.31,h,.017);
+      hang(print);
+      for(const k of both){
+        box(wood,x+k*.51,1.473,z-.23,.048,1.33,.067);
+        span(cedar,[x+k*.51,.81,z-.48],[x+k*.51,1.64,z-.24],.05,cube);
+        rod(brass,x+k*.51,2.099,z-.196,.031,.028,.031,half);
+        rest(x+k*.51,.809,z-.23,.22);
       }
-      brushes(x+.9,.81,z);for(let i=0;i<6;i++)rod(pick(bindings),x-.48+i*.19,.84,z+.27,.15,.057,.15);
+      box(cedar,x,.973,z-.12,1.67,.062,.23);
+      box(beam,x,1.524,z-.152,1.61,1.04,.084);
+      box(flax,x,1.524,z-.108,1.565,.991,.014,0,0,0,linen);
+      put(new T.PlaneGeometry(1.48,.888),0xfff8ec,x,1.524,z-.098,1,1,1,0,0,0,easel);
+      brushes(x+.962,.81,z-.05);
+      for(const [i,c] of [ink,0x385975,0x557451,0x985735,0xb23729].entries()){
+        const u=x-.45+i*.22;
+        put(cup,paper,u,.81,z+.27,1.55,.63,1.55,0,0,0,glaze);
+        put(bowl,c,u,.847,z+.27,.143,.005,.143,0,0,0,glaze);
+        rest(u,.809,z+.27,.28);
+      }
+      for(const k of both){
+        const u=x-.953+.054*k;
+        rod(paper,u,.86,z,.097,.67,.097,half);
+        rod(rust,u,.86,z,.101,.041,.101,half);
+      }
+      box(0x952c1d,x+.722,.854,z+.265,.097,.094,.097);
+      orb(jade,x+.722,.925,z+.265,.083,.08,.083);
     }
   }
 
@@ -1063,5 +1094,5 @@ function makeManor(T,estate,environment){
       height:liveTide?.height??null,override:tidePreview!=='live',
       target:tidePreview==='high'?-.12:tidePreview==='low'?-.73:live};
   }
-  return {root,update,act,tide,dressGate,get kitten(){return cat?.kitten}};
+  return {root,update,act,tide,dressGate,hang,get kitten(){return cat?.kitten}};
 }

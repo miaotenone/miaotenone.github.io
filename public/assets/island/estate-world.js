@@ -8,10 +8,16 @@ function estateWorld(T,scene,environment){
   const coast=islandCoast.build(T);
   scene.add(court,coast);
   let house,rides,open=false,angle=0;
+  let print;
+  function hang(image){
+    if(!/^data:image\/(webp|png);base64,/.test(image))return;
+    if(house)house.hang(image);else print=image;
+  }
   const leaves=[];
   function build(){
     if(house)return;
-    const manor=makeManor(T,islandEstate,environment);
+    const manor=makeManor(T,islandEstate,environment,print);
+    print=undefined;
     court.add(manor.root);
     for(const side of [-1,1]){
       const hinge=new T.Group();hinge.position.set(side*opening,0,gateZ);court.add(hinge);
@@ -217,7 +223,7 @@ function estateWorld(T,scene,environment){
     return {mode:'live',source:live?.source??'offline',trend:live?.trend??'falling',height:live?.height??null,
       override:false,target:live?.gauge??-.73};
   }
-  return {origin,stops,inside,ground,address,action,gate,toggle,station,toggleRide,clearance,update,build,watch,canPet,pointCat,tide,
+  return {origin,stops,inside,ground,address,action,gate,toggle,station,toggleRide,clearance,update,build,hang,watch,canPet,pointCat,tide,
     get pedals(){return rides?.pedals},
     get open(){return open},restoreGate(value){open=value===true;angle=open?PI/2:0},act(id,point){return house?.act(id,point)}};
 }

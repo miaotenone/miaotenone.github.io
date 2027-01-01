@@ -59,11 +59,11 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     try{savedNote=line.value=localStorage.getItem(noteKey)||''}catch{}
 
   }
-  // Keep one finished print. Decode only when the book is first needed.
+  // Keep one finished print for both the album and the studio easel.
   const printKey='dirj-posthouse:last-print';
-  let lastPrint;
   function seal(paper){
-    lastPrint=paper.toDataURL('image/webp',.91);
+    const lastPrint=paper.toDataURL('image/webp',.91);
+    driver.estate.hang(lastPrint);
     try{localStorage.setItem(printKey,lastPrint)}
     catch{notify('这幅画会留在书房，直到关闭页面。');return}
     notify('已收进书房画册，回家翻书就能看到。');
@@ -533,6 +533,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       if(destination==='orange')await Promise.race([model,new Promise(resolve=>setTimeout(resolve,1600))]);
       if(signal.aborted){walker.dispose();return}
       driver=driveIsland(THREE,canvas,hud,walker,loadMonument);
+      try{driver.estate.hang(localStorage.getItem(printKey))}catch{}
       driver.environment.subscribe(updateClimate);
       updateClimate();
       radar=estateRadar($('#radar'),driver,map,signal);

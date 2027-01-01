@@ -55,6 +55,29 @@ interface Snapshot {
 }
 const snapshot = (page: Page) => page.evaluate(() => (window as typeof window & { snapshot(): Snapshot }).snapshot());
 
+test('the easel shows the sealed print, including after a return to the studio', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=work');
+  const displayed = () => page.evaluate(() => {
+    const studio = (window as any).islandScene.getObjectByName('大鱼之家');
+    const print = localStorage.getItem('dirj-posthouse:last-print');
+    let found = false;
+    studio.traverseVisible((mesh: any) => {
+      const image = mesh.material?.map?.image;
+      if (print && image?.src === print && image.naturalWidth === 1200) found = true;
+    });
+    return found;
+  });
+  await page.keyboard.press('e');
+  await page.locator('.life-sheet canvas').click();
+  await page.locator('.life-actions .main').click();
+  await page.keyboard.press('Escape');
+  await expect.poll(displayed, {timeout: 10000}).toBe(true);
+  await page.reload();
+  await expect(page.locator('#letter')).toContainText('展开画纸', { timeout: 90000 });
+  await expect.poll(displayed, {timeout: 10000}).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('courtyard finishes load relief and roughness at the tea table, paths, walls and upholstery', async ({ page }) => {
   const errors = await open(page, 'walk&stop=cafe');
   const surfaces = () => page.evaluate(() => {
