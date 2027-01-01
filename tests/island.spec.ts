@@ -100,6 +100,22 @@ test('without WebGL2 the island offers static scenes, reading and a way home', a
   await expect(page.locator('#plate')).toBeVisible();
 });
 
+test('portrait previews keep the gate and desk in frame across time and rotation', async ({ page }) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('./island/?still&walk&time=dawn');
+  const photo = page.locator('#plate');
+  const loaded = () => photo.evaluate((img: HTMLImageElement) =>
+    img.complete && img.naturalWidth ? [img.currentSrc.split('/').pop(), img.naturalHeight > img.naturalWidth] : []);
+  await expect.poll(loaded).toEqual(['cove-1.webp',true]);
+  await page.locator('#door').click();
+  await expect.poll(loaded).toEqual(['home-1.webp',true]);
+  await page.locator('#clock').click();
+  await page.locator('[data-time="4"]').click();
+  await expect.poll(loaded).toEqual(['home-4.webp',true]);
+  await page.setViewportSize({width:844,height:390});
+  await expect.poll(loaded).toEqual(['home-4.webp',false]);
+});
+
 test('invalid walker falls back with time, rooms, companion and album available', async ({ page }) => {
   const devtools = await page.context().newCDPSession(page);
   const contexts: string[] = [];

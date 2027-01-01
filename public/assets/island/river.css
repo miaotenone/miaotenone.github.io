@@ -148,7 +148,7 @@ dialog:has(.prints){width:min(900px,94vw);max-height:93dvh}
   #paper .memory p{font-size:14px}#paper:has(.memory){padding-inline:17px}
 }
 @media(orientation:portrait){
-  .still:not(.inside) #plate{object-position:33% 50%}
+  .still #plate{object-position:center}
   .still.inside #hud #pins{width:100%;right:auto;justify-content:center}
 }
 .still #hud #tools{border-radius:var(--cut);border-right:var(--rim)}

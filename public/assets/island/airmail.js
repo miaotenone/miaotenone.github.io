@@ -247,9 +247,12 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     for(const b of times.querySelectorAll('[data-time]'))b.setAttribute('aria-pressed',+b.dataset.time===i);
     updateClimate();
     const choice=i||(h<6||h>=19?4:h<9?1:h<16?2:3);
-    const image=coverUrl((upstairs?'loft':indoors?'home':'cove')+'-'+choice);
-    if(fallback)$('#plate').src=image;
-    else if(!ready)$('#splash').style.setProperty('--cover',`url(${image})`);
+    const scene=(upstairs?'loft':indoors?'home':'cove')+'-'+choice;
+    const image=coverUrl(scene);
+    if(fallback){
+      $('#portrait').srcset=upstairs?image:`${asset}portrait/${scene}.webp`;
+      $('#plate').src=image;
+    }else if(!ready)$('#splash').style.setProperty('--cover',`url(${image})`);
   }
   for(const b of times.children)b.onclick=()=>{showTimes(false);setHour(+b.dataset.time)};
   const weatherNames={live:'自动',clear:'晴天',rain:'大雨',mist:'浓雾',snow:'飘雪'};

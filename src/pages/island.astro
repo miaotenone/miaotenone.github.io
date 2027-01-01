@@ -67,7 +67,10 @@ const data = {
     </style>
   </head>
   <body class="loading" data-base={siteUrl('')} data-island={JSON.stringify(data)}>
-    <img id="plate" alt="大鱼之家的海岛风景" hidden />
+    <picture>
+      <source id="portrait" media="(orientation: portrait)" />
+      <img id="plate" alt="大鱼之家的海岛风景" hidden />
+    </picture>
     <canvas
       id="sea"
       data-walker={siteUrl('assets/island/dafeiyu-walker.glb')}
