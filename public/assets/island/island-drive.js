@@ -10,6 +10,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
   const light=printLight(T,scene,camera,canvas,signal),van=mailvan(T);
   const estate=estateWorld(T,scene,environment),outer=outerIsles();
   const sea=scene.getObjectByName('Sea');
+  light.reflectCoast(sea);
   const {bounds,land,beach}=islandCoast;
   const allowed=(x,z,waterline=sea.position.y)=>land(x,z)||beach(x,z)>=waterline;
   scene.add(van.root);

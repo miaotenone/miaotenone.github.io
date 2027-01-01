@@ -23,6 +23,61 @@ function tide() {
   return { hourly: { time: hours, sea_level_height_msl: risingTide } };
 }
 
+test('coastal peaks have measurable depth, move in parallax and disappear into fog', async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 300 });
+  await page.goto('./');
+  for (const name of ['three.min', 'print-light']) await page.addScriptTag({ url: `./assets/island/${name}.js` });
+  const result = await page.evaluate(() => {
+    const {THREE:T,printLight} = window as any;
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera(54, 1.6, .06, 500);
+    const light = printLight(T, scene, camera, document.createElement('canvas'));
+    const sea = new T.Mesh(new T.PlaneGeometry(),new T.MeshLambertMaterial());
+    sea.position.y = -.73;
+    light.reflectCoast(sea);
+    const gl = light.renderer.getContext();
+    scene.fog.near = 135; scene.fog.far = 430;
+    camera.rotation.y = -Math.PI / 2;
+    function capture(z: number, fog = 0) {
+      camera.position.set(790, 2, z);
+      light.set(12, undefined, {fog});
+      light.render();
+      const data = new Uint8Array(480 * 48 * 4);
+      gl.readPixels(0, 151, 480, 48, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      return data;
+    }
+    const peaks = capture(0), range = light.mountains;
+    const points = [];
+    if (range?.isObject3D) {
+      const ray = new T.Raycaster();
+      for (let i = -8; i <= 8; i++) {
+        ray.setFromCamera({x:i/10, y:.12}, camera);
+        const [hit] = ray.intersectObject(range);
+        if (hit) points.push(hit.point);
+      }
+    }
+    const shore = new T.Box3().setFromObject(range);
+    sea.position.y = -.12;
+    const moved = capture(140);
+    const high = new T.Box3().setFromObject(range);
+    const shifts = points.map(p => p.clone().project(camera).x);
+    const fog = capture(140, 1), fogMoved = capture(0, 1);
+    const deltas = points.map((p,i) => Math.abs(p.clone().project(camera).x - shifts[i]));
+    function changed(a: Uint8Array, b: Uint8Array) {
+      let count = 0;
+      for (let i=1; i<a.length; i+=4) if (Math.abs(a[i]-b[i])>22) count++;
+      return count;
+    }
+    return {hits:points.length, parallax:Math.max(...deltas)-Math.min(...deltas),
+      clear:changed(peaks,moved), fog:changed(fog,fogMoved), far:camera.far, drift:high.max.y-shore.max.y};
+  });
+  expect(result.hits).toBeGreaterThan(4);
+  expect(result.parallax).toBeGreaterThan(.025);
+  expect(result.clear).toBeGreaterThan(900);
+  expect(result.fog).toBeLessThan(result.clear * .1);
+  expect(result.far).toBe(500);
+  expect(result.drift, 'tide should move the reflection, not lift the cliffs').toBe(0);
+});
+
 // Render controlled sight lines through the production WebGL pipeline. A
 // nonzero survey origin catches accidental use of local roof coordinates.
 test('weather reaches exposed ground and the view through a window, but stops at a roof and walls', async ({ page }) => {

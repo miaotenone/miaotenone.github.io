@@ -323,13 +323,14 @@ function printLight(T,scene,camera,canvas,signal){
   key.castShadow=true;key.target.position.set(1,0,1);
   Object.assign(key.shadow.camera,{left:-23,right:23,top:23,bottom:-23,near:.6,far:92});
   scene.add(key,key.target,fill);
-  // The offscreen sheet records the visibility of opaque scenery in its alpha
-  // channel. Fill the remaining space with a single continuous sky and ridge
-  // panorama before drawing transparent effects. No second depth buffer.
+  // Keep kilometre-scale rock faces out of the close camera's depth range.
+  // Project them from the very same eye as the foreground, including zoom.
   renderer.setClearAlpha(0);
-  const sun={value:new T.Vector3()},mistStart={value:46},ink={value:new T.Color()};
+  const sun={value:new T.Vector3()},mistStart={value:46};
+  const range=limestoneCoast(T,noise,{mist,night,dusk,sun,overcast,rain,snow,fog});
+  const slopes={value:range.target.texture};
   const sky=new T.Mesh(new T.SphereGeometry(1,112,56),new T.ShaderMaterial({
-    uniforms:{mist,night,dusk,sun,ink,mistStart,dawn,wind,ultra,cloudCover,overcast,rain,snow,fog,afterglow,starVisibility},
+    uniforms:{mist,night,dusk,sun,slopes,texel,mistStart,dawn,wind,ultra,cloudCover,overcast,rain,snow,fog,afterglow,starVisibility},
     transparent:true,depthWrite:false,side:T.BackSide,blending:T.CustomBlending,
     blendSrc:T.OneMinusDstAlphaFactor,blendDst:T.DstAlphaFactor,
     vertexShader:`varying vec3 ray;uniform float mistStart;
@@ -338,26 +339,10 @@ function printLight(T,scene,camera,canvas,signal){
         // Early depth rejection keeps the landscape shader off the foreground.
         p.z=p.w*(projectionMatrix[3][2]/mistStart-projectionMatrix[2][2]);gl_Position=p;
       }`,
-    fragmentShader:noise+`varying vec3 ray;uniform vec3 mist,sun,ink;uniform float dusk,night,dawn,wind,ultra;
+    fragmentShader:noise+`varying vec3 ray;uniform vec3 mist,sun;uniform float dusk,night,dawn,wind,ultra;
       uniform float cloudCover,overcast,rain,snow,fog,afterglow,starVisibility;
-      uniform sampler2D farInk,midInk,nearInk,foothills;
-      vec3 ridge(vec3 base,sampler2D layer,float u,float v,float facing,vec3 rim){
-        // At ±π the longitude wraps by a full turn. Keep only the local
-        // changes so mip selection stays continuous across that meridian.
-        vec2 uv=vec2(u,v),dx=dFdx(uv),dy=dFdy(uv);
-        dx.x-=round(dx.x);dy.x-=round(dy.x);
-        vec4 brush=textureGrad(layer,uv,dx,dy);
-        // Pick up the light-facing broken edges of each ink wash. Vary the
-        // distance between samples so the crests do not look outlined.
-        vec2 slope=vec2(.00048*facing,.0042);
-        float edge=max(0.,brush.a-textureGrad(layer,uv+slope,dx,dy).a);
-        if(ultra>.5)edge=.65*edge+.35*max(0.,brush.a-textureGrad(layer,uv+slope*.36,dx,dy).a);
-        // Sample across the face as well as the silhouette: lit spurs and
-        // cool gullies disappear into the next layer of aerial perspective.
-        float spur=brush.a-textureGrad(layer,uv+vec2(.0021*facing,.013),dx,dy).a;
-        vec3 paint=brush.rgb*ink*vec3(.72,.85,.96)+rim*(edge*.62+.11*brush.r+.24*max(0.,spur));
-        return mix(base,paint,brush.a*step(0.,v)*step(v,1.));
-      }
+      uniform sampler2D slopes;
+      uniform vec2 texel;
       void main(){
         vec3 d=normalize(ray);float y=d.y,r=distance(d,sun);
         float moon=smoothstep(.40,.95,night),fire=dusk*(1.-moon);
@@ -371,7 +356,6 @@ function printLight(T,scene,camera,canvas,signal){
 
         // Two scales of wind-sheared cloud, anchored to the panorama. The
         // domain bends with elevation; fine curls drift past the slower layer.
-        vec2 p=vec2(atan(d.x,d.z),y);
         vec2 q=d.xz*(4.6/max(.21,y+.16))+vec2(wind,.23*wind);
         q+=.39*vec2(wash(q*.71),wash(q.yx*.58))-.2;
         mat2 turn=mat2(.8,.6,-.6,.8);
@@ -412,52 +396,19 @@ function printLight(T,scene,camera,canvas,signal){
         ceiling+=glow*fire*(.15+.52*east)*exp(-abs(y-.08)*6.);
         c=mix(c,ceiling,overcast*(.74+.26*smoothstep(.01,.14,y)));
 
-        // The last stretch of river continues below the finite water mesh.
-        // Reflect each ring about the waterline at its own apparent distance.
-        float u=p.x/6.2831853,slope=y/max(.0001,length(d.xz));
-        float eyeHeight=max(.01,cameraPosition.y+.85);
-        float plane=slope+eyeHeight/390.;
-        float under=1.-smoothstep(-.002,.001,plane);
-        float slide=dot(cameraPosition.xz,vec2(d.z,-d.x))*.159155*smoothstep(.056,.28,r);
+        // Open water beyond the coast mesh joins the foot of each cliff.
+        float slope=y/max(.0001,length(d.xz));
+        float under=1.-smoothstep(-.003,.001,slope);
         float drift=.77*d.x-.47*d.z;
         float ripples=wash(vec2(drift*98.-wind*3.,slope*1080.+wind*14.))-.5;
-        float flood=under*(.011*ripples-.002*sin(slope*360.+wind*19.+drift*18.));
-        float elevation=mix(slope,-slope,under)+flood;
-        float v=elevation+.033;
-        u+=.17*flood;
-        float facing=clamp(side*11.,-1.,1.);
-        vec3 rim=mix(vec3(.34,.29,.19),vec3(.92,.455,.136),fire)*(1.-.89*moon)*(.23+east);
-        // Different gaps between peaks catch separate banks of river mist.
-        float bank=wash(vec2(8.*d.x+2.*d.z-wind*.3,y*69.));
-        float low=exp(-abs(y-.046-.043*bank)*54.)*smoothstep(radius,radius+.034,r);
-        vec3 haze=mist+glow*east*(.11+.34*fire);
-        float vapourBand=smoothstep(.037,.15,y)*(1.-smoothstep(.15,.25,y));
-        c=mix(c,haze,.19*vapourBand*smoothstep(.05,.17,r));
-        float valley=wash(vec2(drift*16.+d.x*7.+wind,elevation*50.))-.5;
-        c=ridge(c,farInk,u+slide/2300.,(v+eyeHeight/2300.)*3.30,facing,rim*.67);
-        c=mix(c,haze,low*.34);
-        c=ridge(c,midInk,u+slide/1240.,(v+eyeHeight/1240.)*3.25,facing,rim*.87);
-        c=mix(c,haze,exp(-abs(elevation-.016-.041*bank+.019*valley)*81.)*.56*smoothstep(radius,radius+.026,r));
-        c=ridge(c,nearInk,u+slide/730.,(v+eyeHeight/730.)*3.28,facing,rim);
-        float tendrils=wash(vec2(drift*23.+d.z*8.-wind*.83,elevation*224.+3.*valley));
-        float pool=exp(-abs(elevation+.004-.018*bank+.022*valley)*49.);
-        float curl=wash(vec2(side*53.+wind*1.5,elevation*153.+valley*2.6));
-        float stratus=exp(-abs(elevation-.026-.021*valley-.009*curl)*108.);
-        vec3 fogLight=mix(mist*vec3(.65,.78,.94),haze+glow*.49,east*fire);
-        c=mix(c,fogLight,clamp(pool*(.13+.36*tendrils)+stratus*(.25+.59*curl),0.,.88));
-        c+=glow*east*(.06+.23*fire)*pool;
-        // A wooded bank at the foot of the karst gives the water a distant
-        // shoreline. Leave the disc and its aureole visible through the pass.
-        float line=abs(plane)+flood;
-        vec3 wood=ridge(c,foothills,u+slide/390.,.09+line*9.2,facing,rim*.54);
-        c=mix(c,wood,smoothstep(radius+.002,radius+.048,r)*(.89-.32*tendrils));
-        c=mix(c,haze,exp(-abs(line-.002-.008*valley)*113.)*(.25+.31*tendrils));
+        vec4 rock=texture2D(slopes,gl_FragCoord.xy*texel+vec2(.003,.012)*ripples*under);
+        c=c*(1.-rock.a)+rock.rgb;
         if(under>0.){
           vec3 river=mix(vec3(.044,.159,.164),vec3(.012,.033,.055),moon);
           float chop=wash(vec2(side*132.-wind*2.,slope*536.+ripples*1.4));
           vec3 silver=mix(river,mist,.21+.21*ripples+.23*chop);
-          c=mix(c,silver,under*(.47+.38*smoothstep(.01,.09,line)));
-          float trail=exp(-abs(side+.11*ripples+.045*(chop-.5))*34.)*smoothstep(.0,.42,line*25.);
+          c=mix(c,silver,under*(.36+.44*smoothstep(.01,.09,-slope)));
+          float trail=exp(-abs(side+.11*ripples+.045*(chop-.5))*34.)*smoothstep(.0,.42,-slope*25.);
           c+=mix(glow,vec3(1.,.74,.39),dawn)*under*trail*(.35+5.6*smoothstep(.03,.29,ripples+.36*(chop-.5)))*(.36+fire);
           c+=glow*under*(.024+.063*east)*smoothstep(.12,.41,ripples);
         }
@@ -468,138 +419,6 @@ function printLight(T,scene,camera,canvas,signal){
       }`
   }));
   sky.frustumCulled=false;sky.renderOrder=-10;scene.add(sky);
-  // Paint each mountain layer on a canvas that wraps around the horizon.
-  const range=(w,h,base,peaks,detail,rgb,alpha)=>{
-    const c=document.createElement('canvas');c.width=w;c.height=h;
-    const g=c.getContext('2d'),TAU=Math.PI*2;
-    // Deliberately uneven limestone faces, with the illuminated saddle left
-    // open behind the sun. Each depth has a different wash and brush scale.
-    const tower=(v,shape)=>v>=1?0:Math.pow(1-Math.pow(v,1.57),Math.max(.32,shape*.39));
-    const at=a=>{
-      let y=base;
-      for(const [ca,amp,wid,skew,shape] of peaks){
-        let d=(a-ca+Math.PI)%TAU;if(d<0)d+=TAU;d-=Math.PI;
-        const v=Math.abs(d)/(wid*(d>0?1+skew:1-skew));
-        y-=amp*tower(v,shape||.86);
-      }
-      for(const [k,amp,ph] of detail)y+=amp*Math.sin(k*a+ph);
-      const saddle=Math.exp(-Math.pow((a-3.329)/.104,2));
-      // Compress overlapping tall peaks smoothly before adding fine strokes;
-      // otherwise the top of the canvas shears the summit off in portrait.
-      const height=(base-y)*(1-.89*saddle),shoulder=base-132;
-      const relief=height<shoulder?height:shoulder+80*Math.tanh((height-shoulder)/80);
-      return base-relief-13-8*Math.sin(a*17+base)-6*Math.sin(a*33+base)+
-        3.1*Math.sin(a*113+base)+1.83*Math.sin(199*a+base)+1.2*Math.sin(409*a)+1.4*Math.sin(817*a);
-    };
-    const path=new Path2D();path.moveTo(0,h);
-    const ridge=Float32Array.from({length:w+1},(_,i)=>at(i/w*TAU));
-    for(let i=0;i<=w;i++)path.lineTo(i,ridge[i]);
-    path.lineTo(w,h);path.closePath();
-    // Fit the ink gradient to each layer's peaks so the crests keep their
-    // contrast and only the base of the mountains dissolves into mist.
-    const amps=peaks.map(p=>p[1]).sort((a,b)=>a-b);
-    const ref=amps[Math.min(amps.length-1,Math.floor(amps.length*.9))];
-    const inkTop=base-Math.round(ref*1.3)-16;
-    const fill=g.createLinearGradient(0,inkTop,0,base+12);
-    fill.addColorStop(0,`rgba(${rgb},${alpha})`);
-    fill.addColorStop(.4,`rgba(${rgb},${alpha*.96})`);
-    fill.addColorStop(.62,`rgba(${rgb},${alpha*.84})`);
-    fill.addColorStop(.8,`rgba(${rgb},${alpha*.6})`);
-    fill.addColorStop(.92,`rgba(${rgb},${alpha*.3})`);
-    fill.addColorStop(1,`rgba(${rgb},0)`);
-    g.fillStyle=fill;g.fill(path);
-    // 斧劈皴: run broken triangular washes down one face, reserving the
-    // opposite edge for dry strokes. Keep the original alpha of the mist.
-    g.globalCompositeOperation='source-atop';
-    let n=base*977;const rnd=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
-    for(let i=0;i<w*1.8;i++){
-      const x=1+Math.floor(rnd()*(w-3)),y=ridge[x]+rnd()**3*52;
-      const slope=ridge[x+1]-ridge[x-1],light=slope<0,dx=4+12*rnd(),dy=(13+91*rnd())*(.48+rnd());
-      g.fillStyle=light?'#ffebbf':'#102f38';g.globalAlpha=.045+rnd()*.21;
-      g.beginPath();g.moveTo(x,y);g.lineTo(x+(light?1:-1)*dx*.57,y+dy*.28);
-      g.lineTo(x+dx*.42,y+dy*.48);g.lineTo(x+dx*.8,y+dy);g.closePath();g.fill();
-    }
-    for(let i=0;i<3500;i++){
-      const x=Math.floor(rnd()*w),y=ridge[x]-3+rnd()**2*19;
-      g.fillStyle='#142f2b';g.globalAlpha=rnd()*.44;g.beginPath();g.ellipse(x,y,1+rnd()*2.4,1+rnd()*2,0,0,TAU);g.fill();
-    }
-    g.globalCompositeOperation='destination-out';g.globalAlpha=1;
-    for(let i=0;i<122;i++){
-      const x=rnd()*w,y=base-rnd()*65-12;
-      g.save();g.translate(x,y);g.rotate((rnd()-.5)*.28);g.scale(18+74*rnd(),4+11*rnd());
-      const cloud=g.createRadialGradient(0,0,0,0,0,1);cloud.addColorStop(0,'#0004');cloud.addColorStop(1,'#0000');
-      g.fillStyle=cloud;g.fillRect(-1,-1,2,2);g.restore();
-    }
-    const map=new T.CanvasTexture(c);map.wrapS=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-    return {value:map};
-  };
-  // 桂林 rings. Each ring is a seeded cluster of karst towers with rhythm:
-  // tall pinnacles, broad domes and low banks alternating, so the horizon
-  // keeps open mist between groups instead of becoming a continuous wall.
-  let rseed=20261227;
-  const rr=()=>((rseed=Math.imul(rseed,1103515245)+12345)>>>0)/4294967296;
-  const karst=(count,hMin,hMax,wBase,hero=0)=>{
-    const peaks=[];let a=rr()*.9;
-    for(let i=0;i<count;i++){
-      a+=(Math.PI*2/count)*(.55+rr()*.9);
-      const h=hMin+Math.pow(rr(),.72)*(hMax-hMin);
-      const w=wBase*(.68+rr()*.68);
-      const lean=(rr()-.5)*.6,shape=.92+rr()*.75,roll=rr();
-      if(roll<.24){
-        // open river lowland: a wide faint bank only
-        peaks.push([a,h*.3,w*2.5,0,.8]);
-        if(rr()<.5)peaks.push([a+w*1.5,h*.16,w*1.4,0,.6]);
-      }else if(roll<.52){
-        // a broad rounded dome with a small shoulder
-        peaks.push([a,h*.62,w*1.8,-lean*.4,.62]);
-        if(rr()<.5)peaks.push([a+w*(1.1+rr()*.5),h*.3,w*.8,lean*.4,.75]);
-      }else{
-        peaks.push([a,h,w,lean,shape]);
-        if(rr()<.78){
-          const side=rr()<.5?1:-1;
-          peaks.push([a+side*w*(.6+rr()*.45),h*(.3+rr()*.3),w*(.4+rr()*.3),-lean*.55,shape+.2]);
-          if(rr()<.42)peaks.push([a-side*w*(.72+rr()*.4),h*(.16+rr()*.22),w*(.32+rr()*.24),0,shape+.42]);
-        }
-      }
-      if(rr()<.5)peaks.push([a+(rr()-.5)*w*2.4,h*(.06+rr()*.07),w*(1.5+rr()*.9),0,.55]);
-    }
-    // a few hero pinnacles stand clear of the band, so the ridge has landmark
-    // silhouettes instead of an even saw edge
-    for(let i=0;i<hero;i++)
-      peaks.push([rr()*Math.PI*2,hMax*(1.16+rr()*.38),wBase*(.55+rr()*.3),(rr()-.5)*.3,1.24+rr()*.5]);
-    return peaks;
-  };
-  function pineBank(){
-    const sheet=document.createElement('canvas'),w=sheet.width=4096,h=sheet.height=224;
-    const g=sheet.getContext('2d'),tau=Math.PI*2;
-    for(let layer=0;layer<2;layer++){
-      const brush=g.createLinearGradient(0,48,0,211);
-      brush.addColorStop(0,layer?'#183d39':'#436069');brush.addColorStop(.68,layer?'#244a40':'#637b76');
-      brush.addColorStop(1,layer?'#637564':'#92a193');g.fillStyle=brush;
-      for(let x=0;x<w;x++){
-        const a=tau*x/w,k=layer*1.45;
-        const hill=.47+.26*Math.sin(8*a+k)+.21*Math.cos(15*a-k)+.13*Math.sin(31*a+3*k)+.081*Math.cos(66*a);
-        const y=193-(layer?53:102)*Math.max(.03,hill)-3*Math.sin(113*a)-rr()*3;
-        g.globalAlpha=layer?.93:.81;g.fillRect(x,y,1,225-y);
-        if(rr()<.54){
-          const size=(5+18*rr())*(layer?1:.66);
-          g.globalAlpha=.53+.45*rr();g.fillRect(x,y-size,.78,size+2);
-          for(let n=1;n<5;n++){
-            const b=n*.71+rr()*.9;
-            g.beginPath();g.ellipse(x+rr()-.5,y-size+n*size*.19,b,.77+rr()*1.4,rr()*.6-.3,0,tau);g.fill();
-          }
-        }
-      }
-    }
-    const map=new T.CanvasTexture(sheet);map.colorSpace=T.SRGBColorSpace;map.wrapS=T.RepeatWrapping;map.anisotropy=4;
-    return {value:map};
-  }
-  Object.assign(sky.material.uniforms,{
-    farInk:range(4096,384,325,karst(30,58,166,.074,3),[[3,12,1.2],[7,9,2.4],[13,5,.4]],'126,151,161',.76),
-    midInk:range(4096,384,338,karst(38,37,119,.067,2),[[2,16,.7],[9,8,1.8],[17,4,2.7]],'53,101,116',.75),
-    nearInk:range(4096,384,352,karst(37,33,93,.052,3),[[4,10,2.1],[11,7,.3],[21,3,1.1]],'19,67,74',.92),
-    foothills:pineBank()
-  });
   const c=x=>new T.Color(x);
   function set(h,env,weather=env){
     const clamp=a=>Math.min(1,Math.max(0,a));
@@ -645,7 +464,7 @@ function printLight(T,scene,camera,canvas,signal){
     fogTint.lerp(tint(0x8197ab,0xa2827b,0x394f6c),rain.value);
     fogTint.lerp(tint(0xd9e4e7,0xe6cabe,0x536985),Math.max(fog.value,snow.value));
     mist.value.copy(fogTint);
-    ink.value.copy(tint(0xf0fffc,0xffe9df,0x7389a6));
+    range.invalidate();
     return n;
   }
   const constrained=!soft||limit<4096||navigator.hardwareConcurrency<=4||navigator.deviceMemory<=4;
@@ -671,10 +490,11 @@ function printLight(T,scene,camera,canvas,signal){
       shadow.camera.updateProjectionMatrix();shadow.needsUpdate=true;
     }
     renderer.setSize(w,h,false);sheet.setSize(w,h);texel.value.set(1/w,1/h);
+    range.resize(w,h,low);
     targets.forEach((r,i)=>{const s=i<2?4:12;r.setSize(Math.ceil(w/s),Math.ceil(h/s))});
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   }
-  let reflect,lastTime=performance.now();
+  let sea,lastTime=performance.now();
   function render(world=scene,eye=camera){
     indoor.value=world===scene?0:1;
     const now=performance.now(),dt=(now-lastTime)*.001;lastTime=now;
@@ -693,7 +513,7 @@ function printLight(T,scene,camera,canvas,signal){
     if(trim){eye.far=scene.fog.far;eye.updateProjectionMatrix()}
     clip.value.set(eye.near*eye.far,eye.far,eye.far-eye.near,indoor.value?eye.far:scene.fog.near);
     try{
-      if(!indoor.value)reflect?.(renderer,eye,sheet.width,sheet.height,low?.2:ultra.value?.5:1/3);
+      if(!indoor.value)range.draw(renderer,eye,sea?.position.y??-.4);
       renderer.setRenderTarget(sheet);
       renderer.render(world,eye);
       eyeWorld.value.copy(eye.matrixWorld);
@@ -733,6 +553,137 @@ function printLight(T,scene,camera,canvas,signal){
     key.position.x+=x-key.target.position.x;key.position.z+=z-key.target.position.z;
     key.target.position.set(x,0,z);
   }
-  resize();return {render,set,applyQuality,get low(){return low},resize,renderer,follow,sun,mistStart,mountains:sky.material.uniforms.nearInk,setRiver(draw){reflect=draw},
+  resize();return {render,set,applyQuality,get low(){return low},resize,renderer,follow,sun,mistStart,mountains:range.peaks,
+    reflectCoast(water){sea=water;water.material.userData.horizon={slopes,texel}},
     uniforms:{seconds,night,dusk,dawn,sun,afterglow,cloudCover,rain,snow,fog,windScale,starVisibility,mistStart}};
+}
+
+// A separate depth range keeps sub-centimetre details on the tea table and
+// kilometre-distant karst in focus together. One draw per visible outcrop;
+// the river uses the same mesh reflected about the current water level.
+function limestoneCoast(T,noise,uniforms){
+  const scene=new T.Scene(),peaks=new T.Group(),reflection=new T.Group();
+  const camera=new T.PerspectiveCamera(),target=new T.WebGLRenderTarget(1,1);
+  const waterline={value:0};
+  const material=new T.ShaderMaterial({uniforms:{...uniforms,waterline},
+    vertexShader:`attribute float crown;varying float foliage;varying vec3 point,face;
+      void main(){
+        point=position;face=normal;foliage=crown;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:noise+`
+      varying vec3 point,face;varying float foliage;
+      uniform vec3 mist,sun;
+      uniform float night,dusk,overcast,rain,snow,fog,waterline;
+      void main(){
+        if(point.y<waterline)discard;
+        vec3 n=normalize(face),ray=point-cameraPosition;
+        float distanceKm=length(ray)*.001;
+        // Vertical dissolution grooves cut across gently dipping strata.
+        vec2 q=vec2(point.x+.71*point.z,point.y+.084*point.x-.056*point.z);
+        float streak=wash(q*vec2(.15,.023))+.42*wash(q*vec2(.51,.056));
+        float ledge=wash(vec2(q.x*.02,q.y*.21+streak*.46));
+        vec2 slope=point.xz+point.y*vec2(.47,.91);
+        float grove=wash(slope*.032)+.56*wash(slope*.096);
+        float leaves=wash(slope*.34)+.45*wash(slope*.83);
+        float forest=max(foliage,smoothstep(.19,.45,n.y+(grove-.65)*.91+leaves*.16));
+        vec3 rock=mix(vec3(.066,.062,.053),vec3(.48,.465,.406),streak*.59+ledge*.22);
+        rock*=.59+.52*ledge+.23*leaves;
+        vec3 tree=mix(vec3(.005,.028,.024),vec3(.094,.173,.046),grove*.66);
+        vec3 pigment=mix(rock,tree*(.35+.82*leaves),forest);
+        float light=max(0.,dot(n,normalize(sun+vec3(.0,.23,.0))));
+        float exposure=.38+.21*n.y+.11*grove;
+        vec3 direct=mix(vec3(1.17,1.12,.95),vec3(1.51,.67,.21),dusk);
+        vec3 lit=pigment*(vec3(.63,.85,1.)*exposure+direct*light*(1.-.79*overcast));
+        lit*=.75+.25*smoothstep(.4,16.,point.y);
+        lit*=mix(vec3(1.),vec3(.076,.118,.21),night);
+        float back=pow(max(0.,dot(normalize(ray),sun)),8.);
+        vec3 haze=mist*mix(vec3(.46,.66,.83),vec3(.97,.79,.77),back*dusk);
+        float foot=exp(-max(0.,point.y)*.025)*(.055+.14*wash(slope*.009));
+        float air=distanceKm*(.038+.064*distanceKm+.09*overcast+.73*rain+.88*snow+3.*fog);
+        gl_FragColor=vec4(mix(lit,haze,1.-exp(-air-foot)),1.);
+      }`});
+  const {PI,sin,cos,pow}=Math;
+  let seed=3917;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  function cluster(angle,distance,height,width,detail){
+    const positions=[],indices=[],crowns=[];
+    function tower(a,r,h,w){
+      const x=r*cos(a),z=r*sin(a),phase=random()*PI*2;
+      const drift=(random()-.5)*.64,depth=.73+.48*random(),cap=.19+.35*random();
+      // A gap in the western ridges frames sunset from the water gauge.
+      if(x<-700&&Math.abs(z-28-(x+701)*.22)<w*1.26+(-x-701)*.068)h*=.19;
+      if(x>900&&Math.abs(z+(x-790)*.22)<w*1.22+(x-790)*.058)h*=.22;
+      h=Math.min(h,w*1.72);
+      const rows=detail,around=rows*2,offset=positions.length/3;
+      for(let i=0;i<=rows;i++){
+        const t=i/rows;
+        const y=1-pow(1-t,1.42);
+        const radius=pow(1-pow(y,1.33),cap)*(.71+.29*Math.exp(-y*9));
+        for(let j=0;j<around;j++){
+          const b=2*PI*j/around;
+          const fault=.17*sin(b*3+phase)+.146*cos(5*b-phase+y)+.092*cos(9*b+phase)+.04*sin(14*b+y*4);
+          const lobe=1+fault+.09*sin(b*3-y*5)+.087*(random()-.5);
+          const side=w*(radius*lobe*cos(b)+drift*y),forward=w*radius*depth*lobe*sin(b);
+          const edge=.086*sin(2*b+phase)+.051*cos(4*b-2*y)+.048*(random()-.5);
+          const top=h*y*(1+edge*Math.min(1,(1-t)*4));
+          positions.push(x+side*cos(a)-forward*sin(a),top-1,z+side*sin(a)+forward*cos(a));
+          crowns.push(0);
+          if(i===rows)continue;
+          const u=offset+i*around+j,v=offset+i*around+(j+1)%around;
+          indices.push(u,u+around,v);
+          if(i+1<rows)indices.push(v,u+around,v+around);
+        }
+      }
+    }
+    tower(angle,distance,height,width);
+    const side=random()<.5?-1:1;
+    tower(angle+side*width*.7/distance,distance-18,height*(.35+.49*random()),width*.68);
+    tower(angle-side*width*.65/distance,distance-48,height*(.12+.29*random()),width*.87);
+    tower(angle,distance-86,height*.094,width*1.38);
+    // The near bank has individual tree crowns. Keep them in the same index
+    // buffer and draw call as the outcrop; sample only its sunlit shelves.
+    const count=crowns.length;
+    if(detail>=12)for(let i=0;i<count;i++){
+      const x=positions[3*i],y=positions[3*i+1],z=positions[3*i+2];
+      if(y<1||i%(detail*2*(detail+1))>=2*detail*detail||
+        sin(x*.052)+cos(z*.073)+sin(y*.093)<.28)continue;
+      const size=3.7+2.4*cos(31*i),o=crowns.length;
+      positions.push(x-size,y,z,x,y,z+size,x+size,y,z,x,y,z-size,x,y+size*1.6,z);
+      crowns.push(1,1,1,1,1);
+      for(let k=0;k<4;k++)indices.push(o+k,o+(k+1)%4,o+4);
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    g.setAttribute('crown',new T.Float32BufferAttribute(crowns,1));
+    g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
+    peaks.add(new T.Mesh(g,material));reflection.add(new T.Mesh(g,material));
+  }
+  for(const [count,radius,height,detail] of [[18,1850,261,17],[27,2590,386,12],[34,3760,512,9]]){
+    for(let i=0;i<count;i++){
+      const a=(i+random()*.64)*PI*2/count;
+      const r=radius+random()*340+200*Math.abs(sin(2*a));
+      cluster(a,r,height*(.28+.9*random()),radius*(.078+.056*random()),detail);
+    }
+  }
+  scene.add(peaks,reflection);reflection.scale.y=-1;
+  let dirty=true;
+  return {target,peaks,
+    invalidate(){dirty=true},
+    resize(w,h,low){
+      const scale=low?.8:1;
+      target.setSize(Math.ceil(w*scale),Math.ceil(h*scale));dirty=true;
+    },
+    draw(renderer,eye,water){
+      eye.updateMatrixWorld();
+      if(!dirty&&camera.matrixWorld.equals(eye.matrixWorld)&&camera.zoom===eye.zoom&&
+          camera.fov===eye.fov&&camera.aspect===eye.aspect&&waterline.value===water)return;
+      waterline.value=water;reflection.position.y=2*water;
+      camera.copy(eye,false);camera.near=1;camera.far=7500;camera.updateProjectionMatrix();
+      renderer.setRenderTarget(target);
+      if(uniforms.fog.value>.9)renderer.clear();
+      else renderer.render(scene,camera);
+      dirty=false;
+    }
+  };
 }

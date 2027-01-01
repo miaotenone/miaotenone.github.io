@@ -190,6 +190,15 @@ const islandCoast=(()=>{
         diffuseColor.rgb=mix(jade,sky,clamp(pow(grazing,4.)*.78+facet*(.52+wind*.18),0.,1.));
         diffuseColor.rgb+=silver*vec3(.81,.93,.82)*(1.-storm*.64);
         diffuseColor.rgb*=1.-storm*.42;`);
+      const horizon=sea.material.userData.horizon;
+      if(horizon){
+        Object.assign(s.uniforms,horizon);
+        s.fragmentShader='uniform sampler2D slopes;uniform vec2 texel;\n'+s.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
+          vec2 ripple=vec2(.009*swellB.x,.052*facet+.013*chop.y);
+          vec4 rock=texture2D(slopes,gl_FragCoord.xy*texel+ripple*(1.+wind*.38));
+          float mirror=smoothstep(.57,1.,grazing)*(.74-.41*storm-.44*silver);
+          gl_FragColor.rgb=gl_FragColor.rgb*(1.-rock.a*mirror)+rock.rgb*mirror;`);
+      }
     };
 
     // Cut the water footprints before triangulation. World-space UVs keep grass
