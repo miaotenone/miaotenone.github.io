@@ -23,6 +23,38 @@ function tide() {
   return { hourly: { time: hours, sea_level_height_msl: risingTide } };
 }
 
+test('under the eaves the same timber catches more skylight by a window than deep inside', async ({ page }) => {
+  await page.goto('./');
+  for (const name of ['three.min', 'coast', 'estate', 'manor']) await page.addScriptTag({ url: `./assets/island/${name}.js` });
+  await page.addScriptTag({content:'window.estate = islandEstate'});
+  const { windowLight, inside } = await page.evaluate(() => {
+    const {THREE:T,makeManor,estate} = window as any;
+    const house = makeManor(T,estate);
+    const view = new T.Scene(), eye = new T.OrthographicCamera(-.25,.25,.25,-.25,.1,3);
+    const renderer = new T.WebGLRenderer();
+    renderer.setSize(32,32);
+    const gl = renderer.getContext();
+    // Move one identical offcut without changing its UVs, albedo or orientation.
+    let timber;
+    house.root.traverse((m: any) => { if (m.material?.name === '胡桃木') timber = m.material; });
+    const block = new T.InstancedMesh(new T.BoxGeometry(), timber, 1);
+    view.add(block, new T.HemisphereLight(0xffffff,0xffffff,1));
+    function sample(z: number) {
+      block.position.set(estate.origin-5,2,z);
+      eye.position.copy(block.position); eye.position.z++;
+      renderer.render(view,eye);
+      const pixels = new Uint8Array(32*32*4);
+      gl.readPixels(0,0,32,32,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      return pixels[4*(16*32+16)+1];
+    }
+    const result = {windowLight:sample(-17),inside:sample(-13)};
+    renderer.dispose();
+    return result;
+  });
+  expect(inside).toBeGreaterThan(35);
+  expect(windowLight).toBeGreaterThan(inside * 1.25);
+});
+
 test('coastal peaks have measurable depth, move in parallax and disappear into fog', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 300 });
   await page.goto('./');

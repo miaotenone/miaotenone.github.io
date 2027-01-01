@@ -27,23 +27,44 @@ function makeManor(T,estate,environment,print){
   const matte=new T.MeshLambertMaterial({map:texture(grains)});
   const glow=new T.MeshLambertMaterial({emissive:0xff7733}),silk=new T.MeshLambertMaterial({map:matte.map,emissive:0xffae59});
   const woods=new Set([beam,cedar,...boards]);
-  // Bake a short pool of reflected light per paper shade, one byte per m³.
+  // Two bytes per m³: warm lamplight and the visible share of the sky.
   const width=128,height=14,depth=88,corner=new T.Vector3(-64,-2,-40);
-  const warmth=new Uint8Array(width*height*depth),dimmer={value:0};
+  const lightBytes=new Uint8Array(2*width*height*depth),dimmer={value:0};
+  const openings=[];
+  function bakeSkylight(){
+    for(let i=1;i<lightBytes.length;i+=2)lightBytes[i]=255;
+    for(const room of estate.buildings){
+      const windows=openings.filter(p=>Math.abs(p.x-room.x)<=room.w/2&&Math.abs(p.z-room.z)<=room.d/2);
+      for(let x=room.x-room.w/2;x<=room.x+room.w/2;x++){
+        for(let z=room.z-room.d/2;z<=room.z+room.d/2;z++){
+          for(let y=0;y<=room.h;y++){
+            let light=.18;
+            for(const p of windows){
+              const dx=Math.max(0,Math.abs(x-p.x)-p.w),dz=Math.max(0,Math.abs(z-p.z)-p.d);
+              const dy=Math.max(0,Math.abs(y-p.y)-p.h);
+              light+=p.transmission/(1+.39*(dx*dx+dz*dz+dy*dy))**1.55;
+            }
+            const index=((z-corner.z)*height+y-corner.y)*width+x-corner.x;
+            lightBytes[2*index+1]=255*Math.min(1.12,light)/1.12;
+          }
+        }
+      }
+    }
+  }
   function bounce(x,y,z,r){
     x-=corner.x;y-=corner.y;z-=corner.z;
     for(let k=Math.max(0,Math.ceil(z-r));k<=z+r&&k<depth;k++){
       for(let j=Math.max(0,Math.ceil(y-r));j<=y+r&&j<height;j++){
         for(let i=Math.max(0,Math.ceil(x-r));i<=x+r&&i<width;i++){
-          const index=(k*height+j)*width+i;
+          const index=2*((k*height+j)*width+i);
           const weight=Math.max(0,1-((x-i)**2+(y-j)**2+(z-k)**2)/(r*r));
-          warmth[index]=Math.max(warmth[index],255*weight*weight);
+          lightBytes[index]=Math.max(lightBytes[index],255*weight*weight);
         }
       }
     }
   }
-  const lightField=new T.Data3DTexture(warmth,width,height,depth);
-  lightField.format=T.RedFormat;lightField.minFilter=lightField.magFilter=T.LinearFilter;lightField.needsUpdate=true;
+  const lightField=new T.Data3DTexture(lightBytes,width,height,depth);
+  lightField.format=T.RGFormat;lightField.minFilter=lightField.magFilter=T.LinearFilter;lightField.needsUpdate=true;
   matte.onBeforeCompile=shader=>{
     const offset=corner.clone().addScalar(-.5);offset.x+=estate.origin;
     Object.assign(shader.uniforms,{lightField:{value:lightField},fieldOrigin:{value:offset},dimmer});
@@ -51,13 +72,14 @@ function makeManor(T,estate,environment,print){
       uniform vec3 fieldOrigin;
       uniform float dimmer;
     `+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      if(dimmer>0.){
-        vec3 world=cameraPosition-vViewPosition*mat3(viewMatrix);
-        vec3 uvw=(world-fieldOrigin)/vec3(textureSize(lightField,0));
-        // A little reflected light from the plaster softens dark woodwork.
-        vec3 bounce=mix(diffuseColor.rgb,vec3(.52),.24)*vec3(1.06,.50,.155);
-        totalEmissiveRadiance+=bounce*texture(lightField,uvw).r*dimmer;
-      }`);
+      vec3 world=cameraPosition-vViewPosition*mat3(viewMatrix);
+      vec3 uvw=(world-fieldOrigin)/vec3(textureSize(lightField,0));
+      vec2 light=texture(lightField,uvw).rg;
+      // A little reflected light from the plaster softens dark woodwork.
+      vec3 bounce=mix(diffuseColor.rgb,vec3(.52),.24)*vec3(1.06,.50,.155);
+      totalEmissiveRadiance+=bounce*light.r*dimmer;`)
+      .replace('#include <aomap_fragment>',`#include <aomap_fragment>
+        reflectedLight.indirectDiffuse*=light.g;`);
   };
   // R and B store the two tangent slopes, G is roughness. Start with neutral
   // samples so a slow image cannot delay entry or black out a whole room.
@@ -213,7 +235,12 @@ function makeManor(T,estate,environment,print){
   function facade({x,z,w,h,side,k,door,screen,view}){
     const wall=(c,u,y,a,b,t=.3,o=0,m)=>side?box(c,x+k*o,y,z+u,t,b,a,0,0,0,m):box(c,x+u,y,z+k*o,a,b,t,0,0,0,m);
     const start=door?opening:0,bay=w/2-start,low=.9,high=h-.94;
+    function aperture(mid,y,span,rise,transmission){
+      if(screen)return;
+      openings.push({x:side?x:x+mid,z:side?z+mid:z,y,h:rise/2,w:side?0:span/2,d:side?span/2:0,transmission});
+    }
     if(door){
+      aperture(0,lintel/2,opening*2,lintel,1.15);
       wall(lime,0,(lintel+h)/2,2*opening,h-lintel);
       wall(beam,0,lintel+.16,4.42,.32,.56);wall(cedar,0,lintel+.36,4.66,.085,.64);
       for(const j of both){
@@ -224,6 +251,7 @@ function makeManor(T,estate,environment,print){
     }
     for(const j of both){
       const mid=j*(start+bay/2),span=bay*(view?.94:screen?.79:.69),cy=(low+high)/2;
+      aperture(mid,cy,span,high-low,view?1.1:.93);
       wall(screen?wood:lime,mid,low/2,bay,low);wall(screen?wood:lime,mid,(high+h)/2,bay,h-high);
       wall(screen?beam:stone,mid,.21,bay,.42,.36);wall(ink,mid,.44,bay,.06,.39);
       if(!screen)for(let i=0;i<Math.floor(bay/.56);i++){
@@ -281,6 +309,7 @@ function makeManor(T,estate,environment,print){
     for(let i=0;i<n;i++)for(let j=0;j<m;j++)box(pick(plank?boards:slabs),x+w*((j+.5)/m-.5),y-.017,z+d*((i+.5)/n-.5),w/m-.016,.034,d/n-.014);
   }
   for(const wall of estate.walls)if(!wall.gate)facade(wall);
+  bakeSkylight();
   for(const {x,z,w,d,h} of estate.buildings){
     floor(x,z,w,d,.023,true);
     for(const k of both){
