@@ -55,6 +55,43 @@ test('under the eaves the same timber catches more skylight by a window than dee
   expect(windowLight).toBeGreaterThan(inside * 1.25);
 });
 
+test('mirrored timber relief catches light on opposite sides of the grain', async ({ page }) => {
+  await page.goto('./');
+  for (const name of ['three.min', 'coast', 'estate', 'manor']) await page.addScriptTag({ url: `./assets/island/${name}.js` });
+  await page.addScriptTag({content:'window.estate = islandEstate'});
+  const levels = await page.evaluate(() => {
+    const {THREE:T,makeManor,estate} = window as any;
+    const house = makeManor(T,estate), view = new T.Scene();
+    let timber;
+    house.root.traverse((m:any) => { if (m.material?.name === '胡桃木') timber = m.material; });
+    // A single diagonal slope repeated across both axes should form a ridge
+    // at each fold. Illuminate from the upper right, almost along the board.
+    const slope = new T.DataTexture(new Uint8Array([218,220,218,255]),1,1);
+    slope.wrapS = slope.wrapT = T.MirroredRepeatWrapping;
+    slope.needsUpdate = true;
+    timber.normalMap = slope;
+    const sun = new T.DirectionalLight(0xffffff,2);
+    sun.position.set(1,1,.28);
+    view.add(new T.InstancedMesh(new T.BoxGeometry(),timber,1),sun);
+    const eye = new T.OrthographicCamera(-.5,.5,.5,-.5,.1,3);
+    eye.position.z = 1;
+    const renderer = new T.WebGLRenderer();
+    renderer.setSize(32,32);
+    renderer.render(view,eye);
+    const gl = renderer.getContext(), pixel = new Uint8Array(4);
+    function light(x:number,y:number) {
+      gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+      return pixel[1];
+    }
+    const samples = [light(24,24),light(8,24),light(24,8),light(8,8)];
+    renderer.dispose();
+    return samples;
+  });
+  const [lit,left,below,shaded] = levels;
+  expect(lit).toBeGreaterThan(Math.max(left,below)+25);
+  expect(Math.min(left,below)).toBeGreaterThan(shaded+25);
+});
+
 test('coastal peaks have measurable depth, move in parallax and disappear into fog', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 300 });
   await page.goto('./');

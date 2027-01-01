@@ -117,6 +117,8 @@ function makeManor(T,estate,environment,print){
         .replace('#include <map_fragment>',`float grain=texture2D(map,vMapUv).g;
           diffuseColor.rgb*=max(.19,1.95*grain)*(1.-age*(.22+.29*(1.-grain)));`)
         .replace('#include <normal_fragment_maps>',`vec2 slope=texture2D(normalMap,vNormalMapUv).rb*2.-1.;
+          // Mirroring flips the sample position, but not its tangent slopes.
+          slope*=1.-2.*mod(floor(vNormalMapUv),2.);
           normal=normalize(tbn*vec3(slope*normalScale,1.));`);
     };
     return m;
