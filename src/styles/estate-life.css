@@ -10,11 +10,21 @@
 #lookout button[aria-pressed=true],#lookout button:hover {background:#f7ebce;color:#283c37}
 #lookout #endWatch {background:#963b2b}
 #catTools {display:contents}
-#lookout:has(#catTools:not([hidden])) button {min-height:44px;padding-inline:clamp(7px,2vw,16px)}
+#lookout:has(#catTools:not([hidden])) {
+  gap:2px;padding:4px 7px;background:#142926e6;border-color:#dec49999;border-radius:14px;
+}
+#lookout:has(#catTools:not([hidden])) span {
+  width:16em;font-size:14px;text-align:center;color:#ffe5b4;line-height:1.6;
+}
+#lookout:has(#catTools:not([hidden])) button {min-height:44px;padding-inline:clamp(7px,2vw,14px);border-radius:10px}
+#catTools button:not(:hover,[aria-pressed=true]) {background:transparent}
+#lookout:has(#catTools:not([hidden])) #endWatch {background:#fff2c81c;color:#fff2ce}
+#lookout:has(#catTools:not([hidden])) #endWatch:hover {background:#773727}
 body:has(#catTools:not([hidden])) #sea {cursor:pointer}
 body:has(#teaseCat[aria-pressed=true]) #sea {cursor:grab}
 @media(max-width:360px){#lookout button {font-size:14px}}
 @media(max-width:540px){#lookout span {width:100%;text-align:center;font-size:14px}}
+@media(max-width:620px){#lookout:has(#catTools:not([hidden])) span {width:100%}}
 /* Keep the cushion clear when the controls would cover the toes or wrap onto them. */
 @media(max-height:380px),(max-width:540px) and (max-height:460px){
   #lookout:has(#catTools:not([hidden])) {
@@ -23,7 +33,7 @@ body:has(#teaseCat[aria-pressed=true]) #sea {cursor:grab}
   }
   #lookout:has(#catTools:not([hidden])) span {
     position:fixed;left:max(8px,env(safe-area-inset-left));top:50%;transform:translateY(-50%);
-    writing-mode:vertical-rl;width:auto;margin:0;padding:10px 5px;white-space:nowrap;
+    writing-mode:vertical-rl;width:auto;margin:0;padding:10px 5px;white-space:nowrap;font-size:min(14px,5.6vh);
     background:inherit;border:inherit;border-radius:inherit;pointer-events:none;
   }
 }

@@ -654,10 +654,12 @@ test('a drag sampled between frames or a wheel zoom interrupts a tap on Xiaoju',
 });
 
 test('Xiaoju keeps leaning into a resting hand until contact breaks; arrow keys offer a paw', async ({page}) => {
+  await page.setViewportSize({width:860,height:530});
   const errors = await open(page,'walk&stop=hearth');
   await page.keyboard.press('e');
   await page.getByRole('button', {name:'陪小橘'}).click();
   const {x,y} = await catHead(page);
+  const tools = await page.locator('#teaseCat').boundingBox();
   const head = () => page.evaluate(() => (window as any).screenPosition('小橘 · 头')[0]);
   await page.mouse.move(x-44,y+8);
   await page.mouse.down();
@@ -673,8 +675,18 @@ test('Xiaoju keeps leaning into a resting hand until contact breaks; arrow keys 
   await expect.poll(async () => Math.abs(await head())).toBeLessThan(.009);
   await page.mouse.move(x+44,y+8);
   await expect.poll(head).toBeGreaterThan(.03);
-  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  // Pointer capture still delivers canvas events when the hand is over the UI.
+  // Crossing the controls must release it, not start rubbing on the way out.
+  const tool = await page.locator('#teaseCat').boundingBox();
+  expect(tool).toEqual(tools);
+  await page.mouse.move(tool!.x+10,tool!.y+10);
   await page.mouse.move(x-44,y+8);
+  await expect.poll(async () => Math.abs(await head())).toBeLessThan(.009);
+  await page.mouse.up();
+  await page.mouse.down();
+  await expect.poll(head).toBeLessThan(-.03);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.mouse.move(x+44,y+8);
   await page.mouse.up();
   await expect.poll(async () => Math.abs(await head())).toBeLessThan(.009);
   const paw = () => page.evaluate(() => (window as any).screenPosition('小橘 · 左前爪')[1]);
@@ -749,6 +761,7 @@ test.describe('touch in the study', () => {
     await page.locator('#letter').tap();
     await page.getByRole('button', {name:'陪小橘'}).tap();
     const tease = page.locator('#teaseCat');
+    const tools = await tease.boundingBox();
     const hint = page.locator('#lookout span').first();
     expect(await hint.innerText()).toContain('羽毛');
     const feather = () => page.evaluate(() => {
@@ -761,6 +774,7 @@ test.describe('touch in the study', () => {
     await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:272,y:464}]});
     await expect.poll(async () => (await feather()).x).toBeGreaterThan(254);
     await expect(hint).toContainText('抓住');
+    expect(await tease.boundingBox()).toEqual(tools);
     await session.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
     for(let i=0;i<6;i++)await page.keyboard.press('ArrowLeft');
     await expect.poll(async () => (await feather()).x).toBeLessThan(142);

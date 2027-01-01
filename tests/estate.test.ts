@@ -503,10 +503,23 @@ test('a feather beyond reach draws a gaze, a low feather meets the near paw and 
   }
   assert.ok(distance<.078, 'claimed a catch without touching the feather, or missed it');
   assert.ok(far.position.y<.065);
+  advance(24);
+  assert.equal(cat.act('mood'),'catch', 'dropped the feather before the visitor could tug');
+  assert.ok(near.position.distanceTo(part('羽毛').position)<.078);
   cat.act('lure',{x:-.25,y:.45});
   advance(24);
   assert.notEqual(cat.act('mood'),'catch');
   assert.ok(head.rotation.y<-.25 && near.position.y<.09);
+});
+
+test('a descending lure prompts a crouch before the paw leaves the cushion', () => {
+  const {cat,part,head,advance} = strokeRig();
+  cat.act('play');cat.act('lure',{x:-.16,y:.48});advance(35);
+  const high = head.position.y;
+  cat.act('lure',{x:-.16,y:.19});advance(7);
+  assert.ok(head.position.y<high-.016 && part('前爪').position.y<.07);
+  advance(14);
+  assert.ok(part('前爪').position.y>.115 && head.position.y>high-.016);
 });
 
 test('the feather can be picked up on the silk, but does not stand in for sleeping fur', () => {
@@ -521,6 +534,7 @@ test('the feather can be picked up on the silk, but does not stand in for sleepi
 
 test('an idle kitten looks around and blinks without moving the paws; the eyes stay closed in a nap', () => {
   const {cat,part,head,advance} = strokeRig();
+  cat.act('paw',{paw:-1});advance(150);
   let minYaw=0,maxYaw=0,shut=0,partial=0;
   const rest = part('前爪').position.clone();
   for(let i=0;i<720;i++) {
@@ -536,6 +550,34 @@ test('an idle kitten looks around and blinks without moving the paws; the eyes s
   cat.act('nap');advance(90);
   assert.ok(!part('眼').visible);
   assert.ok(head.position.y<.242 && part('前爪').position.z>rest.z+.04);
+});
+
+test('Xiaoju swivels the eyes before the head catches up, and dilates the pupils to hunt', () => {
+  const {cat,part,head,advance} = strokeRig();
+  const eye = part('眼');
+  const idle = eye.rotation.y;
+  cat.act('play');cat.act('lure',{x:.27,y:.47});
+  advance(4);
+  assert.ok(eye.rotation.y > idle+.045, 'eyes locked to the head');
+  assert.ok(head.rotation.y < .38);
+  const pupil = part('瞳孔');
+  const wide = pupil.scale.x;
+  cat.act('wake');advance(70);
+  assert.ok(wide > pupil.scale.x+.06);
+});
+
+test('the cheek, front paws and belly meet the silk in a nap without burying the chin', () => {
+  const {cat,part,head,advance} = strokeRig();
+  cat.act('nap');advance(120);
+  const below = (mesh:any) => new T.Box3().setFromObject(mesh,true).min.y;
+  for(let i=0;i<10;i++) {
+    cat.root.updateMatrixWorld();
+    const chin = below(head);
+    assert.ok(chin>.023 && chin<.074, 'floating head or chin in the cushion');
+    for(const paw of [part('前爪'),part('左前爪')]) assert.ok(Math.abs(below(paw))<.02);
+    assert.ok(Math.abs(below(part('背')))<.025);
+    advance(14);
+  }
 });
 
 test('tapping a visible paw lifts that paw alone, then it comes back down on the cushion', () => {

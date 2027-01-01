@@ -188,7 +188,8 @@ function estateWorld(T,scene,environment){
     if(!kind)return;
     const stars=kind==='scope';
     camera.near=.06;
-    camera.fov=visiting?2*Math.atan(.355/min(1,camera.aspect))*180/PI:
+    const portrait=T.MathUtils.smoothstep(1-camera.aspect,0,.45);
+    camera.fov=visiting?2*Math.atan((.355-.04*portrait)/min(1,camera.aspect))*180/PI:
       (stars?26:49)*(zoom?.69:1)/min(1,max(.47,camera.aspect));
     camera.updateProjectionMatrix();
     if(visiting){
