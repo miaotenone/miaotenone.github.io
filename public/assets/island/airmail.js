@@ -462,7 +462,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     if(destination)visit(destination);
   }
   newHour(sunrise?1:0,new Date());
-  const radio=recordDeck({icon});
+  const radio=recordDeck({icon,onSpin:on=>{if(driver)driver.state.spinning=on}});
   function stop(){driver?.halt();radio.expand(false)}
   function leaveWorld(){
     putAway();stop();friend.close();if(hiding)toggle();showTimes(false);breeze.clear();
@@ -533,6 +533,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       if(destination==='orange')await Promise.race([model,new Promise(resolve=>setTimeout(resolve,1600))]);
       if(signal.aborted){walker.dispose();return}
       driver=driveIsland(THREE,canvas,hud,walker,loadMonument);
+      driver.state.spinning=radio.playing();
       try{driver.estate.hang(localStorage.getItem(printKey))}catch{}
       driver.environment.subscribe(updateClimate);
       updateClimate();

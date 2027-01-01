@@ -959,6 +959,54 @@ function makeManor(T,estate,environment,print){
     lantern(x,y,z,s);
   }
   const easel=new T.MeshLambertMaterial();
+  const vinyl=new T.Group(),arm=new T.Group();
+  vinyl.name='黑胶唱片';arm.name='唱臂';
+  function turntable(x,z){
+    // The platter and tonearm have independent pivots. The motor follows the
+    // actual player, including pauses made from the radio rather than here.
+    const disc=new T.CylinderGeometry(.5,.5,1,64);
+    box(beam,x,.867,z,1.37,.114,.8);
+    box(ink,x,.93,z,1.341,.024,.773);
+    for(const k of both){
+      box(cedar,x,.868,z+k*.398,1.365,.071,.014);
+      box(brass,x,.903,z+k*.404,1.36,.006,.009);
+      for(let i=0;i<11;i++)box(beam,x-.4+i*.05,.871,z+k*.406,.032,.041,.005);
+    }
+    for(const i of [0,1,2]){
+      const u=x+.584;
+      put(disc,brass,u,.958,z+.15*i,.074,.044,.074);
+      box(ink,u,.982,z+.15*i,.006,.003,.028,0,i*.54);
+    }
+    put(disc,brass,x-.19,.958,z,.716,.034,.716);
+    put(disc,ink,x-.19,.982,z,.713,.022,.713);
+    vinyl.position.set(x-.19,.998,z);arm.position.set(x+.391,1.068,z-.207);
+    arm.rotation.set(-.112,0,0,'YXZ');
+    interior.add(vinyl,arm);
+    parent=vinyl;
+    put(disc,0x19181c,0,0,0,.687,.01,.687,0,0,0,glaze);
+    const groove=new T.TorusGeometry(1,.005,3,64);
+    for(let i=0;i<29;i++){
+      const r=.115+i*.0077;
+      put(groove,i%5?0x35353b:0x101012,0,.005,0,r,r,r,half,0,0,glaze);
+    }
+    put(disc,0xb3432e,0,.006,0,.215,.002,.215);
+    ring(brass,0,.007,0,.094);
+    put(disc,brass,0,.024,0,.021,.039,.021);
+    put(disc,0xf7d493,0,.008,.053,.047,.002,.047);
+    for(let i=0;i<3;i++)box(paper,0,.008,-.036-.012*i,.089-.012*i,.002,.005);
+    parent=arm;
+    span(brass,[0,0,-.084],[0,0,.411],.023);
+    span(brass,[0,0,.411],[-.048,-.015,.501],.023);
+    put(disc,ink,0,0,-.059,.071,.069,.071,half);
+    put(disc,brass,0,0,-.09,.073,.014,.073,half);
+    box(beam,-.048,-.023,.499,.051,.029,.077,0,-.47);
+    box(brass,-.048,-.037,.499,.052,.007,.078,0,-.47);
+    rod(ink,-.055,-.052,.504,.008,.026,.008);
+    parent=interior;
+    put(disc,ink,arm.position.x,.99,arm.position.z,.16,.094,.16);
+    put(disc,brass,arm.position.x,1.047,arm.position.z,.129,.041,.129);
+    put(disc,brass,x+.39,1.015,z+.129,.038,.146,.038);
+  }
   let edition=0;
   function hang(image){
     if(!manorSource)return;
@@ -1018,11 +1066,7 @@ function makeManor(T,estate,environment,print){
       rod(paper,x,1.17,z,.48,.49,.48,0,0,0,shade);
       for(const k of both)rod(beam,x,1.17+k*.24,z,.49,.032,.49);
     }
-    if(id==='vinyl'){
-      box(ink,x,.875,z,w-.12,.13,d-.09);rod(0x201d20,x-.19,.96,z,.7,.041,.7);
-      rod(0xb45e42,x-.19,.988,z,.23,.022,.23);span(brass,[x+.46,1,z-.28],[x+.09,1,z+.11],.034);
-      for(let j=0;j<3;j++)rod(brass,x+.35+j*.094,.96,z+.29,.066,.06,.066);
-    }
+    if(id==='vinyl')turntable(x,z);
     if(id==='scope'){
       for(let i=0;i<3;i++)span(wood,[x+.48*cos(i*2.094),0,z+.48*sin(i*2.094)],[x,1.3,z],.068);
       const aim=t=>[x,1.42+t*.912,z-t*.41];
@@ -1163,7 +1207,7 @@ function makeManor(T,estate,environment,print){
     if(group===root&&coarse.has(g))detail.push([batch,g,coarse.get(g)]);
   }
   cells.clear();
-  let open=false,lit=true,last;
+  let open=false,lit=true,last,motor=0;
   function act(id,point){
     if(id==='tide'){tidePreview=tidePreview==='high'?'low':'high';return tidePreview}
     if(id==='resetTide'){tidePreview='live';return tidePreview}
@@ -1171,8 +1215,14 @@ function makeManor(T,estate,environment,print){
     if(id==='lamp')return lit=!lit;
     return cat?.act(id,point);
   }
-  function update(t,night,x,z,level,walkerX=x,walkerZ=z){
+  function update(t,night,x,z,level,walkerX=x,walkerZ=z,spinning=false){
     const dt=last===undefined?0:Math.max(0,t-last);last=t;
+    if(spinning||motor>0){
+      motor=T.MathUtils.clamp(motor+dt*(spinning?1.42:-2.2),0,1);
+      vinyl.rotation.y=(vinyl.rotation.y-dt*motor*(2*PI/1.8))%(2*PI);
+      arm.rotation.y=-1.01*T.MathUtils.smoothstep(motor,0,.81);
+      arm.rotation.x=-.112*(1-T.MathUtils.smoothstep(motor,.81,1));
+    }
     const near=(u,v,r)=>Math.abs(x-u)<r&&Math.abs(z-v)<r;
     waterMap.offset.set(.006*t,.016*t);
     const tide=environment?.sample().tide;if(tide)liveTide=tide;

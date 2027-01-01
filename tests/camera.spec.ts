@@ -55,6 +55,26 @@ interface Snapshot {
 }
 const snapshot = (page: Page) => page.evaluate(() => (window as typeof window & { snapshot(): Snapshot }).snapshot());
 
+test('the bedroom turntable spins with the radio and parks the needle when paused', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=loft');
+  const mechanism = () => page.evaluate(() => {
+    const scene = (window as any).islandScene;
+    return [scene.getObjectByName('黑胶唱片')?.rotation.y, scene.getObjectByName('唱臂')?.rotation.y];
+  });
+  const [still, rest] = await mechanism();
+  await page.locator('#play').click();
+  await expect(page.locator('audio')).toHaveJSProperty('paused', false);
+  await expect.poll(async () => (await mechanism())[0]).not.toEqual(still);
+  await expect.poll(async () => Math.abs((await mechanism())[1]-rest)).toBeGreaterThan(.4);
+  await page.locator('#play').click();
+  await expect(page.locator('audio')).toHaveJSProperty('paused', true);
+  await expect.poll(async () => (await mechanism())[1]).toBeCloseTo(rest, 2);
+  const [paused] = await mechanism();
+  await frames(page);
+  expect((await mechanism())[0]).toBeCloseTo(paused, 2);
+  expect(errors).toEqual([]);
+});
+
 test('the easel shows the sealed print, including after a return to the studio', async ({ page }) => {
   const errors = await open(page, 'walk&stop=work');
   const displayed = () => page.evaluate(() => {

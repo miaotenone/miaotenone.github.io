@@ -48,7 +48,7 @@ function estateWorld(T,scene,environment){
     rides.update({x,z,yaw:s.yaw,speed:s.speed,form:s.form},s.t);
     // Only the close-up puts us at eye level. When walking, the cat follows
     // the visitor, independently of the angle of the camera boom.
-    house.update(clock,s.night,eye.x-origin,eye.z,s.level,visiting?eye.x-origin:x,visiting?eye.z:z);
+    house.update(clock,s.night,eye.x-origin,eye.z,s.level,visiting?eye.x-origin:x,visiting?eye.z:z,s.spinning);
     const target=open?PI/2:0;
     angle+=(target-angle)*(1-Math.exp(-dt*9));
     leaves[0].rotation.y=angle;leaves[1].rotation.y=-angle;
