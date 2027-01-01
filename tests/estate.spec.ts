@@ -106,7 +106,7 @@ test('borrow a bicycle, land at the dock on foot and board the garden boat', asy
   expect(errors).toEqual([]);
 });
 
-test('search finds the working coffee table and the next pour needs the measured amount', async ({ page }) => {
+test('search finds the coffee table; keyboard pours need aim, a hold and a fresh grip after each dose', async ({ page }) => {
   await page.goto('./island/?walk');
   await expect(page.locator('body')).not.toHaveClass(/loading/, { timeout: 90000 });
   await page.keyboard.press('/');
@@ -115,17 +115,125 @@ test('search finds the working coffee table and the next pour needs the measured
   await expect(page.locator('#letter')).toContainText('咖啡');
   await page.keyboard.press('e');
   await page.getByRole('button', { name: '手冲咖啡' }).click();
-  const next = page.locator('.life-actions .main');
-  await next.click();
-  await next.click();
-  const water = page.locator('.life-tea input');
-  for (const amount of [30, 150, 240]) {
-    await expect(next).toBeDisabled();
-    await water.press('End');
-    await expect(water).toHaveValue(String(amount));
-    await next.click();
+  const tray = page.locator('.life-tea canvas'), water = page.locator('.life-tea output');
+  await expect(tray).toBeVisible({ timeout: 3000 });
+  await tray.press('Enter'); // Grind dose into the filter.
+  await expect(water).toHaveText('0 / 30 克');
+  await tray.press('End');
+  await tray.press('Space');
+  await expect(water).toHaveText('0 / 30 克');
+  for (let i = 0; i < 6; i++) await tray.press('ArrowLeft');
+  await page.keyboard.down('Space');
+  await expect(page.locator('.life-tea')).toContainText('向右');
+  await expect(water).toHaveText('0 / 30 克');
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+  await expect(water).toHaveText(/^[1-9]\d* \/ 30 克/);
+  await page.keyboard.up('Space');
+  const paused = await water.innerText();
+  expect(paused).not.toBe('30 / 30 克');
+  await page.waitForTimeout(550);
+  await expect(water).toHaveText(paused);
+  for (const [dose, rest, next] of [[30, '闷蒸', 150], [150, '滴滤', 240], [240, '滴滤', 0]] as const) {
+    await page.keyboard.down('Space');
+    await expect(water).toHaveText(`${dose} / ${dose} 克`);
+    await expect(page.locator('.life-tea strong')).toContainText(rest);
+    await expect(page.locator('.life-tea')).not.toContainText('品咖啡');
+    if (next) {
+      await expect(water).toHaveText(`${dose} / ${next} 克`);
+      await page.waitForTimeout(900); // Still holding through the bloom must not start another pour.
+      await expect(water).toHaveText(`${dose} / ${next} 克`);
+    } else await expect(page.locator('.life-tea')).toContainText('品咖啡');
+    await page.keyboard.up('Space');
   }
-  await expect(page.locator('.life-tea')).toContainText('品咖啡');
+  await page.keyboard.down('Space');
+  await expect(page.getByRole('button', { name: '再来一杯' })).toBeVisible();
+  await page.keyboard.up('Space');
+  await page.getByRole('button', { name: '再来一杯' }).click();
+  await expect(page.getByRole('button', { name: /落粉/ })).toBeVisible();
+});
+
+test('portrait tea tray responds to tilt and aim, stops on release or cancellation, then steeps the full cup', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto('./island/?walk&room=cafe');
+  await expect(page.locator('#letter')).toContainText('沏茶', { timeout: 90000 });
+  await page.keyboard.press('e');
+  const tray = page.locator('.life-tea canvas'), water = page.locator('.life-tea output');
+  await expect(tray).toBeInViewport({ ratio: 1, timeout: 3000 });
+  await page.getByRole('button', { name: /投茶/ }).click();
+  await expect(water).toHaveText('0 / 40 毫升');
+  const box = (await tray.boundingBox())!;
+  const move = (u: number, v: number) => page.mouse.move(box.x + box.width * u, box.y + box.height * v);
+  const grip = async () => { await move(.28, .5); await page.mouse.down(); };
+  const stopped = async () => {
+    const amount = await water.innerText();
+    await page.waitForTimeout(600);
+    expect(await water.innerText()).toBe(amount);
+  };
+  await grip();
+  await move(.11, .45);
+  await expect(page.locator('.life-tea')).toContainText('向右');
+  await expect(water).toHaveText('0 / 40 毫升');
+  await move(.28, .52);
+  await expect(water).toHaveText(/^[1-9]\d* \/ 40 毫升/);
+  await move(.28, .8); // Right the kettle without letting go.
+  await stopped();
+  await move(.28, .4);
+  await expect(water).toHaveText('40 / 40 毫升');
+  await page.mouse.up();
+  await expect(water).toHaveText('40 / 150 毫升');
+  await grip();
+  await expect(water).not.toHaveText('40 / 150 毫升');
+  await page.mouse.up();
+  await stopped();
+  await grip();
+  await expect(page.locator('.life-tea strong')).toContainText('注水');
+  await tray.dispatchEvent('pointercancel', { pointerId: 1 });
+  await stopped();
+  await page.mouse.up();
+  await grip();
+  await expect(water).toHaveText('150 / 150 毫升');
+  await page.mouse.up();
+  await expect(page.locator('.life-tea strong')).toContainText('静候');
+  await expect(page.locator('.life-tea strong')).toContainText('品茶');
+  await move(.68, .66);
+  await page.mouse.down();
+  await expect(page.getByRole('button', { name: '再来一杯' })).toBeVisible();
+  await page.mouse.up();
+});
+
+test('tea pouring stops on blur, switching recipes and dismissing a live table', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('./island/?walk&room=cafe');
+  await expect(page.locator('#letter')).toContainText('沏茶', { timeout: 90000 });
+  await page.keyboard.press('e');
+  const tray = page.locator('.life-tea canvas'), water = page.locator('.life-tea output');
+  await expect(tray).toBeVisible({ timeout: 3000 });
+  await tray.press('Enter');
+  await expect(water).toHaveText('0 / 40 毫升');
+  await page.keyboard.down('Space');
+  await expect(water).not.toHaveText('0 / 40 毫升');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const paused = await water.innerText();
+  await page.waitForTimeout(600);
+  await expect(water).toHaveText(paused);
+  await page.keyboard.up('Space');
+  await page.keyboard.down('Space');
+  await expect(water).not.toHaveText(paused);
+  await page.getByRole('button', { name: '手冲咖啡' }).click();
+  await page.keyboard.up('Space');
+  await tray.press('Enter');
+  await expect(water).toHaveText('0 / 30 克');
+  await page.keyboard.down('Space');
+  await expect(water).not.toHaveText('0 / 30 克');
+  await page.keyboard.press('Escape');
+  await page.keyboard.up('Space');
+  await expect(tray).toBeHidden();
+  await page.keyboard.press('e');
+  await expect(page.getByRole('button', { name: /投茶/ })).toBeVisible();
+  await page.getByRole('button', { name: '离席' }).click();
+  await expect(page.locator('#location')).toContainText('临水茶室');
+  expect(errors).toEqual([]);
 });
 
 test('the study can edit a saved note and display the painting from the reading house', async ({ page }) => {

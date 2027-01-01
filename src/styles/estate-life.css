@@ -123,17 +123,53 @@ dialog:has(#paper .estate-life) #dismiss {
 }
 .life-sheet p { text-align: center; padding: 20px; }
 .life-actions > :first-child { margin-right: auto; }
-.life-choice { margin: 18px auto 0; justify-content: center; }
+dialog:has(#paper .life-tea) {
+  width: min(848px, 96vw, max(400px, calc((94dvh - 184px) * 1.6 + 44px)));
+  background: linear-gradient(115deg, #fffaea, #f2e8d0);
+}
+#paper:has(> .life-tea) { padding: 9px clamp(10px, 2vw, 24px) 14px; }
+.life-tea header { border: 0; margin-bottom: 10px; padding-right: 46px; }
+.life-choice { margin-left: auto; gap: 2px; }
+.life-choice button { border-radius: 4px; letter-spacing: .06em; }
 .life-choice button[aria-pressed=true] { color: #fffaec; background: var(--jade); }
-.life-tea .life-body { text-align: center; }
-.life-tea svg { width: min(100%, 370px, 48dvh); margin: 16px auto; color: var(--jade); }
-.life-tea strong { font: 600 20px/1.5 'Songti SC', SimSun, serif; color: var(--cinnabar); }
-.life-tea [aria-live] { min-height: 100px; }
-.life-tea label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.life-tea input { flex: 1; width: 0; min-width: 0; height: 40px; accent-color: var(--jade); }
-.life-tea output { min-width: 7em; font-variant-numeric: tabular-nums; }
-.life-tea .life-actions { border-top: 1px solid var(--rule); padding-top: 12px; }
-.life-tea .main { min-width: 112px; }
+.life-tea canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 5px;
+  box-shadow: 0 1px 0 #fffefa, 0 2px 7px #55280836;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.life-tea canvas:active { cursor: grabbing; }
+.life-tea canvas:focus-visible { outline: 2px solid #d7ad6e; outline-offset: -5px; }
+.tea-caption { display: flex; gap: 10px; align-items: baseline; min-height: 32px; margin-top: 12px; }
+.tea-caption strong { font: 600 20px/1.5 'Songti SC', SimSun, serif; letter-spacing: .08em; color: var(--cinnabar); }
+.tea-caption output { color: var(--jade); font-variant-numeric: tabular-nums; font-weight: 650; }
+.tea-caption span, .life-tea small { margin-left: auto; font-size: 13px; color: #705b3c; }
+#paper .life-tea p { margin: 2px 0 9px; color: #443826; font-size: 15px; }
+.life-tea .life-actions { flex-wrap: nowrap; border-top: 1px solid var(--rule); padding-top: 7px; margin: 0; }
+.life-tea .main { min-width: 96px; margin-left: 8px; }
+.life-tea small { text-align: right; }
+@media (max-width: 520px) {
+  .life-tea header > span { display: none; }
+  #paper .life-tea p { min-height: 3.3em; }
+  .tea-caption { flex-wrap: wrap; gap: 0 6px; }
+  .tea-caption strong { font-size: 18px; }
+  .tea-caption output { font-size: 14px; }
+  .tea-caption span, .life-tea small { font-size: 12px; }
+}
+@media (max-height: 520px) and (min-width: 550px) {
+  dialog:has(#paper .life-tea) { width: min(96vw, calc((95dvh - 90px) * 1.6 + 245px)); }
+  .life-tea .life-body { display: grid; grid-template-columns: 1fr 190px; align-items: center; gap: 14px; }
+  .tea-caption { flex-wrap: wrap; margin-top: 0; gap: 2px 9px; }
+  .tea-caption span { width: 100%; }
+  .life-tea .life-actions { flex-wrap: wrap; }
+  .life-tea small { order: -1; width: 100%; text-align: left; }
+  .life-tea .main { min-width: 86px; }
+}
 @media (max-width: 640px) {
   .life-tools > div:first-child { width: 100%; justify-content: space-around; }
   .estate-life button { padding-inline: 7px; font-size: 14px; }

@@ -141,62 +141,528 @@ function estateLife({paper,reader,show,seal,notify,signal}){
   }
 
   function tea(){
-    const root=open('life-tea','茶席','择一杯，歇片刻');
-    const recipes=[
-      [['温杯','用热水烫过玻璃杯，倒掉温杯水。'],['投茶','取龙井 3 克，趁杯壁尚温，轻摇闻香。'],['润茶','沿杯壁注入 80°C 的水 40 毫升，稍候片刻。'],['续水','缓缓加水至 150 毫升，静置约两分钟。'],['品茶','芽叶舒展，茶汤清亮。待温热时小口喝下。'],['茶尽','杯底还留着一点嫩栗香。']],
-      [['温壶','用热水润湿滤纸、温热分享壶，再倒掉废水。'],['落粉','中细研磨咖啡豆 15 克，倒入滤杯，轻拍铺平。'],['闷蒸','用 92°C 的水均匀打湿粉层，注入 30 克，闷蒸 30 秒。'],['绕圈注水','从中心向外缓缓绕圈，注至 150 克，避开滤纸。'],['完成萃取','续注至 240 克，滴滤结束后移走滤杯，摇匀入杯。'],['品咖啡','稍放凉些，啜一口，尝尝回甘。'],['杯空','烘烤过的坚果香还在。']]
-    ];
+    const root=open('life-tea','茶席','临水茶室');
     root.innerHTML=`<div class="life-choice"><button>龙井绿茶</button><button>手冲咖啡</button></div>
-      <svg aria-hidden="true" viewBox="0 0 320 140" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="218" cy="47" r="36" fill="#d59064" opacity=".25" stroke="none"/>
-        <path d="M12 105 Q48 88 70 91 T169 75 T308 92 M30 116h42m183-8h38m-43 7h20" opacity=".25"/>
-        <ellipse cx="160" cy="122" rx="80" ry="8" fill="currentColor" opacity=".15" stroke="none"/>
-        <path class="handle" d="M208 70c49-14 29 43-12 37" stroke-width="5"/>
-        <path d="M104 61Q109 109 140 117v5h40v-5Q211 109 216 61" fill="#e4e5ce"/>
-        <ellipse cx="160" cy="61" rx="56" ry="12" fill="#fffbed"/>
-        <ellipse class="liquid" cx="160" cy="63" rx="48" ry="8" stroke="none"/>
-        <path class="steam" d="M144 43c-14-13 12-17 0-31m18 29c-10-12 12-18 2-34m15 36c-8-10 12-14 3-24" opacity=".55"/>
-      </svg><div aria-live="polite" aria-atomic="true"><strong></strong><p></p></div>
-      <label hidden>注水量 <input type="range" step="5"><output></output></label>
-      <div class="life-actions"><button>离席</button><button class="main"></button></div>`;
-    const [green,coffee,leave,next]=root.querySelectorAll('button');
-    const pour=root.querySelector('input'),amount=root.querySelector('output');
-    const levels=[[0,0,40,150],[0,0,30,150,240]];
-    function measure(){
-      const unit=choice?'克':'毫升';
-      amount.value=`${pour.value} / ${pour.max} ${unit}`;
-      pour.setAttribute('aria-valuetext',amount.value);
-      root.querySelector('.liquid').style.opacity=pour.valueAsNumber/levels[choice].at(-1);
-      next.disabled=pour.valueAsNumber<Number(pour.max);
+      <canvas width="1600" height="1000" tabindex="0" role="application" aria-label="茶盘" aria-describedby="tea-guide tea-keys"></canvas>
+      <div class="tea-notes">
+        <div class="tea-caption"><strong></strong><output aria-label="累计注水量" aria-live="off"></output><span></span></div>
+        <p id="tea-guide" role="status"></p>
+        <div class="life-actions"><button>离席</button><small id="tea-keys"></small><button class="main"></button></div>
+      </div>`;
+    const [green,coffee,leave,action]=root.querySelectorAll('button'),canvas=root.querySelector('canvas');
+    const heading=root.querySelector('strong'),amount=root.querySelector('output'),recipe=root.querySelector('.tea-caption span');
+    const guide=root.querySelector('#tea-guide'),keys=root.querySelector('small');
+    root.parentElement.querySelector('header').append(root.querySelector('.life-choice'));
+    const scene=teaTray(canvas),session=new AbortController(),events={signal:session.signal};
+    const clamp=(v,low=0,high=1)=>Math.max(low,Math.min(high,v));
+    const text=(node,value)=>{if(node.textContent!==value)node.textContent=value};
+    let cup,doses,rests,unit,grip,last,frame;
+
+    function describe(){
+      const {dark,phase,step,total,tilt,jet}=cup;
+      const pour=phase==='pour',drink=phase==='drink',prepare=phase==='prepare',done=phase==='done';
+      const dose=dark?'落粉':'投茶';
+      let title,help;
+      if(prepare||phase==='add'){
+        title=dark?'温壶':'温杯';
+        help=dark?'滤纸已润湿，轻点竹匙，铺匀咖啡粉。':'杯壁尚温，轻点竹匙，让茶芽落入杯底。';
+      }else if(pour){
+        title=dark?['润粉','绕圈注水','收尾注水'][step]:step?'续水':'润茶';
+        help='按住壶身，左右移壶，上提加大水流，松手停水。';
+        if(grip){
+          title='注水';
+          help=tilt===0?'向上提起壶把，慢慢倾斜。':jet.miss?`水落在杯外了，向${jet.x<574?'右':'左'}移壶。`:
+            dark?'小圈绕过粉层，尽量避开滤纸。':'沿着杯壁细注，让芽叶慢慢翻身。';
+        }
+      }else if(phase==='rest'){
+        title=dark?(step?'滴滤':'闷蒸'):(step?'静候':'醒茶');
+        help=dark?(step?'等最后几滴落入壶中。':'粉层鼓起，等细泡散开再注水。'):
+          (step?'静候茶芽舒展，汤色渐明。':'茶芽吸足水，稍候再续。');
+      }else if(drink){
+        title=dark?'品咖啡':'品茶';
+        help='按住杯身，趁温热慢慢喝。松手放下。';
+      }else{
+        title=dark?'杯空':'茶尽';
+        help=dark?'烘烤过的坚果香还在。':'杯底还留着一点嫩栗香。';
+      }
+      text(heading,title);text(guide,help);
+      text(amount,pour||phase==='rest'?`${Math.floor(total)} / ${doses[step]} ${unit}`:'');
+      text(keys,pour?'长按空格注水 · ← → 移壶 · ↑ ↓ 调水量':drink?'长按空格品饮':prepare?`回车${dose}`:'');
+      action.hidden=!(prepare||done);text(action,done?'再来一杯':dose);
     }
-    pour.oninput=measure;
-    let choice,step;
-    function render(){
-      const recipe=recipes[choice],done=step===recipe.length-1;
-      const [action,description]=recipe[step];
-      root.querySelector('.handle').style.display=choice?'':'none';
-      root.querySelector('.steam').style.display=step&&!done?'':'none';
-      const liquid=root.querySelector('.liquid');
-      liquid.setAttribute('fill',choice?'#75432d':'#a6a448');
-      const target=levels[choice][step];
-      pour.parentElement.hidden=!target;
-      next.disabled=false;
-      if(target){
-        pour.min=levels[choice][step-1];pour.max=target;pour.value=pour.min;measure();
-      }else liquid.style.opacity=done||step<2?0:1;
-      root.querySelector('strong').textContent=done?action:`${step+1} / ${recipe.length-1}　${action}`;
-      root.querySelector('p').textContent=description;
-      next.textContent=done?'再来一杯':target?'完成注水':action;
+    function release(){
+      const id=grip?.id;
+      grip=null;
+      if(id!==undefined&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
     }
-    function choose(i){
-      choice=i;step=0;green.setAttribute('aria-pressed',!i);coffee.setAttribute('aria-pressed',!!i);render();
+    function choose(dark){
+      release();
+      doses=dark?[30,150,240]:[40,150];rests=dark?[2.8,1.8,3.5]:[1.8,3.8];unit=dark?'克':'毫升';
+      green.setAttribute('aria-pressed',!dark);coffee.setAttribute('aria-pressed',dark);
+      text(recipe,dark?'中细研磨 15 克 · 92°C':'龙井 3 克 · 80°C');
+      cup={dark,phase:'prepare',step:0,total:0,liquid:0,age:0,time:0,tilt:.55,aim:0,lift:0,sip:0,drunk:0,
+        jet:{},wet:0,drip:0};
+      scene.reset(dark);describe();
     }
-    green.onclick=()=>choose(0);coffee.onclick=()=>choose(1);
-    next.onclick=()=>{
-      step=(step+1)%recipes[choice].length;render();
-      if(next.disabled)pour.focus();
+    function change(phase){
+      release();cup.phase=phase;cup.age=0;
+    }
+    function prepare(){
+      if(cup.phase==='done')choose(cup.dark);
+      else if(cup.phase==='prepare')change('add');
+      canvas.focus({preventScroll:true});describe();
+    }
+    function advance(dt){
+      const c=cup,phase=c.phase,holding=grip&&phase==='pour';
+      c.time+=dt;c.age+=dt;
+      c.lift=clamp(c.lift+(holding?dt:-dt)*2.35);
+      c.sip=clamp(c.sip+(grip&&phase==='drink'?dt:-dt)*2.8);
+      // Hit testing and drawing share the same rotated spout and falling arc.
+      c.jet=scene.stream(c,holding);
+      if(phase==='add'&&c.age>=1.1)change('pour');
+      if(c.jet.flow&&!c.jet.miss){
+        const limit=doses[c.step];
+        c.total=Math.min(limit,c.total+dt*c.jet.flow);
+        if(c.total===limit)change('rest'); // A held key or pointer cannot cross a dose boundary.
+      }
+      if(c.total>0)c.wet+=dt;
+      if(c.dark){
+        // The filter holds part of the dose; only the run-off raises the level below.
+        const pending=c.total-c.liquid;
+        c.drip=Math.min(pending/dt,pending*.95+3);
+        c.liquid+=dt*c.drip;
+      }else c.liquid=c.total;
+      if(phase==='rest'&&c.age>=rests[c.step]&&c.total-c.liquid<.01){
+        if(c.step===doses.length-1)change('drink');
+        else{c.step++;change('pour')}
+      }
+      if(phase==='drink'&&grip&&c.sip===1){
+        c.drunk=clamp(c.drunk+dt*.55);
+        if(c.drunk===1)change('done');
+      }
+    }
+    function draw(now){
+      if(!reader.open||!root.isConnected)return dispose();
+      const dt=clamp((now-last)/1000,0,.1);
+      last=now;
+      if(dt>0&&!document.hidden){advance(dt);describe();scene.draw(cup)}
+      frame=requestAnimationFrame(draw);
+    }
+    function point(e){
+      const rect=canvas.getBoundingClientRect();
+      return {x:(e.clientX-rect.left)*800/rect.width,y:(e.clientY-rect.top)*500/rect.height};
+    }
+    canvas.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0||grip)return;
+      e.preventDefault();canvas.focus({preventScroll:true});
+      const {x,y}=point(e);
+      if(cup.phase==='prepare'&&(y>355||x>460))return prepare();
+      if(cup.phase==='pour'){
+        if(x>475||y>390||y<70)return;
+        cup.aim=0;cup.tilt=.55;
+      }else if(cup.phase!=='drink'||x<430||y<150)return;
+      grip={id:e.pointerId,x,y};canvas.setPointerCapture(e.pointerId);
     };
-    leave.onclick=()=>reader.close();choose(0);
+    canvas.onpointermove=e=>{
+      if(grip?.id!==e.pointerId||cup.phase!=='pour')return;
+      const {x,y}=point(e);
+      cup.aim=clamp(x-grip.x,-112,112);cup.tilt=clamp(.55+(grip.y-y)/150);
+    };
+    canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(e.pointerId===grip?.id)release()};
+    canvas.onkeydown=e=>{
+      if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing||!['Enter',' ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+      e.preventDefault();
+      if(grip?.id!==undefined)return;
+      if(e.key===' '||e.key==='Enter'){
+        if(e.repeat||grip)return;
+        if(cup.phase==='prepare'||cup.phase==='done')prepare();
+        else if(e.key===' '&&['pour','drink'].includes(cup.phase))grip={};
+      }else if(cup.phase==='pour'){
+        cup.aim=clamp(cup.aim+18*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),-108,108);
+        cup.tilt=clamp(cup.tilt+.15*((e.key==='ArrowUp')-(e.key==='ArrowDown')));
+      }
+    };
+    canvas.onkeyup=e=>{if(e.key===' '&&grip?.id===undefined)release()};
+    canvas.onblur=release;canvas.oncontextmenu=e=>e.preventDefault();
+    green.onclick=()=>choose(false);coffee.onclick=()=>choose(true);
+    action.onclick=prepare;leave.onclick=()=>reader.close();
+    function dispose(){
+      release();cancelAnimationFrame(frame);session.abort();
+      if(root.isConnected)root.parentElement.remove();
+    }
+    window.addEventListener('blur',release,events);
+    document.addEventListener('visibilitychange',release,events);
+    reader.addEventListener('close',()=>{if(!reader.open||!root.isConnected)dispose()},events);
+    signal?.addEventListener('abort',dispose,events);
+    choose(false);last=performance.now();frame=requestAnimationFrame(draw);
+  }
+  // A fixed oblique view. Cache the carved wood and fired glaze at double
+  // resolution; the water, glass, leaves and grounds are composited in depth.
+  function teaTray(canvas){
+    const {sin,cos,PI,sqrt}=Math,full=PI*2,center=574;
+    const table=document.createElement('canvas'),pot=document.createElement('canvas');
+    table.width=canvas.width;table.height=canvas.height;pot.width=900;pot.height=520;
+    let ctx,seed;
+    const random=()=>((seed=seed*16807%2147483647)/2147483647);
+    const sat=v=>Math.max(0,Math.min(1,v));
+    const ease=v=>sat(v)**2*(3-2*sat(v));
+    function use(layer){
+      ctx=layer.getContext('2d');ctx.setTransform(2,0,0,2,0,0);
+      ctx.clearRect(0,0,layer.width/2,layer.height/2);ctx.lineCap=ctx.lineJoin='round';
+    }
+    function grad(g,colors){
+      colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));return g;
+    }
+    const linear=(x,y,u,v,...colors)=>grad(ctx.createLinearGradient(x,y,u,v),colors);
+    const radial=(x,y,r,...colors)=>grad(ctx.createRadialGradient(x,y,0,x,y,r),colors);
+    const brass=w=>linear(-w,0,w,0,'#6e381c','#ffe0a1','#fff8c9','#ce8540','#734120','#ffc777','#7d431f');
+    function paintPath(path,fill,line,width=1){
+      if(fill){ctx.fillStyle=fill;ctx.fill(path)}
+      if(line){ctx.strokeStyle=line;ctx.lineWidth=width;ctx.stroke(path)}
+    }
+    function shape(d,fill,line,width){paintPath(new Path2D(d),fill,line,width)}
+    function oval(x,y,w,h,fill,line,width,angle=0){
+      const p=new Path2D();p.ellipse(x,y,w,h,angle,0,full);paintPath(p,fill,line,width);
+    }
+    function shadow(x,y,w,h,opacity=.8){
+      ctx.save();ctx.translate(x,y);ctx.scale(w,h);ctx.globalAlpha*=opacity;
+      oval(0,0,1,1,radial(0,0,1,'#190e09','#1b0907b5','#26110600'));ctx.restore();
+    }
+    function leaf(x,y,length,width,angle,base,light){
+      ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(length/24,width/7);
+      shape('M-12 1Q-2 -7 12 -1Q1 6 -12 1',linear(0,-4,0,4,light,base,light));
+      shape('M-11 1Q0 -1 9 -1',null,light,.65);ctx.restore();
+    }
+    function blossom(x,y,size,color){
+      for(let i=0;i<5;i++){
+        const a=i*full/5+.4;
+        oval(x+cos(a)*size,y+sin(a)*size,size*.95,size*.79,color,'#763b192b',.55,a);
+      }
+      oval(x,y,size*.55,size*.55,'#e69c38');
+    }
+    function saucer(x,y,w){
+      ctx.save();ctx.translate(x,y);ctx.scale(w/120,w/120);
+      shadow(22,11,157,55);shadow(4,6,125,43);
+      oval(0,6,119,40,linear(-119,0,119,0,'#274031','#849d7f','#243c36','#172826'));
+      oval(0,0,120,41,linear(0,-41,0,41,'#152922','#658577','#aac4a5','#456c5c'),brass(120),2.5);
+      oval(0,0,103,34,'#365a48','#dbcd88',1.2);oval(0,1,95,31,'#294132','#bddebb99');
+      ctx.restore();
+    }
+    function board(dark){
+      ctx.fillStyle=linear(0,0,600,500,'#dfaa68','#9d582e','#442115');ctx.fillRect(0,0,800,500);
+      // Woven runner under the slatted rosewood tray.
+      ctx.fillStyle='#29463e';ctx.fillRect(371,0,299,500);
+      for(let x=371;x<672;x+=3){ctx.fillStyle=x%15<3?'#c5ba823f':'#0e231d6b';ctx.fillRect(x,0,1.5,500)}
+      shape('M23 58H777L844 490H-44Z','#35160d','#1e100c',20);
+      shape('M23 55H777L844 479H-44Z',linear(140,30,460,450,'#9e5a33','#542817','#804125','#381609'),'#d38d51',4);
+      shape('M36 69H764L818 465H-18Z','#210e08','#c4814e',1.5);
+      for(let i=0;i<14;i++){
+        const y=73+27.7*i,left=37-i*4;
+        ctx.fillStyle=linear(0,y,0,y+26,'#d58a50','#8e4d2c','#884525','#86472b','#68351e');
+        ctx.fillRect(left,y,800-2*left,26);
+      }
+      for(let i=0;i<3900;i++){
+        const x=random()*870-100,y=random()*500,w=random()**2*244+5;
+        if((y<55||y>480)&&x>357&&x<657)continue;
+        const curve=sin(x/57+y/3)*2;
+        shape(`M${x} ${y}q${w*.54} ${curve} ${w} ${curve*.5}`,null,random()<.48?'#31140827':'#ffd4931c',random()*1.3);
+      }
+      // Afternoon light through the lattice, with soft leaf shadows.
+      ctx.fillStyle=linear(0,0,670,-300,'#25141085','#fec96533','#ffd88048','#30141040','#2c160f72','#e7bb7533','#190e0ac4');
+      ctx.fillRect(0,0,800,500);
+      ctx.fillStyle=linear(0,0,0,500,'#260f07a8','#45201026','#ffeaa40c','#1f100c64');ctx.fillRect(0,0,800,500);
+      ctx.save();ctx.filter='blur(10px)';
+      for(let i=0;i<36;i++){
+        const x=i<17?random()*300:800-random()*130;
+        leaf(x,random()*340,65+random()*140,30,random()*2-1,'#161d10a6','#14160f38');
+      }
+      ctx.restore();
+      shape('M-12 181Q20 70 180 -16M-6 129Q51 56 155 86M66 50L50 -2',null,'#39341d',5);
+      for(let i=0;i<18;i++){
+        const x=random()*174;
+        leaf(x,95-x*.5+random()*77-65,40+random()*95,20+random()*17,random()*2-1,'#152d1d',i%2?'#709047':'#4d743f');
+      }
+      for(const [x,y,s] of [[63,75,15],[105,61,10],[26,124,9],[156,76,6]]){
+        shadow(x+3,y+7,s*2.5,s*1.8);blossom(x,y,s,radial(x-5,y-7,s*2.6,'#ffffef','#fff6cc','#ac7045'));
+      }
+      saucer(683,77,88);
+      for(const [x,y] of [[659,69],[701,84]]){
+        shadow(x+5,y+4,44,18);
+        for(let i=0;i<10;i++){
+          const a=i*full/10,u=x+cos(a)*23,v=y+sin(a)*12;
+          oval(u,v,9,10,linear(u,v-8,u,v+8,'#efa84d','#8a3916'));
+          oval(u,v-8,10,5,'#ebad5c','#fdd484');
+        }
+        oval(x,y-8,24,12,'#c67129','#ffe09b',2);
+        ctx.save();ctx.translate(x,y-8);ctx.scale(1,.53);blossom(0,0,10,'#ffd790');ctx.restore();
+      }
+      saucer(center,390,128);saucer(246,338,114);
+      for(let i=0;i<12;i++){
+        const x=348+random()*88,y=370+random()*78;
+        if(!dark){leaf(x,y,13+random()*13,4.3,random()*4,'#283517','#a6ad62');continue}
+        ctx.save();ctx.translate(x,y);ctx.rotate(i*2.4);shadow(2,3,15,9);
+        oval(0,0,10,6.7,radial(-4,-3,12,'#c99662','#6e321c','#29110a'));
+        shape('M-9 0C-3 -4 2 4 9 0',null,'#311008',1.9);ctx.restore();
+      }
+      for(const [x,y] of [[84,334],[394,109],[714,398],[444,86],[734,375]])oval(x,y,9,4,'#ffeac5','#edb480',1,x);
+    }
+
+    function kettle(dark){
+      ctx.translate(209,143);
+      const metal=brass(115),wood=linear(-193,0,-97,0,'#321409','#b7682e','#5b2d16','#35180f');
+      const handle='M-78 -55C-193 -146 -237 -2 -101 58';
+      shape(handle,null,'#24140d',30);shape(handle,null,wood,25);
+      shape('M-97 -68C-188 -125 -221 -9 -124 37',null,'#f5bc738c',3.5);
+      for(let i=0;i<20;i++){
+        const t=.24+i*.025,b=1-t;
+        const x=-78*b**3-579*t*b*b-711*t*t*b-101*t**3,y=-55*b**3-438*t*b*b-6*t*t*b+58*t**3;
+        ctx.save();ctx.translate(x,y);ctx.rotate(1.1-t*2.9);
+        oval(0,0,16,3.8,linear(-16,0,16,0,'#73431e','#f2cc89','#be7e43','#593416'),'#351b0a',.8);ctx.restore();
+      }
+      if(dark){
+        const neck='M79 44C165 67 137 -120 215 -90';
+        shape(neck,null,'#180e0b',20);shape(neck,null,linear(120,-67,186,-26,'#f8c884','#83502c','#251d1b','#b78958'),17);
+        shape('M86 39C163 55 134 -122 214 -95',null,'#ffdd99',3);
+      }else{
+        shape('M76 -11C163 10 151 -101 216 -99L214 -81C174 -70 172 50 86 50Z',
+          linear(152,-45,183,-22,'#92bca4','#56917a','#214d45','#122d28','#44694f'),'#15332b',2);
+        shape('M108 -5C167 -6 157 -94 213 -96',null,'#effcd2ab',4);
+        shape('M146 -24Q159 -8 181 -10',null,metal,2.5);
+      }
+      oval(215,-90,6,11,metal,'#ffdc91',1.8,.28);oval(217,-90,3.8,8,'#23160e',null,1,.28);
+      oval(0,83,79,22,'#21190f',metal,3);
+      const body=new Path2D(dark?'M-78 -78Q-109 -19 -113 55C-115 112 114 112 113 55Q109 -20 78 -78Z':
+        'M-72 -73C-146 -40 -137 58 -74 88Q0 114 74 88C137 58 146 -40 72 -73Z');
+      const glaze=dark?linear(-115,0,116,0,'#382a22','#666158','#3c3e3b','#292d2c','#181c1c','#0f1214','#42332b'):
+        radial(-61,-58,194,'#d2e4b6','#90c6ac','#5e9d8b','#306858','#163f37','#102d28','#376651');
+      paintPath(body,glaze,dark?'#31221b':'#163b2f',2);
+      ctx.save();ctx.clip(body);
+      ctx.fillStyle=linear(0,-67,0,106,'#131d1780','#e5e1a811','#46685800','#07181829','#09181499','#bf73263b');
+      ctx.fillRect(-130,-78,260,190);
+      for(let i=0;i<2900;i++)oval(random()*246-123,random()*185-80,random()*1.15+.1,random()+.1,i%2?'#efedc326':'#04171245');
+      // The reflected window follows the shoulder and fades under the belly.
+      ctx.fillStyle=radial(-80,-32,96,'#ffffe883','#f9fbdb00');ctx.fillRect(-130,-78,240,162);
+      shape('M-80 -50Q-96 -34 -99 -11L-90 -14Q-88 -30 -73 -52ZM-69 -53Q-81 -34 -85 -15L-60 -21Q-59 -37 -48 -56Z',
+        linear(0,-53,0,-12,'#fff9d552','#fffbe1ac','#e2fbff32'));
+      shape('M-85 -5L-60 -11L-60 26L-86 33ZM-99 -3L-90 -4L-90 34L-98 32Z','#e6fff21c');
+      shape('M-110 45Q0 109 110 45M-110 51Q0 115 110 51',null,metal,1.6);
+      shape('M-49 61Q-3 49 34 -12M-4 34Q12 32 45 13M11 18L8 -11M-32 54L-25 25',null,metal,1.7);
+      for(const [x,y,a] of [[-27,36,-1.2],[4,28,-.25],[19,7,-1.7],[30,25,-.25],[-9,49,-.15],[44,5,-.7]])
+        leaf(x,y,22,6,a,'#aa8041','#f0d589');
+      for(const [x,y,s] of [[7,-8,6],[38,-13,8],[-22,21,5],[50,11,5]])blossom(x,y,s,'#efda9c');
+      ctx.restore();
+      shadow(9,-57,100,39,.67);
+      oval(0,-74,81,25,'#122921',metal,5);
+      oval(0,-79,80,25,dark?metal:linear(0,-100,0,-55,'#356152','#92bca4','#214537'),metal,2);
+      oval(0,-85,65,20,dark?'#33322c':'#478371',metal,2);
+      oval(0,-90,61,18,radial(-28,-104,86,dark?'#a79f89':'#c0dcc1',dark?'#3b3936':'#568f79','#182621'));
+      shadow(9,-89,39,13);oval(0,-96,20,7,metal);
+      shape('M-10 -96L-20 -117H20L10 -96Q0 -91 -10 -96',wood,metal,2);
+      oval(0,-116,22,12,radial(-8,-121,26,'#da975a','#8a4723','#371708'),metal,1.5);
+      oval(-3,-119,14,6,null,'#ffcc7c59',1.4);oval(36,-83,3.5,2.2,'#0b1915','#dfbe7c');
+    }
+
+    const surface=c=>371-(c.dark?80:126)*(c.liquid/(c.dark?240:150))*(1-c.drunk);
+    const bed=c=>188-10*sat((c.total-c.liquid)/25)-8*sin(PI*sat(c.wet/4));
+    function stream(c,holding){
+      const rise=ease(c.lift*1.28),turn=ease((c.lift-.34)/.66);
+      const px=246+(62+c.aim)*rise,py=247-(95+12*c.tilt)*rise,angle=(.18+.25*c.tilt)*turn;
+      const x0=px+217*cos(angle)+90*sin(angle),y0=py+217*sin(angle)-90*cos(angle);
+      // x = v*t, y = g*t²/2. Intersect the mouth first, then the liquid or tray.
+      const velocity=2.15+c.tilt*1.45,at=y=>x0+velocity*sqrt(Math.max(0,y-y0));
+      const rim=c.dark?bed(c):217,miss=Math.abs(at(rim)-center)>(c.dark?86:80);
+      const y=miss?383:c.dark?rim:surface(c);
+      const x=miss?at(y):Math.min(center+72,at(y));
+      const flow=holding&&turn>.9&&c.tilt>0?(6+34*c.tilt)*turn:0;
+      return {px,py,angle,x0,y0,x,y,flow,miss};
+    }
+    function ripple(x,y,time,radius){
+      for(let i=0;i<3;i++){
+        const t=(time*1.6+i/3)%1;
+        ctx.save();ctx.globalAlpha*=1-t;
+        oval(x,y,t*radius,t*radius*.32,null,'#fffad9bc',1.6);ctx.restore();
+      }
+    }
+    function pour(c){
+      const {x0,y0,x,y,flow,miss}=c.jet;
+      if(!flow)return;
+      const width=sqrt(flow)*1.27,arc=`M${x0} ${y0}Q${(x0+x)/2} ${y0} ${x} ${y}`;
+      if(miss)oval(x,y,28,10,'#522811b8','#ffdfa966',1);
+      shape(arc,null,'#532b1966',width+2.5);
+      shape(arc,null,linear(x0,y0,x,y,'#fff2cc','#afdfddbc','#defbfcb5','#a5d9cfaa','#fff4d3bc'),width);
+      ctx.save();ctx.translate(-width*.29,0);shape(arc,null,'#fffef2ca',1.5);ctx.restore();
+      for(let i=0;i<12;i++){
+        const t=(c.time*2.9+i*.618)%1,dx=sin(i*8)*t*23;
+        oval(x0+(x-x0)*t,y0+(y-y0)*t*t,.7,1+t*4,'#fffff9d9');
+        oval(x+dx,y-46*t*(1-t)+sin(i*6)*5,1.9-t,2.6-t,'#fffdebba');
+      }
+      ripple(x,y,c.time,Math.min(30,Math.max(6,82-Math.abs(x-center))));
+    }
+    function steam(x,y,time,size){
+      ctx.save();ctx.translate(x,y);ctx.scale(size,size);
+      for(let i=0;i<7;i++){
+        const t=(time*.3+i/7)%1,u=sin(time+i*4)*18+sin(i*9)*34-t*24,v=-t*128;
+        ctx.globalAlpha=.17*sin(t*PI);
+        ctx.save();ctx.translate(u,v);ctx.rotate(.35*sin(i+time));ctx.scale(.42,1);
+        oval(0,0,58,58,radial(0,0,58,'#fffef5','#fff8e400'));ctx.restore();
+      }
+      for(let i=0;i<3;i++){
+        const a=sin(time*1.6+i)*18,b=cos(time+i)*23;
+        ctx.translate(i?26:-27,0);ctx.globalAlpha=.09;
+        shape(`M0 0C${a} -41 ${-b-43} -42 ${b} -131C${-b-20} -37 ${a+15} -50 0 0`,
+          linear(0,0,0,-131,'#fff6df00','#fffef1','#fff5ec00'));
+      }
+      ctx.restore();
+    }
+    function scoop(c,added){
+      const {dark,phase,age}=c;
+      const up=phase==='add'?ease(age/.43)*(1-ease((age-.78)/.32)):0;
+      const angle=-.12+up*.73;
+      const x=265+246*up,y=405-up*(dark?329:291);
+      ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+      shadow(-60,9,176,34,.85-up*.66);
+      const bamboo=linear(0,-26,0,28,'#6f3918','#c78239','#ffde8b','#d99e54','#724123');
+      shape('M-195 -9Q-217 0 -195 11L-77 12Q-2 42 69 18Q85 7 82 -9Q34 -30 -74 -13Z',bamboo,'#552a13',2);
+      shape('M-199 -6Q-218 1 -193 7L-77 5Q4 34 79 8L82 -9Q31 -39 -78 -10Z',
+        linear(0,-21,0,22,'#ffd68b','#945125','#d59956','#ffdc86'),'#ffe8a9',1.5);
+      shape('M-179 -4L-80 -6M-185 3L-94 1M-172 -1L-95 -4',null,'#74371690',1.2);
+      for(let i=0;i<6;i++)shape(`M${-98+i*4} -10l-1 19`,null,'#623614',2.6);
+      for(let i=0;i<(dark?240:42)*(1-added);i++){
+        const a=i*2.4,r=sqrt((i*137%293)/293),u=9+r*cos(a)*65+up*18,v=r*sin(a)*16-5;
+        if(dark)oval(u,v,5,3.5,i%3?'#30160e':'#693418');
+        else leaf(u,v,21+i%15,4,sin(i*8)*.62,'#203519','#a4a947');
+      }
+      ctx.restore();
+      if(phase!=='add')return;
+      for(let i=0;i<(dark?86:22);i++){
+        const t=(age-.39-i*.003*(dark?1:4))/.35;
+        if(t<0||t>1)continue;
+        const u=x+79*cos(angle)+sin(i*5)*t*51,start=y+79*sin(angle),v=start+((dark?187:370)-start)*t*t;
+        if(dark)oval(u,v,2.8,2.4,i%3?'#30160e':'#693418');
+        else leaf(u,v,26,5,i+t*6,'#29381d','#c5cc62');
+      }
+    }
+
+    function teaLeaves(c,added){
+      const open=ease(c.wet/4)*.55+.45*ease((c.liquid-40)/110);
+      const depth=371-surface(c),speed=c.jet.flow&&!c.jet.miss?1:.25;
+      for(let i=0;i<32*added;i++){
+        const a=i*2.4,drift=sin(c.wet*1.3+i*5),spread=(i*19%32)/32;
+        const x=55*sin(a+c.wet*.25)+drift*open*speed*11;
+        const y=369+cos(a)*12-depth*spread*(.83+.11*drift);
+        const angle=cos(i*7)*.6+open*(1.2+drift*.6);
+        leaf(x,y,18+12*open+i%8,3.6+6*open,angle,i%2?'#263f1a':'#435611',i%3?'#a1ad37':'#e1d574');
+        if(open>.3)leaf(x+4,y,17*open,6*open,angle-.6,'#4b6318','#c8d35e');
+      }
+    }
+    function glass(c,added){
+      const {dark,time}=c,top=dark?272:217,y=surface(c),lift=ease(c.sip);
+      const outline=new Path2D(`M-89 ${top}Q-88 381 -76 388C-45 413 45 413 76 388Q88 381 89 ${top}Z`);
+      ctx.save();ctx.translate(center,0);
+      shadow(12,388,104,32,.86-lift*.7);
+      ctx.translate(-54*lift,300-85*lift);ctx.scale(1+.22*lift,1+.22*lift);ctx.rotate(-.16*lift);ctx.translate(0,-300);
+      if(dark){
+        const handle='M82 296C153 260 149 361 80 366';
+        shape(handle,null,'#391b0d',21);shape(handle,null,linear(92,285,140,361,'#ffe3a1','#ae6e34','#623015','#ce9858'),14);
+        shape('M87 292Q127 275 134 307',null,'#fff4ceac',2.5);
+      }
+      paintPath(outline,linear(-90,0,90,0,'#d3efe380','#eedcbb46','#acdcc751','#ebd89f49','#40281f9a','#fff8cf94'),'#fcf7d885',3);
+      oval(0,top,89,29,linear(0,top-30,0,top+30,'#25312f91','#fbefc55e'),'#fff7d7dc',3);
+      oval(0,top,85,26,null,'#492b1e8a',1.3);
+      oval(0,378,76,23,'#58603866','#fffbd992',3);
+      ctx.save();ctx.clip(outline);
+      if(c.liquid>0&&c.drunk<1){
+        const side=dark?['#914018','#4b1508','#2a0e05','#160903','#351106','#924416']:
+          ['#777d18','#d6cd43','#fbf18b','#ddbd31','#967613','#eeca28'];
+        ctx.globalAlpha=dark?.98:.84;
+        shape(`M-81 ${y}L-75 372C-75 401 75 401 75 372L81 ${y}Z`,linear(-81,0,81,0,...side));
+        oval(0,y,81,23,linear(0,y-23,0,y+23,...(dark?['#672910','#1d0904','#471705']:['#9b8624','#e8dc62','#fff68c'])),dark?'#d49455':'#fffbd1',1.8);
+        ctx.globalAlpha=1;
+        shape(`M-67 ${y-8}q12 -12 64 -11l-31 6Z`,'#fffae7a0');
+        for(let i=0;i<(dark?60:24);i++){
+          const a=i*5.7+sin(time*.7)*.16,r=.8+i%5*.48;
+          oval(76*cos(a),y+20*sin(a),r,r*.65,dark?'#cf8041':'#f0ef93','#fffcea9c',.7);
+        }
+      }
+      if(!dark)teaLeaves(c,added);
+      if(dark&&c.drip>.05){
+        const t=(time*3)%1;
+        if(c.drip>10)shape(`M0 277Q2 301 0 ${y}`,null,'#512109',3.8);
+        oval(0,277+(y-277)*t*t,3.2,5.3,'#56210c','#f4b76c',1);
+        ripple(0,y,time,26);
+      }
+      // Refracted light and the room's window along the front of the glass.
+      ctx.fillStyle=linear(-89,0,89,0,'#e0ede1a8','#fffbe128','#ffffe907','#fbf4fd14','#241e2324','#fff7d41a','#ffdf9166');
+      ctx.fillRect(-90,top,180,190);ctx.restore();
+      shape(`M-89 ${top}C-89 ${top+38} 89 ${top+38} 89 ${top}`,null,'#fffcecd9',3);
+      shape(`M-81 ${top+15}L-71 371M-63 ${top+27}L-59 351M82 ${top+16}L72 376`,null,'#fff9d9a9',2.5);
+      shape(`M-73 ${top+20}L-65 371L-46 370L-51 ${top+27}Z`,linear(0,top,0,396,'#fff5c79c','#fffff62b','#fffffb0b'));
+      shape(`M60 ${top+29}L55 350`,null,'#fff5b940',7);
+      shape('M-71 387Q-14 412 62 391M-65 383Q-52 390 -28 391',null,'#f8f8d7c4',2.8);
+      if(!dark||c.phase==='drink')steam(0,top,time,c.liquid?.95:.5);
+      ctx.restore();
+    }
+
+    function filter(c,added){
+      const {time,phase,wet}=c;
+      const remove=phase==='rest'&&c.step===2?ease((c.age-2.85)/.65):0;
+      ctx.save();ctx.translate(center,0-320*remove);
+      shadow(4,268,103,29,.65);
+      const porcelain=linear(-112,0,112,0,'#9a7251','#fff4d9','#f8e5c3','#eacaa0','#b09478','#71503d','#d1b089');
+      oval(0,271,97,28,'#806149','#674731',2);oval(0,266,98,28,porcelain,brass(98),3);
+      shadow(0,263,74,20,.85);
+      shape('M-111 168L-42 265Q0 286 42 265L111 168Z',porcelain,'#996449',2);
+      for(let i=-11;i<=11;i++){
+        const a=i*.13,x=sin(a)*107,y=167+cos(a)*35;
+        shape(`M${x} ${y}Q${x*.8+5} 245 ${x*.37} ${263+cos(a)*11}`,null,'#562e1b56',3.8);
+        shape(`M${x-2} ${y}Q${x*.8+2} 245 ${x*.37-2} ${263+cos(a)*11}`,null,'#fffde8a1',3.1);
+      }
+      oval(0,165,113,39,'#d5b99b','#fff6dd',6);
+      oval(0,165,106,35,linear(0,125,0,202,'#f7e7c7','#977a5d','#ede2c5'),'#ac8360',1.5);
+      for(let i=0;i<35;i++){
+        const a=i*full/35,x=cos(a)*106,y=162+sin(a)*36;
+        shape(`M${x} ${y}L${x*.7} 193`,null,'#fff9dd54',3.5);
+      }
+      ctx.save();ctx.beginPath();ctx.ellipse(0,164,106,36,0,0,full);ctx.clip();
+      if(added>0){
+        const y=bed(c),bloom=sat(wet*.95),color=wet?'#99512a':'#4a2616';
+        ctx.translate(0,y);ctx.scale(sqrt(added),sqrt(added));
+        oval(0,0,91,27,radial(-12,-3,88,color,'#532510','#29120b'),'#ac7449',1.5);
+        for(let i=0;i<540;i++){
+          const a=i*2.4,r=sqrt(i/540),x=88*cos(a)*r,v=26*sin(a)*r;
+          oval(x,v,1.9,1.3,i%2?'#210c0887':'#d38b5059');
+        }
+        if(wet){
+          const hit=c.jet.flow&&!c.jet.miss?c.jet.x-center:0;
+          oval(hit*.33,-1,66*bloom,18*bloom,radial(hit*.33,-1,63,'#ffcf7ba1','#cb803ea3','#d3894b59'));
+          for(let i=0;i<95;i++){
+            const a=i*2.4,x=hit*.33+cos(a)*i*.72*bloom,v=sin(a)*i*.19*bloom;
+            const r=(1+sin(time*2+i)*.6)*(1+i%5)*bloom*(1-.48*ease((wet-2)/2));
+            oval(x,v,r,r*.72,'#7e411ec2','#f2b96dac',.85);oval(x-.32*r,v-.4*r,r*.47,r*.22,'#f9e2a2a8');
+          }
+        }
+      }
+      ctx.restore();
+      shape('M-109 166C-109 214 109 214 109 166',null,'#fff5de',5);
+      steam(0,160,time,wet?.92:.48);ctx.restore();
+    }
+
+    function draw(c){
+      const added=c.phase==='prepare'?0:c.phase==='add'?ease((c.age-.631)/.36):1;
+      const {px,py,angle,x0,y0}=c.jet;
+      ctx.drawImage(table,0,0,800,500);
+      shadow(px+36,337,176,57,.9-c.lift*.56);
+      shadow(px,333,107,34,.95-c.lift*.89);
+      glass(c,added);
+      if(c.dark&&c.phase!=='drink'&&c.phase!=='done')filter(c,added);
+      ctx.save();ctx.translate(px,py);ctx.rotate(angle);ctx.drawImage(pot,-209,-143,450,260);ctx.restore();
+      if(!c.jet.flow)steam(x0,y0,c.time,.43);
+      pour(c);scoop(c,added);
+    }
+    function reset(dark){
+      seed=589;use(table);board(dark);use(pot);kettle(dark);use(canvas);
+    }
+    return {reset,stream,draw};
   }
   return {paint,tea,album};
 }
