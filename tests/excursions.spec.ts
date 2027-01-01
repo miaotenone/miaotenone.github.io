@@ -132,6 +132,42 @@ test('a free photograph cannot descend into the wooded flank of the pagoda',asyn
   expect(gap).toBeGreaterThan(.06);
 });
 
+test('low photography and an orbit from the north trail clear the terraces and their rear ridge',async({page})=>{
+  const result=await page.evaluate(async()=>{
+    const {trip,eye,world,THREE}=window as any;
+    const draw=async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame)};
+    const fields=['梯田田埂','梯田水面'].map(name=>world.getObjectByName(name));
+    const ray=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+    function measure(){
+      ray.ray.origin.copy(eye.position).setY(90);
+      const {point,object}=ray.intersectObjects(fields)[0];
+      return {ground:point.y,gap:eye.position.y-point.y,name:object.name};
+    }
+    trip.travel('terraces');
+    trip.view(0);
+    Object.assign(trip.state,{x:501.5,z:-16.5});
+    await draw();
+    const rear=measure();
+    trip.travel('terraces');trip.setMode('first');
+    await draw();
+    trip.setMode('photo');
+    const flight=[];
+    // Move the free lens north at its arrival height; let each real frame
+    // resolve against the fields without pushing the walker into the bank.
+    for(const z of [84,64,41,12]){
+      eye.position.z=z;
+      await draw();
+      flight.push(measure());
+    }
+    return {rear,flight};
+  });
+  expect(result.rear.ground).toBeGreaterThan(18);
+  expect.soft(result.rear.gap,'rear ridge').toBeGreaterThan(.22);
+  expect(result.flight.some(hit=>hit.name==='梯田水面')).toBe(true);
+  expect(result.flight.at(-1)!.ground).toBeGreaterThan(22);
+  for(const {gap,name,ground} of result.flight)expect.soft(gap,`${name} ${ground} m`).toBeGreaterThan(.06);
+});
+
 test('the terrace landing looks down across the water surfaces and keeps the farmer rows in view',async({page})=>{
   const view=await page.evaluate(async()=>{
     const {trip,eye,world}=window as any;

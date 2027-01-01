@@ -732,10 +732,11 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     return {...portrait,bounds:new T.Sphere(root.position,hypot(site.rx,site.rz)+35)};
   });
   indexSolids(solid);
-  const raised=portraits.filter(site=>site.floor);
+  // Flooded terraces have a camera surface but no walking floor.
+  const raised=portraits.filter(site=>site.floor),relief=portraits.filter(site=>site.elevation);
   function lensGround({x,z}){
     let level=islandCoast.elevation(x,z);
-    for(const {root:{position:p},elevation} of raised)level=max(level,elevation(x-p.x,z-p.z));
+    for(const {root:{position:p},elevation} of relief)level=max(level,elevation(x-p.x,z-p.z));
     return level;
   }
   function ground(x,z){

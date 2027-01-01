@@ -167,20 +167,45 @@ function riceTerraces(T,k){
     const {min,ceil,floor,sqrt}=Math;
     const scale=2,ox=120*scale,oz=105*scale,width=2*ox,origin=oz*width+ox;
     const depth=new Uint8Array(width*135*scale);
+    // Keep triangle offsets in four-metre bins, referencing the actual soil
+    // and water buffers. Narrow risers can fall between the walking samples.
+    const bin=v=>floor(v/(4*scale)),layers=[];
     for(const {geometry} of meshes){
       const p=geometry.attributes.position.array,index=geometry.index.array;
+      const bins=new Map();layers.push({p,index,bins});
       for(let i=0;i<index.length;i+=3){
         const a=index[i]*3,b=index[i+1]*3,c=index[i+2]*3;
         const x=scale*p[a],z=scale*p[a+2],u=scale*p[b],v=scale*p[b+2],s=scale*p[c],t=scale*p[c+2];
         const area=(u-x)*(t-z)-(v-z)*(s-x);
         if(!area)continue;
-        const endX=max(x,u,s),endZ=max(z,v,t),startZ=ceil(min(z,v,t));
-        for(let j=ceil(min(x,u,s));j<=endX;j++)for(let k=startZ;k<=endZ;k++){
+        const startX=min(x,u,s),startZ=min(z,v,t),endX=max(x,u,s),endZ=max(z,v,t);
+        for(let j=bin(startX);j<=bin(endX);j++)for(let k=bin(startZ);k<=bin(endZ);k++){
+          const id=j+k*width;
+          if(!bins.has(id))bins.set(id,[]);
+          bins.get(id).push(i);
+        }
+        for(let j=ceil(startX);j<=endX;j++)for(let k=ceil(startZ);k<=endZ;k++){
           const f=((j-x)*(t-z)-(k-z)*(s-x))/area,g=((k-z)*(u-x)-(j-x)*(v-z))/area;
           if(f>=0&&g>=0&&f+g<=1&&(1-f-g)*p[a+1]+f*p[b+1]+g*p[c+1]>0)depth[origin+j+k*width]=1;
         }
       }
     }
+    const ray=new T.Ray(new T.Vector3(),new T.Vector3(0,-1,0));
+    const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),hit=new T.Vector3();
+    k.elevation=(x,z)=>{
+      const id=bin(x*scale)+bin(z*scale)*width;
+      ray.origin.set(x,90,z);
+      let height=0;
+      for(const {p,index,bins} of layers){
+        const faces=bins.get(id);
+        if(!faces)continue;
+        for(const i of faces){
+          a.fromArray(p,3*index[i]);b.fromArray(p,3*index[i+1]);c.fromArray(p,3*index[i+2]);
+          if(ray.intersectTriangle(a,b,c,false,hit))height=max(height,hit.y);
+        }
+      }
+      return height;
+    };
     // Two sweeps give the Chebyshev distance to open ground, a conservative
     // radius for each cell. The site's empty outer border pads both sweeps.
     for(let i=0;i<depth.length;i++)if(depth[i]){
