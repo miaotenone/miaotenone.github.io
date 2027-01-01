@@ -247,6 +247,22 @@ test('the study and tea counter leave space between the countertop and the hangi
   }
 });
 
+test('all four bound volumes face the reader and leave room for the wooden back of the shelf', () => {
+  const {root}=makeManor(T,estate);
+  root.updateMatrixWorld();
+  const {x,z}=estate.furniture.find(f=>f.id==='books');
+  const volumes=new Set<number>();
+  for(let i=0;i<4;i++){
+    const hits=ray(root,[x+1,1.4,z-1.16-.078*i],[-1,0,0],1.5);
+    const spine=hits[0];
+    assert.equal(spine.object.material.name,'书脊');
+    volumes.add(Math.floor(spine.uv.x*16));
+    const back=hits.find(hit=>hit.point.x<x-.2);
+    assert.ok(back,'no backing board behind the books');
+  }
+  assert.equal(volumes.size,4);
+});
+
 test('the bed has a raised roll at the top and a quilt that falls over the sides', () => {
   const {root}=makeManor(T,estate);
   root.updateMatrixWorld();

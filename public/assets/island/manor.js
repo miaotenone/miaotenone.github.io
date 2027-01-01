@@ -562,23 +562,63 @@ function makeManor(T,estate,environment,print){
     }
   }
   const bindings=[0x394b58,0x925549,0x657661,0x4b6367,0xb7814e,0x9f866a];
+  // Each title occupies one column in a single sheet of cloth bindings.
+  // Sweep the lettering around the spine, facing either the door or the aisle.
+  const backcloth=[0x862925,0x862925,0x862925,0x862925,0x335469,0x22403e,0xb68249,0x8d534b,
+    0x4a5965,0x394532,0x4e3544,0xce9f65,0x355464,0x6e803f,0x825148,0x34473c];
+  const spines=[],titles=[],seams=[];
+  function volume(title,x,y,z,w,h,side){
+    const d=h*.72,c=backcloth[title],yaw=side?half:0;
+    const pos=(u,v)=>side?[x-v,y+h/2,z-u]:[x+u,y+h/2,z-v];
+    box(paper,...pos(0,d/2+.003),w-.007,h-.01,d-.006,0,yaw);
+    for(const k of both)box(c,...pos(k*(w/2-.002),d/2),.004,h,d,0,yaw);
+    for(let i=0;i<=6;i++){
+      const u=i/6,start=spines.length/3;
+      const [a,,b]=pos(w*(u-.5),-.009*sin(u*PI));
+      spines.push(a,y,b,a,y+h,b);titles.push((title+.02+.96*u)/16,0,(title+.02+.96*u)/16,1);
+      if(i>0)seams.push(start-2,start,start+1,start-2,start+1,start-1);
+    }
+  }
+  function bindBooks(){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(spines,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(titles,2));g.setIndex(seams);g.computeVertexNormals();
+    const cloth=new T.MeshLambertMaterial({name:'书脊',color:0x69453a});
+    cloth.onBeforeCompile=matte.onBeforeCompile;
+    if(manorSource)new T.TextureLoader().load(new URL('bindings.webp',manorSource).href,map=>{
+      map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+      cloth.color.setHex(0xffffff);cloth.map=map;cloth.needsUpdate=true;
+    });
+    put(g,0xffffff,0,0,0,1,1,1,0,0,0,cloth);
+  }
   function shelf(x,y,z,w,d){
     // Paired book towers framing a reading lamp and a stack of loose volumes.
     for(const k of both){
+      box(beam,x-w/2+.04,y+1.59,z+k*1.5,.06,3.18,.952);
       for(const u of [1.05,d/2-.06])box(beam,x,y+1.59,z+k*u,w,3.18,.115);
       for(let i=0;i<6;i++){
         const Y=y+.14+i*.52;
         box(wood,x,Y,z+k*1.5,w,.065,1);
-        for(let j=0;j<7;j++){
-          const h=.26+rand()*.2,Z=z+k*(1.16+j*.118);
-          box(pick(bindings),x,Y+.04+h/2,Z,w*.96,h,.103);
-          for(const a of both)box(paper,x+a*w*.483,Y+h-.065,Z,.015,.094,.064);
+        box(cedar,x+w/2-.01,Y+.013,z+k*1.5,.027,.025,.786);
+        let next=1.121;
+        for(let j=0;j<14;j++){
+          const works=k<0&&i===2&&j<4;
+          const width=works?.076:.042+.039*rand(),h=works?.364:.235+rand()*.148;
+          if(next+width>1.882)break;
+          const title=works?j:4+(i*7+j*5+(k+1)*2)%12;
+          volume(title,x+w/2-.032-(works?0:.072*rand()),Y+.033,z+k*(next+width/2),width,h,true);
+          next+=width+.002;
         }
       }
     }
     box(beam,x,y+3.21,z,w,.12,d);box(cedar,x,y+.76,z,w,.08,d);
     box(wood,x,y+.37,z,w-.08,.74,2.05);
-    for(const k of both)box(brass,x+w/2,y+.52,z+k*.13,.05,.08,.09);
+    for(const k of both){
+      box(cedar,x+w/2-.037,y+.404,z+k*.47,.059,.61,.92);
+      box(wood,x+w/2-.003,y+.404,z+k*.47,.017,.544,.856);
+      rod(brass,x+w/2+.022,y+.52,z+k*.089,.065,.053,.065,0,0,half);
+      put(handle,brass,x+w/2+.046,y+.48,z+k*.089,.125,.12,.116,0,half);
+    }
     paperLamp(x,y+.8,z-.44,.91);books(x,y+.8,z+.51);
   }
   function brushes(x,y,z){
@@ -607,14 +647,26 @@ function makeManor(T,estate,environment,print){
       for(let i=0;i<28;i++)box(flax,x+w*((i+.5)/28-.5),y+.006,z+k*(d/2+.05),.035,.01,.11);
     }
   }
+  const lampshade=turned([[.193,0],[.218,.045],[.23,.18],[.231,.38],[.218,.515],[.193,.56]]);
+  const ricePaper=new T.MeshLambertMaterial({map:matte.map,emissive:0xff8f47,side:T.DoubleSide});
+  ricePaper.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float drop;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n drop=position.y/.56;');
+    shader.fragmentShader='varying float drop;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      float ribs=1.-.16*pow(abs(cos(drop*52.)),14.);
+      totalEmissiveRadiance*=ribs*(.25+1.4*sin(drop*3.14159))*diffuseColor.r;
+      diffuseColor.rgb*=ribs;`);
+  };
   function paperLamp(x,y,z,s=1){
     bounce(x,y+.53*s,z,4.5);
-    rod(wood,x,y+.042*s,z,.39*s,.084*s,.39*s);
+    rest(x,y,z,.72*s);
+    put(bowl,wood,x,y+.042*s,z,.39*s,.084*s,.39*s);
+    ring(brass,x,y+.082*s,z,.194*s);
     rod(brass,x,y+.21*s,z,.052*s,.36*s,.052*s);
-    rod(paper,x,y+.53*s,z,.45*s,.56*s,.45*s,0,0,0,glow);
+    put(lampshade,paper,x,y+.25*s,z,s,s,s,0,0,0,ricePaper);
     for(const k of both){
-      rod(beam,x,y+(.53+k*.28)*s,z,.48*s,.036*s,.48*s);
-      rod(rust,x,y+(.53+k*.22)*s,z,.457*s,.018*s,.457*s);
+      put(bowl,beam,x,y+(.53+k*.28)*s,z,.42*s,.036*s,.42*s);
+      ring(rust,x,y+(.53+k*.22)*s,z,.222*s);
     }
   }
   function sprig(x,y,z,s){
@@ -756,7 +808,8 @@ function makeManor(T,estate,environment,print){
     // The survey gives clearance to the tip of a flowering branch, not the
     // cabinet height. Only the open bookcase runs above the window sill.
     const top=id==='bookcase'?2.34:.89;
-    box(beam,x,y+top/2,z,w-.07,top-.14,d-.06);box(cedar,x,y+top-.04,z,w,.08,d);
+    const cabinet=id==='bookcase'?.88:top;
+    box(beam,x,y+cabinet/2,z,w-.07,cabinet-.14,d-.06);box(cedar,x,y+top-.04,z,w,.08,d);
     const n=Math.round(w/.65);
     for(let i=0;i<n;i++){
       const u=x+w*((i+.5)/n-.5);
@@ -765,12 +818,16 @@ function makeManor(T,estate,environment,print){
       rod(brass,u,y+.61,z+d/2+.076,.072,.062,.072,half);
     }
     if(id==='bookcase'){
+      box(beam,x,y+1.56,z-d/2+.05,w-.08,1.42,.07);
+      for(const k of both)box(wood,x+k*(w/2-.055),y+1.56,z,.069,1.42,d-.02);
       for(let j=0;j<3;j++){
-        box(cedar,x,y+.86+j*.46,z+d/2+.036,w-.08,.053,.28);
-        for(let i=-4;i<=4;i++){
-          const h=.24+rand()*.18,u=x+i*.14;
-          box(pick(bindings),u,y+.86+j*.46+h/2,z+d/2,.13,h,.22);
-          box(paper,u,y+.8+j*.46+h,z+d/2+.114,.08,.115,.011);
+        box(cedar,x,y+.86+j*.46,z,w-.08,.053,d);
+        let next=.104-w/2;
+        for(let i=0;i<23;i++){
+          const width=.048+rand()*.045;
+          if(next+width>w/2-.1)break;
+          volume(4+(i+j*7)%12,x+next+width/2,y+.887+j*.46,z+d/2-.04-.09*rand(),width,.24+rand()*.15,false);
+          next+=width+.006;
         }
       }
     }else if(id==='chest'){
@@ -947,7 +1004,10 @@ function makeManor(T,estate,environment,print){
     }
   }
 
+  parent=interior;bindBooks();
   parent=root;
+  // Keep the original canopy and sight lines independent of the furnishings.
+  seed=627124831;
   // Gnarled camphors: forked trunks, low spreading limbs and overlapping
   // sprays of leaves. The amber trees punctuate the two approach courts.
   function oldTree(x,z,s,amber){
@@ -1066,6 +1126,7 @@ function makeManor(T,estate,environment,print){
     const target=tidePreview==='high'?-.12:tidePreview==='low'?-.73:live;
     gauge.position.y+=(target-gauge.position.y)*(1-Math.exp(-dt*1.1));
     glow.emissiveIntensity=.28+night*1.24;
+    ricePaper.emissiveIntensity=.31+night*1.15;
     silk.emissiveIntensity=.085+.71*night;
     dimmer.value=.09+.91*night;
     spill.opacity=night*.37;
