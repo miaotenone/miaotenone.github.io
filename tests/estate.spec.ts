@@ -207,6 +207,43 @@ test('portrait tea tray responds to tilt and aim, stops on release or cancellati
   await page.mouse.up();
 });
 
+test('near-left misses on tea and coffee land outside the glass as well as the measured dose', async ({ page }) => {
+  await page.goto('./island/?walk&room=cafe');
+  await expect(page.locator('#letter')).toContainText('沏茶', { timeout: 90000 });
+  await page.keyboard.press('e');
+  const tray = page.locator('.life-tea canvas'), water = page.locator('.life-tea output');
+  for (const [drink, empty] of [['龙井绿茶', '0 / 40 毫升'], ['手冲咖啡', '0 / 30 克']]) {
+    await page.getByRole('button', { name: drink }).click();
+    await tray.press('Enter');
+    await expect(water).toHaveText(empty);
+    const box = (await tray.boundingBox())!;
+    // Compare a dry band below the filter and above the leaves: the falling
+    // stream must change the bare board, never the middle of the empty glass.
+    const dry = await tray.evaluateHandle((canvas: HTMLCanvasElement) =>
+      canvas.getContext('2d')!.getImageData(0, canvas.height * .62, canvas.width, 40));
+    await page.mouse.move(box.x + box.width * .3, box.y + box.height * .5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * .19, box.y + box.height * .32); // −88, full tilt
+    await expect(page.locator('#tea-guide')).toContainText('向右');
+    const changes = await tray.evaluate((canvas: HTMLCanvasElement, before) => {
+      const { data, width } = canvas.getContext('2d')!.getImageData(0, canvas.height * .62, canvas.width, before.height);
+      let board = 0, glass = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (Math.abs(data[i + 2] - before.data[i + 2]) < 45) continue;
+        const x = (i / 4) % width / width;
+        if (x > .46 && x < .60) board++;
+        if (x > .62 && x < .81) glass++;
+      }
+      return { board, glass };
+    }, dry);
+    await dry.dispose();
+    await page.mouse.up();
+    expect.soft(changes.glass, drink).toBe(0);
+    expect.soft(changes.board, drink).toBeGreaterThan(40);
+    await expect(water).toHaveText(empty);
+  }
+});
+
 test('tea pouring stops on blur, switching recipes and dismissing a live table', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));

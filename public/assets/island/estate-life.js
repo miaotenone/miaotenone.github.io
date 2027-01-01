@@ -491,11 +491,20 @@ function estateLife({paper,reader,show,seal,notify,signal}){
       const x0=px+tipX*cos(angle)-tipY*sin(angle),y0=py+tipX*sin(angle)+tipY*cos(angle);
       // x = v*t, y = g*t²/2. Intersect the mouth first, then the liquid or tray.
       const velocity=2.15+c.tilt*1.45,at=y=>x0+velocity*sqrt(Math.max(0,y-y0));
-      const rim=c.dark?bed(c):217,miss=Math.abs(at(rim)-center)>(c.dark?86:80);
-      const depth=(c.tilt-.55)*18;
-      const y=miss?383:c.dark?rim-depth:surface(c);
-      const x=miss?at(y):Math.min(center+72,at(y));
+      const rim=c.dark?bed(c):217,offset=at(rim)-center;
+      const miss=Math.abs(offset)>(c.dark?86:80);
       const flow=holding&&turn>.9&&c.tilt>0?(6+34*c.tilt)*turn:0;
+      if(miss){
+        // Deflect a glancing pour at the outside of the glass or dripper.
+        // Leave room for the splash above the saucer and beyond the mug handle.
+        const side=Math.sign(offset),lipY=c.dark?165:217,lipX=center+side*(c.dark?114:90);
+        const y=344,x=side<0?440:c.dark?751:710;
+        const touchesLip=side*(at(lipY)-lipX)<5;
+        const lip=touchesLip?{x:lipX,y:lipY}:null;
+        return {px,py,angle,x0,y0,x,y,flow,miss,lip};
+      }
+      const depth=(c.tilt-.55)*18;
+      const y=c.dark?rim-depth:surface(c),x=Math.min(center+72,at(y));
       return {px,py,angle,x0,y0,x,y,flow,miss};
     }
     function ripple(x,y,time,radius){
@@ -505,20 +514,27 @@ function estateLife({paper,reader,show,seal,notify,signal}){
         oval(x,y,t*radius,t*radius*.32,null,'#fffad9bc',1.6);ctx.restore();
       }
     }
-    function pour(c){
-      const {x0,y0,x,y,flow,miss}=c.jet;
-      if(!flow)return;
-      const width=sqrt(flow)*1.27,arc=`M${x0} ${y0}Q${(x0+x)/2} ${y0} ${x} ${y}`;
-      if(miss)oval(x,y,28,10,'#522811b8','#ffdfa966',1);
+    function waterArc(x0,y0,x,y,width,time){
+      const arc=`M${x0} ${y0}Q${(x0+x)/2} ${y0} ${x} ${y}`;
       shape(arc,null,'#532b1966',width+2.5);
       shape(arc,null,linear(x0,y0,x,y,'#fff2cc','#afdfddbc','#defbfcb5','#a5d9cfaa','#fff4d3bc'),width);
       ctx.save();ctx.translate(-width*.29,0);shape(arc,null,'#fffef2ca',1.5);ctx.restore();
       for(let i=0;i<12;i++){
-        const t=(c.time*2.9+i*.618)%1,dx=sin(i*8)*t*23;
+        const t=(time*2.9+i*.618)%1,dx=sin(i*8)*t*23;
         oval(x0+(x-x0)*t,y0+(y-y0)*t*t,.7,1+t*4,'#fffff9d9');
         oval(x+dx,y-46*t*(1-t)+sin(i*6)*5,1.9-t,2.6-t,'#fffdebba');
       }
-      ripple(x,y,c.time,Math.min(30,Math.max(6,82-Math.abs(x-center))));
+    }
+    function pour(c){
+      const {x0,y0,x,y,flow,miss,lip}=c.jet;
+      if(!flow)return;
+      const width=sqrt(flow)*1.27;
+      if(miss)oval(x,y,28,10,'#522811b8','#ffdfa966',1);
+      if(lip){
+        waterArc(x0,y0,lip.x,lip.y,width,c.time);
+        waterArc(lip.x,lip.y,x,y,width*.75,c.time);
+      }else waterArc(x0,y0,x,y,width,c.time);
+      ripple(x,y,c.time,miss?26:Math.min(30,Math.max(6,82-Math.abs(x-center))));
     }
     function steam(x,y,time,size){
       ctx.save();ctx.translate(x,y);ctx.scale(size,size);
