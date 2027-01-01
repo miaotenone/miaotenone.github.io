@@ -110,6 +110,66 @@ test('coastal peaks have measurable depth, move in parallax and disappear into f
   expect(result.drift, 'tide should move the reflection, not lift the cliffs').toBe(0);
 });
 
+test('high views keep ripples off the cliff and a ridge can eclipse the sun shafts', async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 300 });
+  await page.goto('./');
+  for (const name of ['three.min','coast','print-light']) await page.addScriptTag({url:`./assets/island/${name}.js`});
+  await page.addScriptTag({content:'window.coast = islandCoast'});
+  const result=await page.evaluate(() => {
+    const { THREE:T, printLight, coast }=window as any;
+    const scene=new T.Scene(), camera=new T.PerspectiveCamera(32,1.6,.06,500);
+    let time=0;
+    performance.now=()=>time;
+    const light=printLight(T,scene,camera,document.createElement('canvas'));
+    light.applyQuality('low');
+    const sea=coast.build(T).getObjectByName('Sea');scene.add(sea);light.reflectCoast(sea);
+    scene.fog.near=135;scene.fog.far=430;
+    const gl=light.renderer.getContext();
+    camera.position.set(0,90,-710);
+    light.set(12,undefined,{fog:.08});
+    function image(){
+      light.render();
+      const data=new Uint8Array(480*300*4);
+      gl.readPixels(0,0,480,300,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      return data;
+    }
+    const before=image();time+=3000;
+    const after=image(),ray=new T.Raycaster();
+    let rock=0, moving=0, waves=0;
+    for(let y=88;y<146;y+=4)for(let x=12;x<470;x+=11){
+      ray.setFromCamera({x:(x+.5)/240-1,y:(y+.5)/150-1},camera);
+      const [hit]=ray.intersectObject(light.mountains);
+      const i=(y*480+x)*4+1, change=Math.abs(before[i]-after[i]);
+      if(hit?.point.y>15){rock++;if(change>4)moving++}
+      else if(!hit&&change>4)waves++;
+    }
+    // Hold lighting and cloud drift fixed. Compare actual shaft contribution
+    // against the same frame with only the final scattering composite disabled.
+    camera.position.set(0,3,-710);
+    function shafts(elevation:number){
+      light.set(6,{sun:{elevation,azimuth:0},dusk:1,night:0});
+      const lit=image();
+      ray.set(camera.position,light.sun.value);
+      const hidden=ray.intersectObject(light.mountains).length>0;
+      const renderer=light.renderer,draw=renderer.render;
+      renderer.render=function(world:any,eye:any){
+        if(!this.getRenderTarget())world.children[0].material.uniforms.source.value.z=0;
+        draw.call(this,world,eye);
+      };
+      const unlit=image();renderer.render=draw;
+      return {hidden,pixels:lit.filter((r,i)=>i%4===0&&r>unlit[i]+4).length};
+    }
+    return {rock,moving,waves,behind:shafts(2),above:shafts(12)};
+  });
+  expect(result.rock).toBeGreaterThan(20);
+  expect(result.waves).toBeGreaterThan(5);
+  expect.soft(result.moving).toBeLessThan(result.rock*.05);
+  expect(result.above.hidden).toBe(false);
+  expect(result.above.pixels).toBeGreaterThan(100);
+  expect(result.behind.hidden).toBe(true);
+  expect(result.behind.pixels).toBe(0);
+});
+
 // Render controlled sight lines through the production WebGL pipeline. A
 // nonzero survey origin catches accidental use of local roof coordinates.
 test('weather reaches exposed ground and the view through a window, but stops at a roof and walls', async ({ page }) => {

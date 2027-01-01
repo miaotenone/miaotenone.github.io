@@ -197,7 +197,7 @@ const islandCoast=(()=>{
           vec2 ripple=vec2(.009*swellB.x,.052*facet+.013*chop.y);
           vec4 rock=texture2D(slopes,gl_FragCoord.xy*texel+ripple*(1.+wind*.38));
           float mirror=smoothstep(.57,1.,grazing)*(.74-.41*storm-.44*silver);
-          gl_FragColor.rgb=gl_FragColor.rgb*(1.-rock.a*mirror)+rock.rgb*mirror;`);
+          gl_FragColor.rgb=gl_FragColor.rgb*(1.-min(1.,rock.a*2.)*mirror)+rock.rgb*mirror;`);
       }
     };
 

@@ -161,7 +161,7 @@ function printLight(T,scene,camera,canvas,signal){
   const print=shader({tex:{value:sheet.texture},a:{value:targets[1].texture},b:{value:targets[3].texture},
     depth,clip,source,night,texel,indoor,ultra,aa,cloudCover,rain,snow,fog,mist,
     sight,eyeWorld,seconds,drift,roofs,heights,roofCount},viewDepth+noise+exposure+`
-    uniform sampler2D tex,a,b;uniform float night,indoor,ultra,aa,cloudCover,rain,snow,fog,seconds;
+    uniform sampler2D tex,a,b,slopes;uniform float night,indoor,ultra,aa,cloudCover,rain,snow,fog,seconds;
     uniform vec2 texel,sight,drift;uniform mat4 eyeWorld;uniform vec3 mist;
     // A cell has one impact site per cycle. The bright pin at contact
     // opens into a pair of receding rings, in metres along the surface.
@@ -296,14 +296,21 @@ function printLight(T,scene,camera,canvas,signal){
       vec4 bloom=texture2D(a,v);
       c+=(bloom.rgb*.139+wide.rgb*.19)*(1.-.36*indoor-.19*night)*(1.-.94*vermilion);
       if(source.z>0.){
+        // The nearby shadow map stops kilometres short of the skyline. Sample
+        // across the solar disc so a ridge can occlude both kinds of shaft.
+        vec2 r=.007/sight;
+        float covered=texture2D(slopes,source.xy).a*2.;
+        covered+=texture2D(slopes,source.xy+vec2(r.x,0.)).a+texture2D(slopes,source.xy-vec2(r.x,0.)).a;
+        covered+=texture2D(slopes,source.xy+vec2(0.,r.y)).a+texture2D(slopes,source.xy-vec2(0.,r.y)).a;
+        float strength=source.z*(1.-covered/6.);
         vec2 q=(source.xy-v)*vec2(texel.y/texel.x,1.);
         float fan=exp(-dot(q,q)*5.)*smoothstep(-.015,.19,q.y)*(1.-smoothstep(.26,.71,q.y));
         float air=smoothstep(.0,clip.w+6.,z)*smoothstep(.12,.85,wide.a);
-        c+=vec3(.39,.198,.063)*source.z*fan*air;
+        c+=vec3(.39,.198,.063)*strength*fan*air;
         // Below the eaves the unlit parts of the mist remain cool. The
         // scattering terminates at the near geometry and fades above the river.
         float reach=exp(-dot(q,q)*2.8)*smoothstep(3.,17.,z)*(1.-smoothstep(34.,clip.y-4.,z));
-        c+=vec3(.156,.069,.018)*ultra*source.z*reach*bloom.a*(1.-.85*vermilion);
+        c+=vec3(.156,.069,.018)*ultra*strength*reach*bloom.a*(1.-.85*vermilion);
       }
       if(indoor<.5&&max(max(cloudCover,fog),max(rain,snow))>.01)c=weather(c,z);
       c*=1.055-.24*dot(p,p)-.058*indoor;
@@ -329,6 +336,7 @@ function printLight(T,scene,camera,canvas,signal){
   const sun={value:new T.Vector3()},mistStart={value:46};
   const range=limestoneCoast(T,noise,{mist,night,dusk,sun,overcast,rain,snow,fog});
   const slopes={value:range.target.texture};
+  print.uniforms.slopes=slopes;
   const sky=new T.Mesh(new T.SphereGeometry(1,112,56),new T.ShaderMaterial({
     uniforms:{mist,night,dusk,sun,slopes,texel,mistStart,dawn,wind,ultra,cloudCover,overcast,rain,snow,fog,afterglow,starVisibility},
     transparent:true,depthWrite:false,side:T.BackSide,blending:T.CustomBlending,
@@ -398,12 +406,16 @@ function printLight(T,scene,camera,canvas,signal){
 
         // Open water beyond the coast mesh joins the foot of each cliff.
         float slope=y/max(.0001,length(d.xz));
-        float under=1.-smoothstep(-.003,.001,slope);
-        float drift=.77*d.x-.47*d.z;
-        float ripples=wash(vec2(drift*98.-wind*3.,slope*1080.+wind*14.))-.5;
-        vec4 rock=texture2D(slopes,gl_FragCoord.xy*texel+vec2(.003,.012)*ripples*under);
-        c=c*(1.-rock.a)+rock.rgb;
+        vec2 uv=gl_FragCoord.xy*texel;
+        vec4 rock=texture2D(slopes,uv);
+        // The camera may be looking down on the foot of a cliff. Only the
+        // mirror image and open water can move, even below eye level.
+        float under=(1.-smoothstep(-.003,.001,slope))*(1.-smoothstep(.51,.98,rock.a));
         if(under>0.){
+          float drift=.77*d.x-.47*d.z;
+          float ripples=wash(vec2(drift*98.-wind*3.,slope*1080.+wind*14.))-.5;
+          vec4 reflection=texture2D(slopes,uv+vec2(.003,.012)*ripples*under);
+          c=c*(1.-min(1.,2.*reflection.a))+reflection.rgb;
           vec3 river=mix(vec3(.044,.159,.164),vec3(.012,.033,.055),moon);
           float chop=wash(vec2(side*132.-wind*2.,slope*536.+ripples*1.4));
           vec3 silver=mix(river,mist,.21+.21*ripples+.23*chop);
@@ -411,7 +423,7 @@ function printLight(T,scene,camera,canvas,signal){
           float trail=exp(-abs(side+.11*ripples+.045*(chop-.5))*34.)*smoothstep(.0,.42,-slope*25.);
           c+=mix(glow,vec3(1.,.74,.39),dawn)*under*trail*(.35+5.6*smoothstep(.03,.29,ripples+.36*(chop-.5)))*(.36+fire);
           c+=glow*under*(.024+.063*east)*smoothstep(.12,.41,ripples);
-        }
+        }else c=c*(1.-rock.a)+rock.rgb;
         float blanket=max(fog,min(1.,.85*rain+snow));
         c=mix(c,mist,blanket*(1.-smoothstep(.03,.43,y)*(1.-fog)));
         gl_FragColor=vec4(c,1.);
@@ -573,6 +585,7 @@ function limestoneCoast(T,noise,uniforms){
       }`,
     fragmentShader:noise+`
       varying vec3 point,face;varying float foliage;
+      uniform mat4 modelMatrix;
       uniform vec3 mist,sun;
       uniform float night,dusk,overcast,rain,snow,fog,waterline;
       void main(){
@@ -601,7 +614,8 @@ function limestoneCoast(T,noise,uniforms){
         vec3 haze=mist*mix(vec3(.46,.66,.83),vec3(.97,.79,.77),back*dusk);
         float foot=exp(-max(0.,point.y)*.025)*(.055+.14*wash(slope*.009));
         float air=distanceKm*(.038+.064*distanceKm+.09*overcast+.73*rain+.88*snow+3.*fog);
-        gl_FragColor=vec4(mix(lit,haze,1.-exp(-air-foot)),1.);
+        // Alpha labels clear sky (0), reflected terrain (.5), and land (1).
+        gl_FragColor=vec4(mix(lit,haze,1.-exp(-air-foot)),modelMatrix[1].y < 0. ? .5 : 1.);
       }`});
   const {PI,sin,cos,pow}=Math;
   let seed=3917;
