@@ -248,14 +248,15 @@ async function topSky(page: Page) {
   }, shot.toString('base64'));
 }
 
-test('live evening weather, afterglow and rising Sanya tide drive the island', async ({ page }) => {
+test('live evening weather, afterglow and rising tide drive the island without station labels', async ({ page }) => {
   test.setTimeout(240000);
   const errors: string[] = [];
   await openEnv(page, { time: '2026-12-31T17:50:00+08:00', errors });
   await page.waitForFunction(() => (window as any).exploration?.environment?.sample?.().source === 'live', null, { timeout: 20000 });
   const climate = page.locator('#climate');
   await expect(climate).toBeVisible();
-  await expect(climate).toContainText('长沙');
+  const station = /长沙|三亚/;
+  await expect(page.locator('#corner')).not.toContainText(station);
   await expect(climate).toContainText('阴');
   await expect(climate).toContainText('10°C');
   await expect(climate).toContainText('实时');
@@ -291,16 +292,21 @@ test('live evening weather, afterglow and rising Sanya tide drive the island', a
 
   await page.locator('#letter').click();
   await expect(page.getByRole('button', { name: '看涨潮' })).toBeVisible();
-  await expect(page.locator('#lookout span')).toContainText('三亚');
-  await expect(page.locator('#lookout span')).toContainText('实时');
+  const gauge = page.locator('#lookout span');
+  await expect(gauge).toContainText(/潮位 [+-]\d+\.\d{2} m 涨潮 · 实时/);
+  await expect(gauge).not.toContainText(station);
   await page.getByRole('button', { name: '看涨潮' }).click();
   await expect(page.getByRole('button', { name: '看退潮' })).toBeVisible();
+  await expect(gauge).toContainText('模拟高潮');
+  await expect(gauge).not.toContainText(station);
   await page.waitForTimeout(1200);
   const preview = await page.evaluate(() => (window as any).exploration.estate.tide());
   expect(preview.mode).toBe('high');
   expect(preview.override).toBe(true);
   expect(preview.target).toBeCloseTo(-.12, 2);
   await page.getByRole('button', { name: '看退潮' }).click();
+  await expect(gauge).toContainText('模拟低潮');
+  await expect(gauge).not.toContainText(station);
   await expect(page.getByRole('button', { name: '看涨潮' })).toBeVisible();
   await page.waitForTimeout(1200);
   const low = await page.evaluate(() => (window as any).exploration.estate.tide());

@@ -28,7 +28,7 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,sign
       home:'徽派小院、马头墙、南门、回家',hall:'月沼、天井、庭院、长廊',bike:'自行车、骑车、骑行、车架',dock:'码头、划船、乘舟',
       hearth:'书桌、手记、画册、推窗、摸猫',loft:'唱片、电台、床头灯、小憩',cafe:'龙井绿茶、沏茶、手冲咖啡',work:'毛笔作画、宣纸、钤印、画册',
       library:'毛泽东选集、毛选、阅读、书架',sunset:'观潮、潮位、涨潮、退潮、日落、晚霞',camp:'望远镜、北斗七星、星空',
-      terraces:'云南、元阳、农民、稻田、世界文化遗产',former:'韶山、上屋场、毛泽东、故居',orange:'长沙、湘江、日出、橘树、雕塑',
+      terraces:'云南、元阳、农民、稻田、世界文化遗产',former:'韶山、上屋场、毛泽东、故居',orange:'湘江、日出、橘树、雕塑',
       pagoda:'陕西、宝塔山、延安、陕北、砖塔',beach:'下水、游泳、虎鲸'
     };
     const items=[

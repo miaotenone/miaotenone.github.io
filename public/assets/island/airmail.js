@@ -3,7 +3,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   const times=$('#times'),dial=$('.dial span'),bubble=$('#letter'),stick=$('#joy');
   document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)));
   const {entries,coverUrl}=islandData;
-  const periods=['长沙时间','清晨','正午','黄昏','深夜'],symbols=['clock','sunrise','sun','sunset','moon'],hh=['','06:26','12:15','17:50','23:00'];
+  const periods=['北京时间','清晨','正午','黄昏','深夜'],symbols=['clock','sunrise','sun','sunset','moon'],hh=['','06:26','12:15','17:50','23:00'];
   const views=['庭院','跟随','俯瞰'],eyes=['camera','car','layers'];
   const params=new URL(location.href),variant=['A','B','C'].indexOf(params.searchParams.get('variant'));
   let cameraKey;
@@ -238,11 +238,11 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
       return;
     }
     const temp=s.weather.temperature==null?'':` ${Math.round(s.weather.temperature)}°C`;
-    el.textContent=`长沙 ${s.weather.label}${temp} · ${s.source==='live'?'实时':'离线'}`;
+    el.textContent=`${s.weather.label}${temp} · ${s.source==='live'?'实时':'离线'}`;
   }
   function newHour(i,d){
     const h=(d.getUTCHours()+8)%24,now=`${two(h)}:${two(d.getUTCMinutes())}`;period=i;hour=[h+d.getUTCMinutes()/60,6.43,12.25,17.84,23][i];
-    $('#hour').innerHTML=`${icon(symbols[i||((h>=19||h<6)?4:h<8?1:h>=17?3:2)],14)}${hh[i]||now} <small>${i?periods[i]:'北京时间'}</small>${icon('chevron-down',12)}`;
+    $('#hour').innerHTML=`${icon(symbols[i||((h>=19||h<6)?4:h<8?1:h>=17?3:2)],14)}${hh[i]||now} <small>${periods[i]}</small>${icon('chevron-down',12)}`;
     times.querySelector('small').textContent=now;
     for(const b of times.querySelectorAll('[data-time]'))b.setAttribute('aria-pressed',+b.dataset.time===i);
     updateClimate();
@@ -252,7 +252,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     else if(!ready)$('#splash').style.setProperty('--cover',`url(${image})`);
   }
   for(const b of times.children)b.onclick=()=>{showTimes(false);setHour(+b.dataset.time)};
-  const weatherNames={live:'随长沙',clear:'晴天',rain:'大雨',mist:'浓雾',snow:'飘雪'};
+  const weatherNames={live:'自动',clear:'晴天',rain:'大雨',mist:'浓雾',snow:'飘雪'};
   function mountQuality(){
     const label=document.createElement('label'),weather=document.createElement('select');
     label.textContent='天气';weather.id='weather';
@@ -346,11 +346,11 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     if(cat){driver.observe(kind);greet('wake');pet.focus();return}
     function tideStatus(){
       const tide=driver.estate.tide?.()||driver.environment?.sample?.().tide;
-      if(!tide)return '观潮水榭 · 三亚潮位';
-      if(tide.override)return `观潮水榭 · 三亚潮位 · 模拟${tide.mode==='high'?'高潮':'低潮'}`;
+      if(!tide)return '观潮水榭 · 潮位';
+      if(tide.override)return `观潮水榭 · 潮位 · 模拟${tide.mode==='high'?'高潮':'低潮'}`;
       const height=Number.isFinite(tide.height)
         ? ` ${tide.height>=0?'+':''}${tide.height.toFixed(2)} m`:'';
-      return `观潮水榭 · 三亚潮位${height} ${tide.trend==='rising'?'涨潮':'退潮'} · ${tide.source==='live'?'实时':'离线估算'}`;
+      return `观潮水榭 · 潮位${height} ${tide.trend==='rising'?'涨潮':'退潮'} · ${tide.source==='live'?'实时':'离线估算'}`;
     }
     function aim(){
       driver.observe(kind,guide,zoom);

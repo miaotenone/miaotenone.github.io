@@ -504,7 +504,8 @@ test('fixed light still allows a storm preview and returning to live weather',as
   expect((await sky()).rain).toBeGreaterThan(.6);
   expect((await sky()).period).toBe(1);
   await page.locator('#weather').selectOption('live');
-  await expect(page.locator('#climate')).toContainText('长沙');
+  await expect(page.locator('#climate')).toContainText(/实时|离线/);
+  await expect(page.locator('#times')).not.toContainText(/长沙|三亚/);
   expect((await sky()).rain).toBe(0);
 });
 
