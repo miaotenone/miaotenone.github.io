@@ -1,7 +1,7 @@
 橘子洲头 · 毛泽东青年艺术雕塑
 原作：黎明（雕塑）、胡建国（设计技术总负责人）
 
-orange-isle.glb is a scale interpretation of the public monument in Changsha,
+orange-isle.glb is a scale interpretation of the public monument on Orange Isle,
 not a survey scan. Original mesh and adapted texture: DiRJ Island, CC BY 3.0.
 
 Photographs by Huangdan2060, 3 November 2010, Wikimedia Commons, CC BY 3.0:
