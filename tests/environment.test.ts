@@ -458,6 +458,30 @@ test('dawn and sunrise fall on the eastern horizon', async () => {
 });
 
 
+test('a stalled tide request cannot abort weather already being decoded during a slow first frame', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const env = load()({
+    now: () => new Date('2026-12-31T17:50:00+08:00'), autoRefresh: false,
+    fetchImpl: (url: string, {signal}: {signal: AbortSignal}) => {
+      const wait = (ms: number, value: unknown) => new Promise((resolve, reject) => {
+        const timer = setTimeout(() => resolve(value), ms);
+        signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
+      });
+      if (url.includes('marine-api')) return wait(30000, null);
+      return wait(4500, {ok: true, json: () => wait(3200, weatherFixture(63))});
+    },
+  });
+  const pending = env.refresh();
+  t.mock.timers.tick(4500);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  t.mock.timers.tick(3200);
+  const sample = await pending;
+  assert.equal(sample.source, 'live');
+  assert.ok(sample.rain > 0);
+  assert.equal(sample.tide.source, 'offline');
+  env.dispose();
+});
+
 test('disposing the environment aborts requests in flight and stops notifying', async () => {
   const islandEnvironment = load();
   let aborted = false, signals = 0, changed = 0;

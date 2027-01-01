@@ -23,9 +23,9 @@ function islandEnvironment(options={}){
   const DAY=86400000,OFFSET=TZ*3600000;
   const beijingDay=ms=>Math.floor((ms+OFFSET)/DAY);
   const expiresAt=ms=>min(ms+TTL,(beijingDay(ms)+1)*DAY-OFFSET);
-  let weather=null,marine=null,fetchedAt=0,disposed=false,timer,pending,activeController=null,activeTimeout=null;
+  let weather=null,marine=null,fetchedAt=0,disposed=false,timer,pending;
   let sampleRevision=0,sampleCache=null,marineCache=null;
-  const listeners=new Set();
+  const listeners=new Set(),requests=new Set();
 
   function readCache(){
     if(!storage)return null;
@@ -239,11 +239,27 @@ function islandEnvironment(options={}){
   function notify(){
     for(const fn of [...listeners]){try{fn()}catch{}}
   }
-  async function fetchJson(url,controller){
+  async function fetchJson(url){
     if(typeof fetchImpl!=='function')throw new Error('fetch unavailable');
-    const response=await fetchImpl(url,{signal:controller.signal,cache:'no-store',headers:{Accept:'application/json'}});
-    if(!response.ok)throw new Error(`HTTP ${response.status}`);
-    return response.json();
+    const controller=new AbortController();
+    requests.add(controller);
+    let timeout;
+    function arm(){
+      clearTimeout(timeout);
+      timeout=setTimeout(()=>controller.abort(),6000);
+      timeout.unref?.();
+    }
+    try{
+      arm();
+      const response=await fetchImpl(url,{signal:controller.signal,cache:'no-store',headers:{Accept:'application/json'}});
+      if(!response.ok)throw new Error(`HTTP ${response.status}`);
+      // Shader compilation can separate headers from body delivery by several
+      // frames. Give each feed its own read deadline after a successful connection.
+      arm();
+      return await response.json();
+    }finally{
+      clearTimeout(timeout);requests.delete(controller);
+    }
   }
   function schedule(){
     if(!autoRefresh||disposed)return;
@@ -255,14 +271,8 @@ function islandEnvironment(options={}){
     // A request started before midnight can finish on the next forecast day.
     // Recovering a missing half must also preserve the original expiry.
     const requestedAt=fresh?.at??now().getTime();
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
-    activeController=controller;
-    activeTimeout=timeout;
-    timeout.unref?.();
-    const abort=()=>controller.abort();
-    signal?.addEventListener?.('abort',abort,{once:true});
     try{
-      const [w,m]=await Promise.allSettled([fresh?.weather||fetchJson(WEATHER,controller),fresh?.marine||fetchJson(MARINE,controller)]);
+      const [w,m]=await Promise.allSettled([fresh?.weather||fetchJson(WEATHER),fresh?.marine||fetchJson(MARINE)]);
       if(disposed)return;
       weather=w.status==='fulfilled'&&validateWeather(w.value)?w.value:null;
       marine=m.status==='fulfilled'&&validateMarine(m.value)?m.value:null;
@@ -270,9 +280,6 @@ function islandEnvironment(options={}){
       sampleRevision++;sampleCache=null;marineCache=null;
       writeCache();
     }finally{
-      clearTimeout(timeout);signal?.removeEventListener?.('abort',abort);
-      if(activeController===controller)activeController=null;
-      if(activeTimeout===timeout)activeTimeout=null;
       if(!disposed){
         notify();
         schedule();
@@ -300,8 +307,7 @@ function islandEnvironment(options={}){
   }
   function dispose(){
     disposed=true;clearTimeout(timer);listeners.clear();
-    activeController?.abort();activeController=null;
-    if(activeTimeout){clearTimeout(activeTimeout);activeTimeout=null}
+    for(const controller of requests)controller.abort();
     signal?.removeEventListener?.('abort',dispose);
   }
   signal?.addEventListener?.('abort',dispose,{once:true});
