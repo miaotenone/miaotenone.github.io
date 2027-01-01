@@ -54,6 +54,29 @@ test('the headland supports the whole stone and walkers slide around both ends',
   assert.ok(!places.atStone(x+16,z+38,1));
 });
 
+test('panning past Orange Isle and back reuses the distant pines but a long drive releases them',()=>{
+  const T=runInNewContext(`${source('three.min')}\nTHREE`),world=coast.build(T);
+  const eye=new T.PerspectiveCamera(68,980/420,.06,500);
+  eye.position.set(715,16,-645);
+  function turn(degrees:number){
+    eye.rotation.y=degrees*Math.PI/180;
+    eye.updateMatrixWorld();
+    const lens=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
+    world.populate(eye.position.x,eye.position.z,430,lens);
+    return world.children.filter((o:any)=>o.name==='Grove');
+  }
+  const ray=new T.Raycaster(new T.Vector3(72.446,20,-657.287),new T.Vector3(0,-1,0));
+  const pine=ray.intersectObjects(turn(35))[0].object;
+  let disposed=0;
+  pine.geometry.addEventListener('dispose',()=>disposed++);
+  turn(0);
+  assert.ok(ray.intersectObjects(turn(35))[0].object.geometry===pine.geometry,'rebuilt a grove on the return pan');
+  assert.equal(disposed,0);
+  world.populate(-670,48,315);
+  world.populate(-350,575,315);
+  assert.equal(disposed,1);
+});
+
 test('the public beach is clear of trunks and the pine line has passable gaps between the trees', () => {
   const T=runInNewContext(`${source('three.min')}\nTHREE`);
   const world=coast.build(T);

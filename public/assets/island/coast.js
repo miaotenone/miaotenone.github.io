@@ -551,6 +551,10 @@ const islandCoast=(()=>{
         new T.Vector3((a+1)*size+32,135,(b+1)*size+32));
       groves.push({a,b,bounds,tree:null});
     }
+    // Detach out-of-frame cells but keep the most recent buffers for a return
+    // pan. Budget by actual vertex count (44 bytes each), not the size of a plot.
+    const fringe=new Set();
+    let retained=0;
     group.populate=(x,z,far=70,frustum)=>{
       const radius=far+32;
       const left=floor((x-radius)/size),right=floor((x+radius)/size);
@@ -559,9 +563,19 @@ const islandCoast=(()=>{
         const {a,b,bounds,tree}=plot;
         if(a>=left&&a<=right&&b>=top&&b<=bottom||frustum?.intersectsBox(bounds)){
           if(!tree)plot.tree=plant(a,b);
-        }else if(tree){
-          group.remove(tree);tree.geometry.dispose();plot.tree=null;
+          else if(fringe.delete(plot)){
+            retained-=tree.geometry.attributes.position.count;
+            group.add(tree);
+          }
+        }else if(tree&&tree.parent){
+          group.remove(tree);fringe.add(plot);
+          retained+=tree.geometry.attributes.position.count;
         }
+      }
+      for(const plot of fringe){
+        if(retained<=150000)break;
+        retained-=plot.tree.geometry.attributes.position.count;
+        plot.tree.geometry.dispose();plot.tree=null;fringe.delete(plot);
       }
     };
     return group;
