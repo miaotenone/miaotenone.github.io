@@ -64,60 +64,46 @@ test('stylesheets no longer carry the old purple and neon palette', () => {
   expect(companion).toContain('--accent:#c9a878');
 });
 
-test('the island pointer trail is a muted ink-wash ripple and respects reduced motion', async ({ page, browser }) => {
-  test.setTimeout(240000);
+// Use one page fixture per preference so two WebGL loops never compete for a
+// software renderer. Exercise the same pointer events and canvas in both cases.
+async function islandRipple(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await stubLiveEnvironment(page);
   await page.goto('./island/?walk');
-  await expect(page.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
+  await expect(page.locator('body')).not.toHaveClass(/loading|crossing|still/, { timeout: 90000 });
   await expect(page.getByRole('button', { name: '摄影', exact: true })).toBeVisible();
   await page.mouse.move(260, 240);
-  await page.mouse.move(360, 300, { steps: 8 });
-  const painted = await page.evaluate(() => new Promise<{ alpha: number; pixels: number; spread: number }>((resolve) => {
+  await page.mouse.move(360, 300);
+  const painted = await page.evaluate(async () => {
     const canvas = document.getElementById('drift') as HTMLCanvasElement;
-    const scan = () => {
-      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-      let alpha = 0, pixels = 0, spread = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] < 10) continue;
-        alpha += data[i + 3];
-        pixels++;
-        spread = Math.max(spread, Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]));
-      }
-      resolve({ alpha, pixels, spread });
-    };
-    window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 360, clientY: 300, button: 0, pointerType: 'mouse' }));
-    requestAnimationFrame(scan);
-  }));
+    const pointer = { clientX: 360, clientY: 300, button: 0, pointerType: 'mouse' };
+    window.dispatchEvent(new PointerEvent('pointermove', pointer));
+    window.dispatchEvent(new PointerEvent('pointerdown', pointer));
+    await new Promise(requestAnimationFrame);
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    let alpha = 0, pixels = 0, spread = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      alpha += data[i + 3];
+      if (data[i + 3] < 10) continue;
+      pixels++;
+      spread = Math.max(spread, Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]));
+    }
+    return { alpha, pixels, spread };
+  });
+  expect(errors).toEqual([]);
+  return painted;
+}
+
+test('the island pointer trail is a muted ink-wash ripple', async ({ page }) => {
+  const painted = await islandRipple(page);
   expect(painted.pixels).toBeGreaterThan(20);
   expect(painted.spread).toBeLessThanOrEqual(130);
-  expect(errors).toEqual([]);
+});
 
-  const calm = await browser.newPage({
-    viewport: { width: 980, height: 578 },
-    reducedMotion: 'reduce',
-    launchOptions: { executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'] },
-  });
-  try {
-    await stubLiveEnvironment(calm);
-    await calm.goto('./island/?walk');
-    await expect(calm.locator('body')).not.toHaveClass(/loading|crossing/, { timeout: 90000 });
-    await calm.mouse.move(260, 240);
-    await calm.mouse.move(360, 300, { steps: 8 });
-    await calm.mouse.down();
-    await calm.mouse.up();
-    await calm.waitForTimeout(220);
-    const alpha = await calm.locator('#drift').evaluate((canvas: HTMLCanvasElement) => {
-      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-      let total = 0;
-      for (let i = 3; i < data.length; i += 4) total += data[i];
-      return total;
-    });
-    expect(alpha).toBe(0);
-  } finally {
-    await calm.close();
-  }
+test('the island pointer trail stays transparent with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect((await islandRipple(page)).alpha).toBe(0);
 });
 
 test('the radio keeps one player and leads with the existing Dongfanghong recording', async ({ page }) => {
