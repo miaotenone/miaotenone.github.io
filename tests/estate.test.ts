@@ -481,6 +481,192 @@ function visitXiaoju() {
   return { scene, estate:world, camera, update, centre, pick };
 }
 
+test('a hand lands on the visible crown, cheek and flank, even as Xiaoju tilts his head', () => {
+  const { scene, estate, update, centre, pick } = visitXiaoju();
+  const head = scene.getObjectByName('小橘 · 头');
+  const face = (x:number,y:number) => pick(head.localToWorld(new T.Vector3(x,y,.11)));
+  for (let i=0;i<2;i++) {
+    assert.equal(face(.02,.112).region,'crown');
+    const cheek = face(-.113,-.05);
+    assert.equal(cheek.region,'cheek');
+    assert.ok(cheek.x<0 && cheek.y>.31);
+    assert.equal(pick(centre.clone().add(new T.Vector3(-.16,.14,.04))).region,'back');
+    estate.act('pet',cheek);
+    for(let f=0;f<20;f++) update((i*20+f+1)/60);
+  }
+});
+
+function strokeRig() {
+  const cat = makeXiaoju(T);
+  let time = 0;
+  function advance(frames:number) {
+    for(let i=0;i<frames;i++) cat.update(time+=1/60,1/60,0,1.5);
+  }
+  function touch(x:number,y=.39,region='cheek') { cat.act('pet',{x,y,region,time}); }
+  advance(30);
+  const part = (name:string) => cat.root.getObjectByName('小橘 · '+name);
+  return { cat, advance, touch, head:part('头'), part };
+}
+
+test('slow contact invites a nuzzle, a quick swipe flattens the ears and draws the head back, then recovers', () => {
+  const slow = strokeRig(), fast = strokeRig();
+  const resting = fast.head.position.z;
+  for(const [rig,step] of [[slow,6],[fast,1]] as const){
+    for(let i=0;i<=6;i++) { rig.advance(step); rig.touch(-.12+i*.027); }
+    rig.advance(11);
+  }
+  assert.ok(slow.head.position.z > resting+.018);
+  assert.ok(fast.head.position.z < resting-.015, 'leaned into a startling swipe');
+  assert.ok(fast.part('耳').rotation.z > slow.part('耳').rotation.z+.25);
+  assert.ok(fast.part('眼').scale.y > slow.part('眼').scale.y+.25);
+  fast.cat.act('release');fast.advance(106);
+  assert.ok(Math.abs(fast.head.position.z-resting)<.012);
+});
+
+test('the same contact height responds to stroke direction and the back arches under a hand', () => {
+  const up = strokeRig(), down = strokeRig(), crown = strokeRig(), back = strokeRig();
+  for(let i=0;i<=4;i++) {
+    up.touch(.095,.31+i*.02);down.touch(.095,.47-i*.02);
+    crown.touch(.025,.5+i*.012,'crown');back.touch(.14,.12+i*.014,'back');
+    for(const rig of [up,down,crown,back]) rig.advance(6);
+  }
+  assert.ok(up.head.rotation.x < down.head.rotation.x-.085, 'ignored the direction of the hand');
+  assert.ok(crown.head.position.y < up.head.position.y-.03, 'no bow under the palm');
+  assert.ok(back.part('背').scale.y > up.part('背').scale.y+.04);
+  assert.ok(Math.abs(back.head.position.x)<.025, 'rubbed the cheek for a stroke on the back');
+});
+
+test('rhythmic strokes earn a lingering relaxed posture; a stationary hand or jitter does not', () => {
+  const gentle = strokeRig(), still = strokeRig(), jitter = strokeRig();
+  for(let i=0;i<28;i++) {
+    gentle.touch(-.08+.06*Math.cos(i*Math.PI/6));still.touch(-.08);jitter.touch(-.08+.001*(i%2));
+    for(const rig of [gentle,still,jitter]) rig.advance(6);
+  }
+  for(const rig of [gentle,still,jitter]) {rig.cat.act('release');rig.advance(82)}
+  assert.ok(gentle.head.position.y < still.head.position.y-.018, 'forgot repeated strokes on release');
+  assert.ok(Math.abs(jitter.head.position.y-still.head.position.y)<.006);
+  assert.ok(gentle.part('背').scale.y < still.part('背').scale.y-.04);
+  gentle.advance(1500);
+  assert.ok(Math.abs(gentle.head.position.y-still.head.position.y)<.014, 'never sat up again');
+});
+
+test('short reversals do not earn the same trust as smooth passes of equal total length', () => {
+  const smooth = strokeRig(), scrub = strokeRig();
+  for(let i=0;i<=30;i++){
+    smooth.touch(-.13+.02*Math.abs(i%12-6));scrub.touch(-.07+.02*(i%2));
+    for(const rig of [smooth,scrub]) rig.advance(6);
+  }
+  for(const rig of [smooth,scrub]) {rig.cat.act('release');rig.advance(80)}
+  assert.ok(smooth.head.position.y < scrub.head.position.y-.016);
+});
+
+test('spaced keyboard strokes also relax Xiaoju into kneading with alternate paws', () => {
+  const {cat,part,advance} = strokeRig();
+  for(let i=0;i<4;i++) {
+    cat.act('stroke',{region:i%2?'back':'crown'});
+    advance(52);
+  }
+  let left=0,right=0;
+  for(let f=0;f<96;f++){
+    const d=part('前爪').position.y-part('左前爪').position.y;
+    left=Math.max(left,d);right=Math.max(right,-d);advance(1);
+  }
+  assert.ok(left>.008 && right>.008, 'the two paws never alternated');
+});
+
+test('a feather beyond reach draws a gaze, a low feather meets the near paw and can be pulled free', () => {
+  const {cat,head,part,advance} = strokeRig();
+  const near = part('左前爪'), far = part('前爪');
+  cat.act('play');
+  cat.act('lure',{x:.27,y:.52});
+  advance(90);
+  assert.ok(head.rotation.y>.3, 'ignored a stationary finger');
+  assert.ok(near.position.y<.1 && far.position.y<.1, 'paw hanging in midair outside reach');
+  cat.act('lure',{x:.14,y:.205});
+  let distance = Infinity;
+  for(let f=0;f<45;f++) {
+    advance(1);
+    if(cat.act('mood')==='catch') distance=Math.min(distance,near.position.distanceTo(part('羽毛').position));
+  }
+  assert.ok(distance<.078, 'claimed a catch without touching the feather, or missed it');
+  assert.ok(far.position.y<.065);
+  advance(24);
+  assert.equal(cat.act('mood'),'catch', 'dropped the feather before the visitor could tug');
+  assert.ok(near.position.distanceTo(part('羽毛').position)<.078);
+  cat.act('lure',{x:-.25,y:.45});
+  advance(24);
+  assert.notEqual(cat.act('mood'),'catch');
+  assert.ok(head.rotation.y<-.25 && near.position.y<.09);
+});
+
+test('a descending lure prompts a crouch before the paw leaves the cushion', () => {
+  const {cat,part,head,advance} = strokeRig();
+  cat.act('play');cat.act('lure',{x:-.16,y:.48});advance(35);
+  const high = head.position.y;
+  cat.act('lure',{x:-.16,y:.19});advance(7);
+  assert.ok(head.position.y<high-.016 && part('前爪').position.y<.07);
+  advance(14);
+  assert.ok(part('前爪').position.y>.115 && head.position.y>high-.016);
+});
+
+test('the feather can be picked up on the silk, but does not stand in for sleeping fur', () => {
+  const {scene,estate,update,pick} = visitXiaoju();
+  const feather = scene.getObjectByName('小橘 · 羽毛');
+  assert.ok(feather?.visible, 'no resting lure within reach');
+  const point = feather.getWorldPosition(new T.Vector3());
+  assert.ok(pick(point.clone())?.lure);
+  estate.act('nap');update(1);
+  assert.ok(!pick(point.clone()));
+});
+
+test('an idle kitten looks around and blinks without moving the paws; the eyes stay closed in a nap', () => {
+  const {cat,part,head,advance} = strokeRig();
+  cat.act('paw',{paw:-1});advance(150);
+  let minYaw=0,maxYaw=0,shut=0,partial=0;
+  const rest = part('前爪').position.clone();
+  for(let i=0;i<720;i++) {
+    advance(1);
+    minYaw=Math.min(minYaw,head.rotation.y);maxYaw=Math.max(maxYaw,head.rotation.y);
+    const opening=part('眼').scale.y;
+    if(opening<.1)shut++;
+    if(opening>.1&&opening<.9)partial++;
+  }
+  assert.ok(maxYaw-minYaw>.18, 'gaze stayed fixed');
+  assert.ok(shut>1 && shut<54 && partial>6, 'no brief, eased blink');
+  assert.ok(part('前爪').position.distanceTo(rest)<.005);
+  cat.act('nap');advance(90);
+  assert.ok(!part('眼').visible);
+  assert.ok(head.position.y<.242 && part('前爪').position.z>rest.z+.04);
+});
+
+test('Xiaoju swivels the eyes before the head catches up, and dilates the pupils to hunt', () => {
+  const {cat,part,head,advance} = strokeRig();
+  const eye = part('眼');
+  const idle = eye.rotation.y;
+  cat.act('play');cat.act('lure',{x:.27,y:.47});
+  advance(4);
+  assert.ok(eye.rotation.y > idle+.045, 'eyes locked to the head');
+  assert.ok(head.rotation.y < .38);
+  const pupil = part('瞳孔');
+  const wide = pupil.scale.x;
+  cat.act('wake');advance(70);
+  assert.ok(wide > pupil.scale.x+.06);
+});
+
+test('the cheek, front paws and belly meet the silk in a nap without burying the chin', () => {
+  const {cat,part,head,advance} = strokeRig();
+  cat.act('nap');advance(120);
+  const below = (mesh:any) => new T.Box3().setFromObject(mesh,true).min.y;
+  for(let i=0;i<10;i++) {
+    cat.root.updateMatrixWorld();
+    const chin = below(head);
+    assert.ok(chin>.023 && chin<.074, 'floating head or chin in the cushion');
+    for(const paw of [part('前爪'),part('左前爪')]) assert.ok(Math.abs(below(paw))<.02);
+    assert.ok(Math.abs(below(part('背')))<.025);
+    advance(14);
+  }
+});
+
 test('tapping a visible paw lifts that paw alone, then it comes back down on the cushion', () => {
   const { scene, estate, update, pick } = visitXiaoju();
   const paws = ['小橘 · 前爪','小橘 · 左前爪'].map(name => scene.getObjectByName(name));

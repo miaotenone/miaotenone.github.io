@@ -301,31 +301,72 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   const lookout=$('#lookout'),trace=$('#traceSky'),magnify=$('#magnify'),endWatch=$('#endWatch');
   const catTools=$('#catTools'),pet=$('#petCat'),tease=$('#teaseCat'),nap=$('#napCat');
   const sea=$('#sea');
+  const catHint=lookout.querySelector('span');
+  const greetings={wake:'小橘 · 摸脸 (C)、点爪、拖羽毛',cheek:'小橘蹭了蹭你的手',crown:'小橘低下头，眯起了眼',
+    back:'小橘弓起背迎着你的手',slow:'慢一点，给小橘缓一缓',purr:'小橘放松下来，踩起了奶',paw:'小橘和你碰了碰爪',
+    play:'拖动羽毛或用方向键，靠近前爪',catch:'抓住了！轻轻拉开羽毛',nap:'小橘睡着了 · 轻点叫醒'};
   let petMode,stroke;
+  function catFrame(mood){
+    const hint=greetings[mood];
+    if(hint&&hint!==catHint.textContent)catHint.textContent=hint;
+  }
   function endStroke(){
-    if(stroke!==undefined&&sea.hasPointerCapture(stroke))sea.releasePointerCapture(stroke);
+    if(stroke===undefined)return;
+    if(sea.hasPointerCapture(stroke))sea.releasePointerCapture(stroke);
     stroke=undefined;
+    driver.estate.act('release');
   }
   function greet(mode,point){
     endStroke();petMode=mode;driver.estate.act(mode,point);
     tease.setAttribute('aria-pressed',mode==='play');
     nap.textContent=mode==='nap'?'叫醒它':'打个盹';
-    lookout.querySelector('span').textContent={wake:'小橘 · 摸摸脸，点点前爪',pet:'小橘蹭了蹭你的手',paw:'小橘和你碰了碰爪',play:'拖动羽毛逗小橘',nap:'小橘睡着了'}[mode];
+    catFrame(driver.estate.act('mood'));
   }
-  pet.onclick=()=>greet('pet');
+  pet.onclick=()=>greet('stroke',{region:'crown'});
   tease.onclick=()=>greet(petMode==='play'?'wake':'play');
   nap.onclick=()=>greet(petMode==='nap'?'wake':'nap');
+  function catKey(e){
+    if(e.altKey||e.ctrlKey||e.metaKey||driver.state.paused)return;
+    if(e.code==='KeyC'){
+      e.preventDefault();
+      if(!e.repeat)greet('stroke',{region:'cheek'});
+      return;
+    }
+    if(!e.code.startsWith('Arrow'))return;
+    e.preventDefault();
+    const x=Number(e.code==='ArrowRight')-Number(e.code==='ArrowLeft');
+    const y=Number(e.code==='ArrowUp')-Number(e.code==='ArrowDown');
+    if(petMode==='play'){
+      endStroke();
+      driver.estate.act('steer',{x,y});
+    }else if(!e.repeat){
+      if(x)greet('paw',{paw:x});
+      else greet('stroke',{region:y>0?'crown':'back'});
+    }
+  }
+  const overSea=e=>document.elementFromPoint(e.clientX,e.clientY)===sea;
   function touchCat(e){
     if(catTools.hidden||!e.isPrimary)return;
-    const playing=petMode==='play',start=e.type==='pointerdown';
-    if(!playing&&(start?e.button!==0||stroke!==undefined:e.pointerId!==stroke||!(e.buttons&1)))return;
-    const point=driver.pointCat(e.clientX,e.clientY,playing);
-    if(!point)return;
-    if(playing)return driver.estate.act('lure',point);
-    if(!start)return driver.estate.act('pet',point);
-    if(point.paw&&petMode!=='nap')return greet('paw',point);
-    greet('pet',point);
-    stroke=e.pointerId;sea.setPointerCapture(stroke);
+    const start=e.type==='pointerdown';
+    if(start?e.button!==0||stroke!==undefined:e.pointerId!==stroke)return;
+    if(driver.state.paused||!(e.buttons&1)||!overSea(e))return endStroke();
+    const samples=!start&&e.getCoalescedEvents?.();
+    for(const sample of samples?.length?samples:[e]){
+      if(sample!==e&&!overSea(sample))return endStroke();
+      const point=driver.pointCat(sample.clientX,sample.clientY,petMode==='play');
+      if(!point||(!start&&point.lure)){
+        if(!start)driver.estate.act('release');
+        continue;
+      }
+      if(start){
+        if(point.paw&&petMode!=='nap')return greet('paw',point);
+        if(point.lure)greet('play');
+        else if(petMode!=='play')greet('pet',{...point,time:sample.timeStamp*.001});
+        stroke=e.pointerId;sea.setPointerCapture(stroke);
+      }
+      if(petMode==='play')driver.estate.act('lure',point.hand||point);
+      else if(!start)driver.estate.act('pet',{...point,time:sample.timeStamp*.001});
+    }
   }
   sea.addEventListener('pointerdown',touchCat,{signal});
   sea.addEventListener('pointermove',touchCat,{signal});
@@ -333,6 +374,9 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     sea.addEventListener(type,e=>{if(e.pointerId===stroke)endStroke()},{signal});
   }
   addEventListener('blur',endStroke,{signal});
+  document.addEventListener('visibilitychange',endStroke,{signal});
+  document.addEventListener('focusin',e=>{if(e.target.closest('dialog'))endStroke()},{signal});
+  sea.addEventListener('webglcontextlost',endStroke,{signal});
   function observe(kind){
     const stars=kind==='scope',cat=kind==='cat';
     let guide=false,zoom=false,preview=driver.estate.tide?.().mode??'live';
@@ -388,6 +432,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
     if(reader.open||!ready||body.classList.contains('crossing')||e.isComposing)return;
     if(!lookout.hidden){
       if(!e.repeat&&(e.code==='Escape'||e.code==='KeyE'))endWatch.click();
+      else if(!catTools.hidden)catKey(e);
       return;
     }
     if(friend.visible()){if(e.code==='Escape')friend.close();return}
@@ -415,7 +460,7 @@ async function startIsland({base,asset,icons,icon,recordDeck,islandData,signal,m
   const hud={notify,day:newHour,view:select,seal,used(){if(!$('#hints').classList.contains('used'))$('#hints').classList.add('used')},
     get reading(){return !writing.hidden||reader.open||friend.visible()||!!document.getElementById('riverside-reader')?.open},
     get canVisit(){return ready&&!hiding&&!body.classList.contains('crossing')},
-    visitCat(){observe('cat')},
+    visitCat(){observe('cat')},catFrame,
     changed(form){notify({car:'坐稳啦，出发！',fish:'在岸上散步',orca:'变成虎鲸啦！跳起来试试。'}[form])},
     shallows(){notify('再往岸上走两步，就能叫车啦。')},
     blocked(){notify('这里太挤了，换个宽敞的地方吧。')},
