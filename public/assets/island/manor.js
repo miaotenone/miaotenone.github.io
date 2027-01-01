@@ -970,6 +970,7 @@ function makeManor(T,estate,environment,print){
   }
   const easel=new T.MeshLambertMaterial();
   const vinyl=new T.Group(),arm=new T.Group();
+  const groove=new T.TorusGeometry(1,.005,3,64);
   vinyl.name='黑胶唱片';arm.name='唱臂';
   function turntable(x,z){
     // The platter and tonearm have independent pivots. The motor follows the
@@ -994,7 +995,6 @@ function makeManor(T,estate,environment,print){
     interior.add(vinyl,arm);
     parent=vinyl;
     put(disc,0x19181c,0,0,0,.687,.01,.687,0,0,0,glaze);
-    const groove=new T.TorusGeometry(1,.005,3,64);
     for(let i=0;i<29;i++){
       const r=.115+i*.0077;
       put(groove,i%5?0x35353b:0x101012,0,.005,0,r,r,r,half,0,0,glaze);
@@ -1219,7 +1219,9 @@ function makeManor(T,estate,environment,print){
     // reaches across several courts. Fit the sphere around the actual batch.
     batch.computeBoundingBox();
     batch.boundingSphere=batch.boundingBox.getBoundingSphere(new T.Sphere());
-    batch.castShadow=(mat===matte||mat.isMeshStandardMaterial||mat===leaves)&&g!==leaf;batch.receiveShadow=true;
+    // The disc already casts the silhouette of its fine groove rings.
+    batch.castShadow=(mat===matte||mat.isMeshStandardMaterial||mat===leaves)&&g!==leaf&&g!==groove;
+    batch.receiveShadow=true;
     group.add(batch);
     if(group===root&&coarse.has(g))detail.push([batch,g,coarse.get(g)]);
   }
