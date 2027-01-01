@@ -653,13 +653,15 @@ test('a drag sampled between frames or a wheel zoom interrupts a tap on Xiaoju',
   expect(errors).toEqual([]);
 });
 
-test('Xiaoju keeps leaning into a resting hand until contact breaks; arrow keys offer a paw', async ({page}) => {
+test('Xiaoju keeps leaning into a resting hand until contact breaks; keys offer a paw and a cheek nuzzle', async ({page}) => {
   await page.setViewportSize({width:860,height:530});
   const errors = await open(page,'walk&stop=hearth');
   await page.keyboard.press('e');
   await page.getByRole('button', {name:'陪小橘'}).click();
   const {x,y} = await catHead(page);
   const tools = await page.locator('#teaseCat').boundingBox();
+  const hint = page.locator('#lookout span').first();
+  expect.soft(await hint.innerText()).toMatch(/C.*脸|脸.*C/);
   const head = () => page.evaluate(() => (window as any).screenPosition('小橘 · 头')[0]);
   await page.mouse.move(x-44,y+8);
   await page.mouse.down();
@@ -685,6 +687,19 @@ test('Xiaoju keeps leaning into a resting hand until contact breaks; arrow keys 
   await page.mouse.up();
   await page.mouse.down();
   await expect.poll(head).toBeLessThan(-.03);
+  // The pointer can cross a control and return to the cheek in a single move.
+  await page.locator('#sea').evaluate((canvas, tool) => {
+    canvas.addEventListener('pointermove', event => {
+      const over = new PointerEvent('pointermove',{clientX:tool.x+10,clientY:tool.y+10});
+      Object.defineProperty(event,'getCoalescedEvents',{value:() => [over,event]});
+    },{once:true,capture:true});
+  },tool!);
+  await page.mouse.move(x-42,y+8);
+  await page.mouse.move(x-44,y+8);
+  await expect.poll(async () => Math.abs(await head())).toBeLessThan(.009);
+  await page.mouse.up();
+  await page.mouse.down();
+  await expect.poll(head).toBeLessThan(-.03);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.mouse.move(x+44,y+8);
   await page.mouse.up();
@@ -693,6 +708,10 @@ test('Xiaoju keeps leaning into a resting hand until contact breaks; arrow keys 
   const rest = await paw();
   await page.keyboard.press('ArrowRight');
   await expect.poll(paw).toBeGreaterThan(rest+.08);
+  await page.keyboard.press('c');
+  expect(await hint.innerText()).toContain('蹭');
+  await expect.poll(head,{intervals:[100]}).toBeGreaterThan(.02);
+  expect(await page.locator('#teaseCat').boundingBox()).toEqual(tools);
   expect(errors).toEqual([]);
 });
 
@@ -776,7 +795,15 @@ test.describe('touch in the study', () => {
     await expect(hint).toContainText('抓住');
     expect(await tease.boundingBox()).toEqual(tools);
     await session.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
-    for(let i=0;i<6;i++)await page.keyboard.press('ArrowLeft');
+    // The catch must release and the feather resume moving before any key can intervene.
+    await expect(hint).toContainText('方向键');
+    await expect.poll(async () => (await feather()).x).toBeLessThan(195);
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:284,y:318}]});
+    await expect.poll(async () => (await feather()).x).toBeGreaterThan(276);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await feather()).x).toBeGreaterThan(300);
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    for(let i=0;i<8;i++)await page.keyboard.press('ArrowLeft');
     await expect.poll(async () => (await feather()).x).toBeLessThan(142);
     await tease.tap();
     await expect(tease).toHaveAttribute('aria-pressed','false');

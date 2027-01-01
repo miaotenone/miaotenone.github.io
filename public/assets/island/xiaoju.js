@@ -339,6 +339,12 @@ function makeXiaoju(T){
     if(id==='lure'&&mode==='play'){
       target=point;return;
     }
+    if(id==='steer'&&mode==='play'){
+      // Start at the visible feather, then accumulate key presses between frames.
+      const {x,y}=target||toy.position;
+      target={x:clamp(x+.06*point.x,-.29,.29),y:clamp(y+.055*point.y,.105,.56)};
+      return;
+    }
     mode=id;elapsed=strike=swat=caught=cooldown=0;target=undefined;
     if(id==='pet')stroke(point);
     else {previous=undefined;alarm=travel=across=along=0}
