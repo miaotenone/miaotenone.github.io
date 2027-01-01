@@ -125,7 +125,7 @@ dialog:has(.print){width:min(880px,calc(100% - 32px))}.skyglass{border-radius:50
   .prints{gap:11px}.prints button{font-size:12px}.chart button{font-size:11px;padding:7px 9px}.chart button svg{display:none}
   #paper .links small{font-size:11px}.links{row-gap:7px}#paper .links .primary{margin-left:auto}
 }
-@media(max-width:510px),(max-width:740px) and (orientation:landscape),(min-width:741px) and (max-width:835px){#shelf button svg{display:none}}
+@media(max-width:510px),(max-width:740px) and (orientation:landscape),(740px < width <= 835px){#shelf button svg{display:none}}
 @media(max-width:510px){.inside #radio:has(#queue[hidden]) .sleeve{padding:4px 4px 8px}}
 @media(max-width:430px){.inside #pins button,.still.inside #pins button{padding:0 8px;gap:3px}.inside #pins button span{font-size:11px}}
 @media(max-width:369px){.inside #pins button svg{display:none}.inside #pins button,.still.inside #pins button{padding:0 10px}}

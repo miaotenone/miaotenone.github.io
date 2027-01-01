@@ -66,7 +66,7 @@ body:not(.inside):not(.still) #hud #door[hidden]+#letter[hidden]{display:inline-
   #hud #radio:has(#queue[hidden]) .sleeve{padding:6px 10px 6px 7px;gap:11px}
 }
 /* Centre the links in the gap between the wider forecast and the tools. */
-@media(min-width:741px) and (max-width:1240px){#head{left:calc(50% + 88px)}}
+@media(740px < width <= 1240px){#head{left:calc(50% + 88px)}}
 @media(max-width:1040px){
   #hud .river-seal{width:34px;height:41px}#clock strong{font-size:18px}#clock strong span{font-size:16px}
   #hud #shelf button{padding:0 11px}
