@@ -171,7 +171,7 @@ function islandPortrait(T,id,loadMonument){
   }
   batches.clear();
   const animate=k.farmUpdate;
-  function update(t,n=0,distance){time.value=t;night.value=n;animate?.(t);k.focus?.(distance)}
+  function update(t,n=0,distance,inFrame){time.value=t;night.value=n;animate?.(t);k.focus?.(distance,inFrame)}
   return {root,solid,update,ready,floor:k.floor,elevation:k.elevation};
 }
 

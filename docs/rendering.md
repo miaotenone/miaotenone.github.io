@@ -4,7 +4,7 @@
 
 进入探索时并行加载角色模型、Meshopt 解码器和场景脚本。首次到访从大鱼之家南门出发；回访时按上次停留位置构图，链接指定的目的地优先。小院、海岸和四景共用场景、日光和相机。进入时就创建四处景观的完整轮廓，并同时请求橘子洲头的高精度雕塑。书籍正文仍在打开阅读器时加载。
 
-`coast.js` 以米为单位描述 D 形海岸、山体、环岛公路与支路。公路全长约 4.66 公里。树木按 96 米方格组织，在晴天雾线以外预留 32 米。`estate.js` 使用小院局部坐标，向东为 X 正方向、向南为 Z 正方向。`estate-world.js` 负责与全岛坐标换算。地图、车道、落脚高度、庭院水面边界和雷达共用地形数据，`estate-rides.js` 单独约束自行车和小舟可达区域。
+`coast.js` 以米为单位描述 D 形海岸、山体、环岛公路与支路。公路全长约 4.66 公里。树木按 96 米方格组织，在晴天雾线以外预留 32 米。小院、四景和林地还会按镜头实际视野保留斜向远景，避免宽屏边缘突然变空。`estate.js` 使用小院局部坐标，向东为 X 正方向、向南为 Z 正方向。`estate-world.js` 负责与全岛坐标换算。地图、车道、落脚高度、庭院水面边界和雷达共用地形数据，`estate-rides.js` 单独约束自行车和小舟可达区域。
 
 ## 画质
 
@@ -18,7 +18,7 @@
 
 橘子洲头的《毛泽东青年艺术雕塑》（黎明、胡建国）使用 `orange-isle.glb`。雕塑和基座合计东西长 83 米、南北宽 41 米、高 32 米，朝向东南，尺寸参考[岳麓山风景名胜区管理局的介绍](http://www.yuelu.gov.cn/zjxq/xqsj/202506/t20250630_11901612.html)。雕塑按地上高度等比缩放，基座外沿与步行、行车和停车共用同一条轮廓。造型依据实景照片近似还原，并非现场扫描。
 
-纹理改编自 Huangdan2060 的[正面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110303.jpg)和[侧面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110306.jpg)照片，经过裁剪、投影、混合和调色，按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 署名。场景从远处到近处都使用同一张精细网格。若下载较慢，先显示同一位置、朝向和高度的简化模型。镜头进入雕塑周围 480 米内后，即使下载完成也会等到镜头离开才替换，避免取景时突然变化。[素材署名与许可](../public/assets/island/orange-isle-LICENSE.txt)
+纹理改编自 Huangdan2060 的[正面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110303.jpg)和[侧面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110306.jpg)照片，经过裁剪、投影、混合和调色，按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 署名。场景从远处到近处都使用同一张精细网格。若下载较慢，先显示同一位置、朝向和高度的简化模型。下载完成时，若镜头距雕塑不足 480 米或仍能拍到橘子洲头，须等到远离且移出画面后才替换，避免取景时突然变化。[素材署名与许可](../public/assets/island/orange-isle-LICENSE.txt)
 
 - 橘子洲头、红河哈尼梯田、故居和延安宝塔是按实景特征建模的四处观景地，采用同一米制比例。它们在岛上的相对位置为游览设计。
 - 大鱼之家由三栋徽派房屋围合。南门、廊道、书桌、床榻、画案和茶室都在连续的步行场景内。

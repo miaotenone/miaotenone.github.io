@@ -212,9 +212,9 @@ async function orangeGrove(T,k,loadMonument){
   }
   if(!loadMonument)return;
   let watching=false,upgrade;
-  k.focus=distance=>{
+  k.focus=(distance,inFrame)=>{
     // A 43 m shoulder can still be in front of the 430 m fog limit.
-    watching=distance<480;
+    watching=distance<480||inFrame;
     if(!watching&&upgrade)upgrade();
   };
   let model;

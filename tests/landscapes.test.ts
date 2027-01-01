@@ -89,6 +89,8 @@ test('Orange Isle: the 32 m carving stays in place through a late upgrade and an
   assert.equal(statue.geometry===original,true,'do not change silhouette in front of a visitor');
   site.update(14,0,380);
   assert.equal(statue.geometry===original,true,'still inside the clear weather horizon');
+  site.update(14.5,0,570,true);
+  assert.equal(statue.geometry===original,true,'still in the periphery of a wide lens');
   site.update(15,0,490);
   site.root.updateMatrixWorld(true);
   assert.equal(statue.geometry,geo);

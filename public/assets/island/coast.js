@@ -433,7 +433,7 @@ const islandCoast=(()=>{
 
     // Each square has its own seed. Trading a row of squares at the fog edge
     // keeps the memory budget independent of the length of the drive.
-    const size=96,groves=new Map(),seeds=new Map();
+    const size=96,groves=[],seeds=new Map();
     const broad=[0x506c47,0x70834b,0x375e49,0x819057,0x597b51,0xab8146];
     function crown(batch,x,z,y,r,h,tint){
       const angle=rand()*PI;
@@ -543,18 +543,25 @@ const islandCoast=(()=>{
       const tree=bake(grove,'Grove',foliage);tree.castShadow=tree.receiveShadow=true;
       return tree;
     }
-    group.populate=(x,z,far=70)=>{
+    // Only occupied cells need a visibility check. Allow for crowns crossing
+    // cell edges, from the beach up to the tallest wooded crest.
+    for(let a=-9;a<=8;a++)for(let b=-10;b<=9;b++){
+      if(!seeds.has(cell(a,b))&&!grasses.has(cell(a,b)))continue;
+      const bounds=new T.Box3(new T.Vector3(a*size-32,-1,b*size-32),
+        new T.Vector3((a+1)*size+32,135,(b+1)*size+32));
+      groves.push({a,b,bounds,tree:null});
+    }
+    group.populate=(x,z,far=70,frustum)=>{
       const radius=far+32;
       const left=floor((x-radius)/size),right=floor((x+radius)/size);
       const top=floor((z-radius)/size),bottom=floor((z+radius)/size);
-      for(const [id,{a,b,tree}] of groves){
-        if(a>=left&&a<=right&&b>=top&&b<=bottom)continue;
-        if(tree){group.remove(tree);tree.geometry.dispose()}
-        groves.delete(id);
-      }
-      for(let a=left;a<=right;a++)for(let b=top;b<=bottom;b++){
-        const id=cell(a,b);
-        if(!groves.has(id))groves.set(id,{a,b,tree:plant(a,b)});
+      for(const plot of groves){
+        const {a,b,bounds,tree}=plot;
+        if(a>=left&&a<=right&&b>=top&&b<=bottom||frustum?.intersectsBox(bounds)){
+          if(!tree)plot.tree=plant(a,b);
+        }else if(tree){
+          group.remove(tree);tree.geometry.dispose();plot.tree=null;
+        }
       }
     };
     return group;

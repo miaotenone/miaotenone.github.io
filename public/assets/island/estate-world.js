@@ -4,6 +4,7 @@ function estateWorld(T,scene,environment){
   const {origin,stops,contains,room,floor,furniture,buildings,gateZ,opening,lintel,walls,posts}=islandEstate;
   const {abs,hypot,min,max,PI}=Math;
   const court=new T.Group();court.position.x=origin;
+  const courtBounds=new T.Sphere(court.position,85);
   const coast=islandCoast.build(T);
   scene.add(court,coast);
   let house,rides,open=false,angle=0;
@@ -30,11 +31,11 @@ function estateWorld(T,scene,environment){
     }
     house=manor;
   }
-  function update(s,eye,dt,clock=s.t){
+  function update(s,eye,dt,clock=s.t,frustum){
     const x=s.x-origin,z=s.z;
-    coast.populate(eye.x,eye.z,scene.fog?.far);
+    coast.populate(eye.x,eye.z,scene.fog?.far,frustum);
     // Cull only after the farthest edge of the garden is lost in fog.
-    court.visible=hypot(eye.x-origin,eye.z)<=max(380,scene.fog?.far??0)+70;
+    court.visible=hypot(eye.x-origin,eye.z)<=max(380,scene.fog?.far??0)+courtBounds.radius||frustum.intersectsSphere(courtBounds);
     if(!court.visible)return;
     build();
     if(!rides){rides=estateRides.build(T);court.add(rides.root)}

@@ -13,15 +13,19 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
   const {bounds,land,beach}=islandCoast;
   const allowed=(x,z,waterline=sea.position.y)=>land(x,z)||beach(x,z)>=waterline;
   scene.add(van.root);
-  // Terrain and silhouettes exist before the first frame. Only skip updates
-  // once even the nearest edge of a site is beyond the clear-weather horizon.
+  // Three's fog uses view depth, not radial distance. The corners of a wide
+  // lens can see beyond the all-direction buffer. Keep the full projection
+  // here, including the extra depth that printLight trims before drawing.
+  const frustum=new T.Frustum(),projection=new T.Matrix4();
   function surroundings(eye,dt){
     const {x,z}=eye.position,t=light.uniforms.seconds.value;
-    estate.update(state,eye.position,dt,t);
-    for(const {root,update,radius} of portraits){
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
+    estate.update(state,eye.position,dt,t,frustum);
+    for(const {root,update,bounds} of portraits){
       const distance=hypot(x-root.position.x,z-root.position.z);
-      root.visible=distance<scene.fog.far+radius+35;
-      if(root.visible||root.name==='orange')update(t,state.night,distance);
+      const inFrame=frustum.intersectsSphere(bounds);
+      root.visible=distance<scene.fog.far+bounds.radius||inFrame;
+      if(root.visible||root.name==='orange')update(t,state.night,distance,inFrame);
     }
     islandCoast.breeze(t,light.uniforms);
   }
@@ -725,7 +729,7 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     root.traverse(cutaway);
     portrait.ready?.then(()=>{if(!signal.aborted)root.traverse(cutaway)});
     for(const [x,z,r] of portrait.solid)solid.push([site.x+x,site.z+z,r]);
-    return {...portrait,radius:hypot(site.rx,site.rz)};
+    return {...portrait,bounds:new T.Sphere(root.position,hypot(site.rx,site.rz)+35)};
   });
   indexSolids(solid);
   const raised=portraits.filter(site=>site.floor);

@@ -397,6 +397,45 @@ test('approaching from 185 metres submits the same pagoda geometry as the close-
   expect(downloads).toEqual([]);
 });
 
+test('a wide lens retains the house, sculpture and trees at the oblique fog boundary',async({page})=>{
+  await page.setViewportSize({width:980,height:420});
+  const views=await page.evaluate(async()=>{
+    const {trip,world,eye,THREE}=window as any;
+    const draw=async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame)};
+    trip.weather('clear');trip.setMode('first');
+    await draw();
+    eye.rotation.set(0,35*Math.PI/180,0,'YXZ');
+    trip.setMode('photo');
+    const stone=world.getObjectByName('青年毛泽东艺术雕塑'),garden=world.getObjectByName('大鱼之家');
+    let rendered=false;
+    const count=(_:any,scene:any,camera:any)=>{if(camera===eye)rendered=true};
+    stone.onAfterRender=count;
+    const views=[];
+    for(const d of [570,545]){
+      eye.position.set(145+d,16,-645);rendered=false;
+      await draw();
+      const point=new THREE.Vector3(145,16,-645);
+      const trees:any[]=[];
+      world.traverseVisible((o:any)=>{if(o.name==='Grove')trees.push(o)});
+      const ray=new THREE.Raycaster(new THREE.Vector3(72.446,20,-657.287),new THREE.Vector3(0,-1,0));
+      views.push({rendered,trees:ray.intersectObjects(trees).length,x:point.clone().project(eye).x,
+        depth:-point.applyMatrix4(eye.matrixWorldInverse).z});
+    }
+    stone.onAfterRender=()=>{};
+    garden.traverse((m:any)=>{if(m.isMesh)m.onAfterRender=count});
+    eye.position.set(-100,6,0);rendered=false;
+    await draw();
+    return {views,home:rendered};
+  });
+  for(const view of views.views){
+    expect(Math.abs(view.x)).toBeLessThan(1);
+    expect(view.depth).toBeLessThan(340);
+    expect.soft(view.rendered,'sculpture').toBe(true);
+    expect.soft(view.trees,'pine west of the sculpture').toBeGreaterThan(0);
+  }
+  expect(views.home,'garden').toBe(true);
+});
+
 test('the garden roofs reach the clear-weather lens before 350 metres',async ({page})=>{
   const horizon=await page.evaluate(async()=>{
     const {trip,world,eye}=window as any;
