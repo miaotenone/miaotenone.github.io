@@ -1,6 +1,6 @@
 // Live weather and tide reference for the island.
-// Weather and solar reference: Changsha (28.23 N, 112.94 E, UTC+8).
-// Sea tide reference: Sanya (18.25 N, 109.51 E, UTC+8).
+// Weather and solar reference: 28.23 N, 112.94 E, UTC+8.
+// Sea tide reference: 18.25 N, 109.51 E, UTC+8.
 // Open-Meteo needs no key. If either request fails, a deterministic local
 // solar and harmonic tide model keeps the island working offline.
 function islandEnvironment(options={}){
@@ -192,7 +192,7 @@ function islandEnvironment(options={}){
         }
       }
     }
-    // Deterministic Sanya harmonic estimate (semidiurnal + diurnal tide).
+    // Deterministic harmonic estimate (semidiurnal + diurnal tide).
     const hUTC=ms/3600000;
     const tide=0.35+.52*sin(2*PI*(hUTC-4.2)/12.42)+.18*sin(2*PI*(hUTC-8)/24);
     const slope=cos(2*PI*(hUTC-4.2)/12.42)*.52*2*PI/12.42+cos(2*PI*(hUTC-8)/24)*.18*2*PI/24;
