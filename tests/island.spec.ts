@@ -73,6 +73,34 @@ test('island cards and search show editorial markup literally', async ({ page })
   expect(titles).toEqual([literal, literal, literal]);
 });
 
+test('Enter goes to the activity before incidental mentions in the guide', async ({ page }) => {
+  await page.goto('./island/?walk');
+  await expect(page.locator('body')).not.toHaveClass(/loading|still/, { timeout: 90_000 });
+  const search = page.getByRole('searchbox');
+  const places = [['小橘', '主书房'], ['倒茶', '临水茶室'], ['桂林山水', '海边'], ['地点 手冲咖啡', '临水茶室']];
+  for (const [query, place] of places) {
+    await page.keyboard.press('/');
+    await search.fill(query);
+    await search.press('Enter');
+    await expect(page.locator('#location')).toHaveText(place);
+    await expect(page.locator('body')).not.toHaveClass(/crossing/);
+  }
+});
+
+test('a guide match reads as a short preview and still opens the full article', async ({ page }) => {
+  await page.goto('./island/?still');
+  await expect(page.locator('#plate')).toBeVisible();
+  await page.locator('#search').dispatchEvent('click');
+  await page.getByRole('searchbox').fill('倒茶');
+  const title = publishedPost('island-guide').title;
+  const guide = page.getByRole('button').filter({ hasText: title });
+  await expect(guide).toHaveAccessibleName(/倒茶/);
+  await expect(guide).toHaveAccessibleName(/^.{1,160}$/u, { timeout: 3000 });
+  await guide.click();
+  await expect(page.locator('#paper h1')).toHaveText(title);
+  await expect(page.locator('#paper')).toContainText('闷蒸');
+});
+
 test('without WebGL2 the island offers static scenes, reading and a way home', async ({ page, baseURL }) => {
   await page.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext;

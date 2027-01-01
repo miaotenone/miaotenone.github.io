@@ -33,7 +33,7 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,sign
     };
     const items=[
       {title:'毛泽东选集 · 四卷全文',cover:'visit-library',kind:'读书',fields:['毛选、159 篇、书签、续读'],go(){reader.close();openBooks()}},
-      ...entries.map(({cover,title,body,summary,category,date,tags=[],id})=>({title,cover,kind:category==='文档'?'文档':'文章',fields:[category,...tags,date,summary,body],go:()=>read(id)})),
+      ...entries.map(({cover,title,body,summary,category,date,tags=[],id})=>({title,cover,kind:category==='文档'?'文档':'文章',fields:[category,...tags,date,summary],body,go:()=>read(id)})),
       ...projects.map(({cover,title,summary,tag,postId})=>({cover,title,kind:'项目',fields:[tag,summary],go:()=>read(postId)})),
       ...prints.map(({cover,title,place,time},i)=>({cover,title,kind:'相册',fields:[place,time],go:()=>photo(i)})),
       ...Object.entries(stops).map(([id,title])=>({title,cover:covers[id]||'visit-'+id,kind:'地点',fields:[features[id]||'地图','直达'],go(){reader.close();visit(id)}}))
@@ -50,17 +50,27 @@ function islandDays({paper,reader,show,read,icon,visit,openBooks,islandData,sign
     }
     function update(){
       const terms=norm(input.value.trim()).split(/\s+/);
-      rows=items.filter(({kind,title,fields})=>{
-        const hay=norm([kind,title,...fields].join(' '));return terms.every(t=>hay.includes(t));
-      }).sort((a,b)=>Number(norm(b.title).includes(terms[0]))-Number(norm(a.title).includes(terms[0])));
+      // Enter opens the first result. Prefer a named activity to a passing
+      // mention in the guide, keeping the full text searchable below it.
+      const matches=text=>terms.every(t=>text.includes(t)),mentions=[];
+      rows=[];
+      for(const item of items){
+        const meta=norm([item.kind,item.title,...item.fields].join(' '));
+        if(matches(meta))rows.push(item);
+        else if(item.body&&matches(meta+' '+norm(item.body)))mentions.push(item);
+      }
+      rows.sort((a,b)=>Number(norm(b.title).includes(terms[0]))-Number(norm(a.title).includes(terms[0])));
+      rows.push(...mentions);
       active=-1;list.replaceChildren();list.scrollTop=0;
       status.textContent=!terms[0]?'全部内容':rows.length?`找到 ${rows.length} 条结果`:'没有找到，试试「海」或「摄影」。';
-      for(const {title,cover,kind,fields,go} of rows){
+      for(const {title,cover,kind,fields,body,go} of rows){
         const button=document.createElement('button');button.className='mail';button.onclick=go;
-        const detail=fields.find(s=>s&&terms.some(t=>norm(s).includes(t)))||fields[0];
+        const detail=[...fields,body].find(s=>s&&terms.some(t=>norm(s).includes(t)))||fields[0];
         const at=Math.max(0,norm(detail).indexOf(terms.find(t=>norm(detail).includes(t))||'')-10);
+        // CSS ellipsis alone still leaves the whole article in the button name.
+        const preview=detail.slice(at).replace(/^(.{96}).+$/su,'$1…');
         button.innerHTML=`<img loading="lazy" alt="" src="${escape(coverUrl(cover))}"><span>${escape(title)}<small></small></span>${icon('chevron-right',15)}`;
-        button.querySelector('small').textContent=`${kind} · ${at?'…':''}${detail.slice(at)}`;
+        button.querySelector('small').textContent=`${kind} · ${at?'…':''}${preview}`;
         list.append(button);
       }
     }

@@ -111,7 +111,8 @@ test('search finds the coffee table; keyboard pours need aim, a hold and a fresh
   await expect(page.locator('body')).not.toHaveClass(/loading/, { timeout: 90000 });
   await page.keyboard.press('/');
   await page.getByRole('searchbox').fill('地点 手冲咖啡');
-  await page.getByRole('button', { name: /临水茶室/ }).click({ timeout: 10000 });
+  await page.getByRole('button', { name: /^临水茶室\s+地点/ }).click({ timeout: 10000 });
+  await expect(page.locator('#location')).toHaveText('临水茶室');
   await expect(page.locator('#letter')).toContainText('咖啡');
   await page.keyboard.press('e');
   const coffee = page.getByRole('button', { name: '手冲咖啡' });
