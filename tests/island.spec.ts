@@ -142,6 +142,28 @@ test('invalid walker falls back with time, rooms, companion and album available'
   await expect(page.locator('#riverside-reader')).toBeVisible();
 });
 
+test('the live forecast and time stay readable beside the navigation at the terraces', async ({ page }) => {
+  await page.route('https://api.open-meteo.com/**', route => route.fulfill({
+    json: { current: { weather_code: 1, cloud_cover: 20, temperature_2m: -10 } },
+  }));
+  await page.goto('./island/?walk&stop=terraces');
+  await expect(page.locator('#location')).toHaveText('红河哈尼梯田', { timeout: 90_000 });
+  await expect(page.locator('#climate')).toContainText('晴间多云 -10°C · 实时');
+  for (const width of [320, 390, 768, 980, 1080, 1280]) {
+    await page.setViewportSize({ width, height: width < 500 ? 800 : 620 });
+    const covered = await page.evaluate(() => {
+      const bounds = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const controls = ['#shelf', '#tools', '#foot'].map(bounds);
+      return ['#hour', '#location', '#climate'].filter(selector => {
+        const { left, right, top, bottom, width } = bounds(selector);
+        return !width || left < 0 || right > innerWidth || controls.some(b =>
+          left < b.right && b.left < right && top < b.bottom && b.top < bottom);
+      });
+    });
+    expect.soft(covered, `covered by controls at ${width}px`).toEqual([]);
+  }
+});
+
 test('the courtyard prepares all four landscapes with the walker and defers the books', async ({ page }) => {
   test.setTimeout(120_000);
   const requests: string[] = [];

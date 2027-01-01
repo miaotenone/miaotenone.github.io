@@ -14,10 +14,11 @@
 #hud #clock{padding:7px 15px 7px 9px;gap:11px}
 #clock strong{font:600 21px/1.14 Georgia,serif;letter-spacing:.01em}
 #clock strong span{font:700 18px/1.25 var(--song);letter-spacing:.09em;vertical-align:1px}
-#clock .line{margin-top:5px;color:#fff6de}
-#clock #location{border-color:#fff1c74d}#hour{color:#f4d59d}
+#clock .line{justify-content:space-between;gap:9px;color:#fff6de}
+#clock .line+.line{margin-top:5px}#hour{color:#f4d59d}
 /* Keep the clock frame and its blurred backdrop stable across place changes. */
-#clock #location{min-width:calc(4em + 10px);text-align:center;will-change:transform}
+#clock #location{min-width:4em;text-align:right;will-change:transform}
+#clock #climate{border-color:#fff1c74d;opacity:.9}
 #hud :is(#clock #hour svg,.dial svg,#shelf svg,#swim svg,#floor svg){color:var(--brocade)}
 #times{border-radius:var(--cut);padding:5px;background:var(--rice);border:1px solid #ac845a6e}
 #times button{border-radius:5px}#times [aria-pressed=true]{background:var(--lacquer)}
@@ -64,6 +65,8 @@ body:not(.inside):not(.still) #hud #door[hidden]+#letter[hidden]{display:inline-
   #hud #radio:has(#queue[hidden]) #unfold strong{min-width:70px}
   #hud #radio:has(#queue[hidden]) .sleeve{padding:6px 10px 6px 7px;gap:11px}
 }
+/* Centre the links in the gap between the wider forecast and the tools. */
+@media(min-width:741px) and (max-width:1240px){#head{left:calc(50% + 88px)}}
 @media(max-width:1040px){
   #hud .river-seal{width:34px;height:41px}#clock strong{font-size:18px}#clock strong span{font-size:16px}
   #hud #shelf button{padding:0 11px}
@@ -73,7 +76,7 @@ body:not(.inside):not(.still) #hud #door[hidden]+#letter[hidden]{display:inline-
   #hud .nearby{left:calc(var(--pad) + 296px);translate:0}
 }
 @media(max-width:740px){
-  #hud{--cut:7px}#hud #clock{padding:6px 9px}#hud #clock strong{font-size:17px}#hud #clock strong span{font-size:15px;letter-spacing:.035em}#clock .line{margin-top:3px;gap:3px}
+  #hud{--cut:7px}#hud #clock{padding:6px 9px}#hud #clock strong{font-size:17px}#hud #clock strong span{font-size:15px;letter-spacing:.035em}#clock .line{gap:3px}#clock .line+.line{margin-top:3px}
   #hud #shelf button{font-size:13px;letter-spacing:.02em;padding:0 7px}#hud .dial{top:calc(var(--edge) + 55px)}#hud #head{top:calc(var(--edge) + 55px)}
   #hud .nearby{left:var(--pad);bottom:calc(var(--bottom) + 58px);gap:6px}
   #hud .nearby button{font-size:13px;min-height:40px;padding:8px 12px;letter-spacing:.03em}
@@ -92,6 +95,10 @@ body:not(.inside):not(.still) #hud #door[hidden]+#letter[hidden]{display:inline-
 @media(max-width:385px){
   #hud #clock{padding:7px}#hud #clock strong span{font-size:14px}#hud #shelf button{font-size:12px;padding:0 5px}
   #hud #shelf{padding:0 2px}#hud #rides button{padding:0 8px}
+}
+@media(max-width:350px){
+  #hud #clock{padding-inline:5px}#hud #clock strong span{font-size:12px;letter-spacing:0}
+  #hour>svg:first-child{display:none}#clock #climate{margin:0;padding-left:4px}
 }
 @media(max-height:500px) and (orientation:landscape){
   #hud #hints{display:none}#hud .nearby{bottom:calc(var(--bottom) + 56px);left:var(--pad);translate:0}

@@ -14,7 +14,7 @@ body:not(.loading) #splash{pointer-events:none;opacity:0}body:not(.loading) #spl
 #corner{position:absolute;left:var(--pad);top:var(--edge);filter:drop-shadow(0 2px 4px #0e151333)}
 #clock{text-align:left;gap:10px;white-space:nowrap;color:var(--ink);padding:5px 15px 5px 6px;border-radius:18px;background:var(--glass);border:var(--rim);box-shadow:0 3px 12px #0e15132e;backdrop-filter:blur(14px)}#clock>svg{transform:rotate(-8deg);color:var(--post)}#clock strong{font-size:28px;letter-spacing:-.04em;display:block;line-height:1.15;font-weight:800}
 #clock strong span{font-size:.77em;letter-spacing:.07em;vertical-align:2px}
-.line,#hour{display:flex;align-items:center;font-size:12px;gap:5px;font-variant-numeric:tabular-nums}.line{margin-top:6px}.line #location{padding-right:9px;margin-right:3px;border-right:1px solid #3d40365c}.line #climate{padding-left:8px;margin-left:3px;border-left:1px solid #3d40365c;font-size:11px;white-space:nowrap;opacity:.72}.line #climate:empty{display:none}#hour>svg:first-child{color:var(--post)}#hour small{font-size:11px}#hour>svg:last-child{opacity:.9}
+.line,#hour{display:flex;align-items:center;font-size:12px;gap:5px;font-variant-numeric:tabular-nums}.line #climate{padding-left:8px;margin-left:3px;border-left:1px solid #3d40365c;font-size:11px;white-space:nowrap}.line #climate:empty{display:none}#hour>svg:first-child{color:var(--post)}#hour small{font-size:11px}#hour>svg:last-child{opacity:.9}
 #times{position:absolute;top:calc(100% + 13px);padding:6px;width:152px;border-radius:16px;color:var(--ink);background:var(--paper);box-shadow:0 5px 25px #0000002e;z-index:2}
 #times button{padding:0 10px;justify-content:flex-start;gap:10px;width:100%;min-height:41px;font-size:13px;font-weight:700;border-radius:10px}#times small{margin-left:auto;font-size:12px;font-weight:500;opacity:.72}#times [aria-pressed=true]{background:var(--sea);color:var(--paper)}
 #corner:has(#times:not([hidden])){z-index:5}
@@ -113,7 +113,7 @@ dialog:has(.print){width:min(880px,calc(100% - 32px))}.skyglass{border-radius:50
 @media(min-width:741px) and (orientation:portrait){.inside #pins{position:absolute;display:flex;left:50%;translate:-50%;bottom:calc(var(--bottom) + 61px);gap:7px}.inside #pins button{display:flex;position:static;translate:0 0;height:43px}}
 @media(pointer:coarse),(max-width:740px){#door kbd{display:none}#door svg{display:block}#door{padding:9px 13px}}
 @media(max-width:740px){
-  :root{--pad:clamp(12px,3.6vw,18px)}#hud{--unit:clamp(31px,9vw,39px);--edge:max(env(safe-area-inset-top),14px)}#clock strong{font-size:21px}#clock{padding:4px 12px 4px 5px;border-radius:15px}#clock strong span{vertical-align:1px;letter-spacing:.02em}.line,#hour{font-size:11px}.line{margin-top:4px}.line #location{padding-right:6px;margin-right:0}
+  :root{--pad:clamp(12px,3.6vw,18px)}#hud{--unit:clamp(31px,9vw,39px);--edge:max(env(safe-area-inset-top),14px)}#clock strong{font-size:21px}#clock{padding:4px 12px 4px 5px;border-radius:15px}#clock strong span{vertical-align:1px;letter-spacing:.02em}.line,#hour{font-size:11px}
   #head{left:auto;right:var(--pad);top:calc(var(--edge) + 52px);translate:0}#shelf{gap:4px}#shelf button{padding:0 6px;font-size:13px;letter-spacing:.01em;height:36px}
   .dial,#floor{top:calc(var(--edge) + 52px);height:36px;font-size:12px}#floor{padding:0 11px}.dial span{min-width:49px;gap:4px;font-size:12px}.dial button{width:30px;height:32px}.tools>button svg{width:18px;height:18px}
   #jump{bottom:var(--bottom)}#delivery{top:unset;bottom:calc(var(--bottom) + 56px)}#radio{top:34%}#radio:has(#queue[hidden]) .sleeve{flex-direction:column;padding:4px 4px 8px}
@@ -125,10 +125,11 @@ dialog:has(.print){width:min(880px,calc(100% - 32px))}.skyglass{border-radius:50
   .prints{gap:11px}.prints button{font-size:12px}.chart button{font-size:11px;padding:7px 9px}.chart button svg{display:none}
   #paper .links small{font-size:11px}.links{row-gap:7px}#paper .links .primary{margin-left:auto}
 }
-@media(max-width:510px),(max-width:740px) and (orientation:landscape){#shelf button svg{display:none}}
+@media(max-width:510px),(max-width:740px) and (orientation:landscape),(min-width:741px) and (max-width:835px){#shelf button svg{display:none}}
 @media(max-width:510px){.inside #radio:has(#queue[hidden]) .sleeve{padding:4px 4px 8px}}
 @media(max-width:430px){.inside #pins button,.still.inside #pins button{padding:0 8px;gap:3px}.inside #pins button span{font-size:11px}}
-@media(max-width:369px){.inside #pins button svg{display:none}.inside #pins button,.still.inside #pins button{padding:0 10px}#hour small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media(max-width:369px){.inside #pins button svg{display:none}.inside #pins button,.still.inside #pins button{padding:0 10px}}
+@media(max-width:430px){#hour small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @media(max-width:385px){#clock strong{font-size:19px}#shelf button{padding:0 5px}#shelf{gap:1px}.chart button{font-size:10px;padding:7px 5px}#pins button,#pins button.away,.still #pins button{padding:0 7px;gap:2px}}
 @media(max-width:345px){#pins button svg{width:14px}.dial span svg{display:none}.dial span{min-width:34px}#rides button{padding:0 9px}#rides button svg{width:15px}}
 @media(max-height:480px){#hud{--edge:max(9px,env(safe-area-inset-top))}#radio{top:55%}#tour{bottom:calc(var(--bottom) + 50px)}#delivery{bottom:var(--bottom);top:unset}}
