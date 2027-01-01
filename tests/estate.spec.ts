@@ -9,18 +9,22 @@ test.beforeEach(async ({ page }) => {
   await stubLiveEnvironment(page);
 });
 
-test('walk from home through the south gate, over the bridge and into the study', async ({ page }) => {
-  test.setTimeout(180000);
+test('walk from home through the south gate and courtyard into the study', async ({ page }) => {
+  // A full walk needs at least 81 rendered frames: 29 m at 5 m/s, with
+  // simulation steps capped at 72 ms. Share the slow test's wall-clock budget.
+  test.slow();
+  const alongRoute = expect.configure({ timeout: test.info().timeout });
   await page.goto('./island/?walk');
   await expect(page.locator('body')).not.toHaveClass(/loading|still/, { timeout: 90000 });
   await page.keyboard.down('Shift');
   await page.keyboard.down('w');
   try {
-    await expect(page.locator('#door')).toBeVisible({ timeout: 30000 });
+    await alongRoute(page.locator('#door')).toBeVisible();
     await expect(page.locator('#door')).toContainText('开门');
     await page.keyboard.press('f');
-    await expect(page.locator('#location')).toHaveText('月沼庭院', { timeout: 30000 });
-    await expect(page.locator('#location')).toHaveText('主书房', { timeout: 75000 });
+    await expect(page.locator('#door')).toContainText('关门');
+    await alongRoute(page.locator('#location')).toHaveText('月沼庭院');
+    await alongRoute(page.locator('#location')).toHaveText('主书房');
   } finally {
     await page.keyboard.up('w');
     await page.keyboard.up('Shift');
