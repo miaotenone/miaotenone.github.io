@@ -131,7 +131,7 @@ dialog:has(#paper .life-tea) {
 .life-tea header { border: 0; margin-bottom: 10px; padding-right: 46px; }
 .life-choice { margin-left: auto; gap: 2px; }
 .life-choice button { border-radius: 4px; letter-spacing: .06em; }
-.life-choice button[aria-pressed=true] { color: #fffaec; background: var(--jade); }
+.life-tea .life-choice button[aria-pressed=true] { color: #fffaec; background: var(--jade); }
 .life-tea canvas {
   display: block;
   width: 100%;

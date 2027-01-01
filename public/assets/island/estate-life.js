@@ -163,16 +163,18 @@ function estateLife({paper,reader,show,seal,notify,signal}){
       const pour=phase==='pour',drink=phase==='drink',prepare=phase==='prepare',done=phase==='done';
       const dose=dark?'落粉':'投茶';
       let title,help;
-      if(prepare||phase==='add'){
+      if(prepare){
         title=dark?'温壶':'温杯';
         help=dark?'滤纸已润湿，轻点竹匙，铺匀咖啡粉。':'杯壁尚温，轻点竹匙，让茶芽落入杯底。';
+      }else if(phase==='add'){
+        title=dose;help=dark?'轻拍滤杯，把粉铺平。':'温杯里的茶芽透出一丝栗香。';
       }else if(pour){
         title=dark?['润粉','绕圈注水','收尾注水'][step]:step?'续水':'润茶';
         help='按住壶身，左右移壶，上提加大水流，松手停水。';
         if(grip){
           title='注水';
-          help=tilt===0?'向上提起壶把，慢慢倾斜。':jet.miss?`水落在杯外了，向${jet.x<574?'右':'左'}移壶。`:
-            dark?'小圈绕过粉层，尽量避开滤纸。':'沿着杯壁细注，让芽叶慢慢翻身。';
+          help=tilt===0?'向上提起壶把，或按 ↑ 加大倾角。':jet.flow&&jet.miss?`水落在杯外了，向${jet.x<574?'右':'左'}移壶。`:
+            dark?'绕着粉层画小圈，避开滤纸。':'沿着杯壁细注，让芽叶慢慢翻身。';
         }
       }else if(phase==='rest'){
         title=dark?(step?'滴滤':'闷蒸'):(step?'静候':'醒茶');
@@ -187,8 +189,10 @@ function estateLife({paper,reader,show,seal,notify,signal}){
       }
       text(heading,title);text(guide,help);
       text(amount,pour||phase==='rest'?`${Math.floor(total)} / ${doses[step]} ${unit}`:'');
-      text(keys,pour?'长按空格注水 · ← → 移壶 · ↑ ↓ 调水量':drink?'长按空格品饮':prepare?`回车${dose}`:'');
-      action.hidden=!(prepare||done);text(action,done?'再来一杯':dose);
+      text(keys,pour?'长按空格 · ← → 移壶 · ↑ ↓ 控水':drink?'长按空格品饮':prepare?`回车${dose}`:'');
+      const hideAction=!prepare&&!done;
+      if(action.hidden!==hideAction)action.hidden=hideAction;
+      text(action,done?'再来一杯':dose);
     }
     function release(){
       const id=grip?.id;
@@ -201,8 +205,9 @@ function estateLife({paper,reader,show,seal,notify,signal}){
       green.setAttribute('aria-pressed',!dark);coffee.setAttribute('aria-pressed',dark);
       text(recipe,dark?'中细研磨 15 克 · 92°C':'龙井 3 克 · 80°C');
       cup={dark,phase:'prepare',step:0,total:0,liquid:0,age:0,time:0,tilt:.55,aim:0,lift:0,sip:0,drunk:0,
-        jet:{},wet:0,drip:0};
-      scene.reset(dark);describe();
+        wet:0,drip:0,current:0,impact:0};
+      scene.reset(dark);cup.jet=scene.stream(cup,false);
+      scene.draw(cup);describe();canvas.focus({preventScroll:true});
     }
     function change(phase){
       release();cup.phase=phase;cup.age=0;
@@ -220,7 +225,10 @@ function estateLife({paper,reader,show,seal,notify,signal}){
       // Hit testing and drawing share the same rotated spout and falling arc.
       c.jet=scene.stream(c,holding);
       if(phase==='add'&&c.age>=1.1)change('pour');
-      if(c.jet.flow&&!c.jet.miss){
+      const pouring=c.jet.flow&&!c.jet.miss;
+      c.current+=dt*(pouring?c.jet.flow/23:.07);
+      if(pouring){
+        c.impact+=(c.jet.x-574-c.impact)*dt*6;
         const limit=doses[c.step];
         c.total=Math.min(limit,c.total+dt*c.jet.flow);
         if(c.total===limit)change('rest'); // A held key or pointer cannot cross a dose boundary.
@@ -244,8 +252,10 @@ function estateLife({paper,reader,show,seal,notify,signal}){
     function draw(now){
       if(!reader.open||!root.isConnected)return dispose();
       const dt=clamp((now-last)/1000,0,.1);
-      last=now;
-      if(dt>0&&!document.hidden){advance(dt);describe();scene.draw(cup)}
+      const moving=grip||cup.lift||cup.sip||cup.phase==='add'||cup.drip;
+      if(!document.hidden&&dt>(moving?0:1/30)){
+        last=now;advance(dt);describe();scene.draw(cup);
+      }
       frame=requestAnimationFrame(draw);
     }
     function point(e){
@@ -256,11 +266,11 @@ function estateLife({paper,reader,show,seal,notify,signal}){
       if(!e.isPrimary||e.button!==0||grip)return;
       e.preventDefault();canvas.focus({preventScroll:true});
       const {x,y}=point(e);
-      if(cup.phase==='prepare'&&(y>355||x>460))return prepare();
+      if(cup.phase==='prepare'&&x>36&&x<363&&y>363&&y<469)return prepare();
       if(cup.phase==='pour'){
-        if(x>475||y>390||y<70)return;
+        if(!scene.onKettle(cup.jet,x,y))return;
         cup.aim=0;cup.tilt=.55;
-      }else if(cup.phase!=='drink'||x<430||y<150)return;
+      }else if(cup.phase!=='drink'||x<456||x>(cup.dark?734:692)||y<(cup.dark?223:170)||y>423)return;
       grip={id:e.pointerId,x,y};canvas.setPointerCapture(e.pointerId);
     };
     canvas.onpointermove=e=>{
@@ -284,7 +294,7 @@ function estateLife({paper,reader,show,seal,notify,signal}){
     };
     canvas.onkeyup=e=>{if(e.key===' '&&grip?.id===undefined)release()};
     canvas.onblur=release;canvas.oncontextmenu=e=>e.preventDefault();
-    green.onclick=()=>choose(false);coffee.onclick=()=>choose(true);
+    green.onclick=()=>{if(cup.dark)choose(false)};coffee.onclick=()=>{if(!cup.dark)choose(true)};
     action.onclick=prepare;leave.onclick=()=>reader.close();
     function dispose(){
       release();cancelAnimationFrame(frame);session.abort();
@@ -301,6 +311,8 @@ function estateLife({paper,reader,show,seal,notify,signal}){
   function teaTray(canvas){
     const {sin,cos,PI,sqrt}=Math,full=PI*2,center=574;
     const table=document.createElement('canvas'),pot=document.createElement('canvas');
+    const pivotX=209,pivotY=143;
+    let tipX,tipY;
     table.width=canvas.width;table.height=canvas.height;pot.width=900;pot.height=520;
     let ctx,seed;
     const random=()=>((seed=seed*16807%2147483647)/2147483647);
@@ -408,7 +420,7 @@ function estateLife({paper,reader,show,seal,notify,signal}){
     }
 
     function kettle(dark){
-      ctx.translate(209,143);
+      ctx.translate(pivotX,pivotY);
       const metal=brass(115),wood=linear(-193,0,-97,0,'#321409','#b7682e','#5b2d16','#35180f');
       const handle='M-78 -55C-193 -146 -237 -2 -101 58';
       shape(handle,null,'#24140d',30);shape(handle,null,wood,25);
@@ -420,16 +432,17 @@ function estateLife({paper,reader,show,seal,notify,signal}){
         oval(0,0,16,3.8,linear(-16,0,16,0,'#73431e','#f2cc89','#be7e43','#593416'),'#351b0a',.8);ctx.restore();
       }
       if(dark){
-        const neck='M79 44C165 67 137 -120 215 -90';
+        const neck='M79 44C165 67 137 -149 206 -115';
         shape(neck,null,'#180e0b',20);shape(neck,null,linear(120,-67,186,-26,'#f8c884','#83502c','#251d1b','#b78958'),17);
-        shape('M86 39C163 55 134 -122 214 -95',null,'#ffdd99',3);
+        shape('M86 39C163 55 134 -153 206 -120',null,'#ffdd99',3);
       }else{
         shape('M76 -11C163 10 151 -101 216 -99L214 -81C174 -70 172 50 86 50Z',
           linear(152,-45,183,-22,'#92bca4','#56917a','#214d45','#122d28','#44694f'),'#15332b',2);
         shape('M108 -5C167 -6 157 -94 213 -96',null,'#effcd2ab',4);
         shape('M146 -24Q159 -8 181 -10',null,metal,2.5);
       }
-      oval(215,-90,6,11,metal,'#ffdc91',1.8,.28);oval(217,-90,3.8,8,'#23160e',null,1,.28);
+      tipX=dark?208:217;tipY=dark?-115:-90;
+      oval(tipX-2,tipY,6,11,metal,'#ffdc91',1.8,.28);oval(tipX,tipY,3.8,8,'#23160e',null,1,.28);
       oval(0,83,79,22,'#21190f',metal,3);
       const body=new Path2D(dark?'M-78 -78Q-109 -19 -113 55C-115 112 114 112 113 55Q109 -20 78 -78Z':
         'M-72 -73C-146 -40 -137 58 -74 88Q0 114 74 88C137 58 146 -40 72 -73Z');
@@ -462,16 +475,25 @@ function estateLife({paper,reader,show,seal,notify,signal}){
       oval(-3,-119,14,6,null,'#ffcc7c59',1.4);oval(36,-83,3.5,2.2,'#0b1915','#dfbe7c');
     }
 
+    // Invert the rendering transform so a press belongs to the actual kettle,
+    // including its handle as it settles back down, rather than the empty tray.
+    function onKettle({px,py,angle},x,y){
+      const u=(x-px)*cos(angle)+(y-py)*sin(angle)+pivotX;
+      const v=(y-py)*cos(angle)-(x-px)*sin(angle)+pivotY;
+      if(u<0||u>=450||v<0||v>=260)return false;
+      return pot.getContext('2d').getImageData(u*2,v*2,1,1).data[3]>80;
+    }
     const surface=c=>371-(c.dark?80:126)*(c.liquid/(c.dark?240:150))*(1-c.drunk);
     const bed=c=>188-10*sat((c.total-c.liquid)/25)-8*sin(PI*sat(c.wet/4));
     function stream(c,holding){
       const rise=ease(c.lift*1.28),turn=ease((c.lift-.34)/.66);
-      const px=246+(62+c.aim)*rise,py=247-(95+12*c.tilt)*rise,angle=(.18+.25*c.tilt)*turn;
-      const x0=px+217*cos(angle)+90*sin(angle),y0=py+217*sin(angle)-90*cos(angle);
+      const px=246+(62+c.aim)*rise,py=247-87*rise,angle=(.12+.27*c.tilt)*turn;
+      const x0=px+tipX*cos(angle)-tipY*sin(angle),y0=py+tipX*sin(angle)+tipY*cos(angle);
       // x = v*t, y = g*t²/2. Intersect the mouth first, then the liquid or tray.
       const velocity=2.15+c.tilt*1.45,at=y=>x0+velocity*sqrt(Math.max(0,y-y0));
       const rim=c.dark?bed(c):217,miss=Math.abs(at(rim)-center)>(c.dark?86:80);
-      const y=miss?383:c.dark?rim:surface(c);
+      const depth=(c.tilt-.55)*18;
+      const y=miss?383:c.dark?rim-depth:surface(c);
       const x=miss?at(y):Math.min(center+72,at(y));
       const flow=holding&&turn>.9&&c.tilt>0?(6+34*c.tilt)*turn:0;
       return {px,py,angle,x0,y0,x,y,flow,miss};
@@ -517,8 +539,8 @@ function estateLife({paper,reader,show,seal,notify,signal}){
     function scoop(c,added){
       const {dark,phase,age}=c;
       const up=phase==='add'?ease(age/.43)*(1-ease((age-.78)/.32)):0;
-      const angle=-.12+up*.73;
-      const x=265+246*up,y=405-up*(dark?329:291);
+      const angle=-.12+up*.54;
+      const x=265+237*up,y=405-up*(dark?303:279);
       ctx.save();ctx.translate(x,y);ctx.rotate(angle);
       shadow(-60,9,176,34,.85-up*.66);
       const bamboo=linear(0,-26,0,28,'#6f3918','#c78239','#ffde8b','#d99e54','#724123');
@@ -537,7 +559,7 @@ function estateLife({paper,reader,show,seal,notify,signal}){
       for(let i=0;i<(dark?86:22);i++){
         const t=(age-.39-i*.003*(dark?1:4))/.35;
         if(t<0||t>1)continue;
-        const u=x+79*cos(angle)+sin(i*5)*t*51,start=y+79*sin(angle),v=start+((dark?187:370)-start)*t*t;
+        const u=center+sin(i*5)*t*51,start=dark?134:158,v=start+((dark?187:370)-start)*t*t;
         if(dark)oval(u,v,2.8,2.4,i%3?'#30160e':'#693418');
         else leaf(u,v,26,5,i+t*6,'#29381d','#c5cc62');
       }
@@ -545,22 +567,26 @@ function estateLife({paper,reader,show,seal,notify,signal}){
 
     function teaLeaves(c,added){
       const open=ease(c.wet/4)*.55+.45*ease((c.liquid-40)/110);
-      const depth=371-surface(c),speed=c.jet.flow&&!c.jet.miss?1:.25;
-      for(let i=0;i<32*added;i++){
-        const a=i*2.4,drift=sin(c.wet*1.3+i*5),spread=(i*19%32)/32;
-        const x=55*sin(a+c.wet*.25)+drift*open*speed*11;
-        const y=369+cos(a)*12-depth*spread*(.83+.11*drift);
-        const angle=cos(i*7)*.6+open*(1.2+drift*.6);
-        leaf(x,y,18+12*open+i%8,3.6+6*open,angle,i%2?'#263f1a':'#435611',i%3?'#a1ad37':'#e1d574');
+      const depth=371-surface(c);
+      ctx.save();
+      for(let i=0;i<26*added;i++){
+        const a=i*2.4+c.current*.5,drift=sin(c.current*1.4+i*5),spread=(i*19%26)/26;
+        const x=sin(a)*(34+i%7*4)+drift*open*9;
+        const sink=Math.exp(-(((x-c.impact)/23)**2));
+        const y=369+cos(a)*11-depth*spread*(.83+.11*drift-.23*sink);
+        const angle=cos(i*7)*.75+open*(1.15+drift*.79);
+        ctx.globalAlpha=1-open*(.3+.23*cos(a));
+        leaf(x,y,18+12*open+i%8,3.6+6*open,angle,i%2?'#294019':'#545f10',i%3?'#b9c441':'#e1d574');
         if(open>.3)leaf(x+4,y,17*open,6*open,angle-.6,'#4b6318','#c8d35e');
       }
+      ctx.restore();
     }
     function glass(c,added){
       const {dark,time}=c,top=dark?272:217,y=surface(c),lift=ease(c.sip);
       const outline=new Path2D(`M-89 ${top}Q-88 381 -76 388C-45 413 45 413 76 388Q88 381 89 ${top}Z`);
       ctx.save();ctx.translate(center,0);
       shadow(12,388,104,32,.86-lift*.7);
-      ctx.translate(-54*lift,300-85*lift);ctx.scale(1+.22*lift,1+.22*lift);ctx.rotate(-.16*lift);ctx.translate(0,-300);
+      ctx.translate(-42*lift,300-85*lift);ctx.scale(1+.22*lift,1+.22*lift);ctx.rotate(-.13*lift);ctx.translate(0,-300);
       if(dark){
         const handle='M82 296C153 260 149 361 80 366';
         shape(handle,null,'#391b0d',21);shape(handle,null,linear(92,285,140,361,'#ffe3a1','#ae6e34','#623015','#ce9858'),14);
@@ -574,8 +600,9 @@ function estateLife({paper,reader,show,seal,notify,signal}){
       if(c.liquid>0&&c.drunk<1){
         const side=dark?['#914018','#4b1508','#2a0e05','#160903','#351106','#924416']:
           ['#777d18','#d6cd43','#fbf18b','#ddbd31','#967613','#eeca28'];
-        ctx.globalAlpha=dark?.98:.84;
+        ctx.globalAlpha=dark?.98:.48+.38*ease(c.wet/6);
         shape(`M-81 ${y}L-75 372C-75 401 75 401 75 372L81 ${y}Z`,linear(-81,0,81,0,...side));
+        ctx.save();ctx.translate(0,y);ctx.rotate(.13*lift);ctx.translate(0,-y);
         oval(0,y,81,23,linear(0,y-23,0,y+23,...(dark?['#672910','#1d0904','#471705']:['#9b8624','#e8dc62','#fff68c'])),dark?'#d49455':'#fffbd1',1.8);
         ctx.globalAlpha=1;
         shape(`M-67 ${y-8}q12 -12 64 -11l-31 6Z`,'#fffae7a0');
@@ -583,6 +610,7 @@ function estateLife({paper,reader,show,seal,notify,signal}){
           const a=i*5.7+sin(time*.7)*.16,r=.8+i%5*.48;
           oval(76*cos(a),y+20*sin(a),r,r*.65,dark?'#cf8041':'#f0ef93','#fffcea9c',.7);
         }
+        ctx.restore();ctx.globalAlpha=1;
       }
       if(!dark)teaLeaves(c,added);
       if(dark&&c.drip>.05){
@@ -628,12 +656,13 @@ function estateLife({paper,reader,show,seal,notify,signal}){
         const y=bed(c),bloom=sat(wet*.95),color=wet?'#99512a':'#4a2616';
         ctx.translate(0,y);ctx.scale(sqrt(added),sqrt(added));
         oval(0,0,91,27,radial(-12,-3,88,color,'#532510','#29120b'),'#ac7449',1.5);
-        for(let i=0;i<540;i++){
-          const a=i*2.4,r=sqrt(i/540),x=88*cos(a)*r,v=26*sin(a)*r;
-          oval(x,v,1.9,1.3,i%2?'#210c0887':'#d38b5059');
+        seed=925;
+        for(let i=0;i<420;i++){
+          const a=random()*full,r=sqrt(random()),x=88*cos(a)*r,v=26*sin(a)*r;
+          oval(x,v,.8+random()*2,1.3,i%2?'#210c0887':'#d38b5059');
         }
         if(wet){
-          const hit=c.jet.flow&&!c.jet.miss?c.jet.x-center:0;
+          const hit=c.impact;
           oval(hit*.33,-1,66*bloom,18*bloom,radial(hit*.33,-1,63,'#ffcf7ba1','#cb803ea3','#d3894b59'));
           for(let i=0;i<95;i++){
             const a=i*2.4,x=hit*.33+cos(a)*i*.72*bloom,v=sin(a)*i*.19*bloom;
@@ -653,16 +682,17 @@ function estateLife({paper,reader,show,seal,notify,signal}){
       ctx.drawImage(table,0,0,800,500);
       shadow(px+36,337,176,57,.9-c.lift*.56);
       shadow(px,333,107,34,.95-c.lift*.89);
-      glass(c,added);
+      if(!c.sip)glass(c,added);
       if(c.dark&&c.phase!=='drink'&&c.phase!=='done')filter(c,added);
-      ctx.save();ctx.translate(px,py);ctx.rotate(angle);ctx.drawImage(pot,-209,-143,450,260);ctx.restore();
+      ctx.save();ctx.translate(px,py);ctx.rotate(angle);ctx.drawImage(pot,-pivotX,-pivotY,450,260);ctx.restore();
       if(!c.jet.flow)steam(x0,y0,c.time,.43);
       pour(c);scoop(c,added);
+      if(c.sip)glass(c,added);
     }
     function reset(dark){
       seed=589;use(table);board(dark);use(pot);kettle(dark);use(canvas);
     }
-    return {reset,stream,draw};
+    return {reset,stream,draw,onKettle};
   }
   return {paint,tea,album};
 }

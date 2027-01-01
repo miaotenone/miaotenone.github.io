@@ -116,8 +116,8 @@ test('search finds the coffee table; keyboard pours need aim, a hold and a fresh
   await page.keyboard.press('e');
   await page.getByRole('button', { name: '手冲咖啡' }).click();
   const tray = page.locator('.life-tea canvas'), water = page.locator('.life-tea output');
-  await expect(tray).toBeVisible({ timeout: 3000 });
-  await tray.press('Enter'); // Grind dose into the filter.
+  await expect(tray).toBeFocused({ timeout: 3000 });
+  await page.keyboard.press('Enter'); // Add the grounds directly after choosing the recipe.
   await expect(water).toHaveText('0 / 30 克');
   await tray.press('End');
   await tray.press('Space');
@@ -159,8 +159,6 @@ test('portrait tea tray responds to tilt and aim, stops on release or cancellati
   await page.keyboard.press('e');
   const tray = page.locator('.life-tea canvas'), water = page.locator('.life-tea output');
   await expect(tray).toBeInViewport({ ratio: 1, timeout: 3000 });
-  await page.getByRole('button', { name: /投茶/ }).click();
-  await expect(water).toHaveText('0 / 40 毫升');
   const box = (await tray.boundingBox())!;
   const move = (u: number, v: number) => page.mouse.move(box.x + box.width * u, box.y + box.height * v);
   const grip = async () => { await move(.28, .5); await page.mouse.down(); };
@@ -169,6 +167,13 @@ test('portrait tea tray responds to tilt and aim, stops on release or cancellati
     await page.waitForTimeout(600);
     expect(await water.innerText()).toBe(amount);
   };
+  // Bamboo scoop.
+  await page.mouse.click(box.x + box.width * .34, box.y + box.height * .81);
+  await expect(water).toHaveText('0 / 40 毫升');
+  await move(.5, .22); // Pressing bare wood above the spout must not lift the kettle.
+  await page.mouse.down();
+  await stopped();
+  await page.mouse.up();
   await grip();
   await move(.11, .45);
   await expect(page.locator('.life-tea')).toContainText('向右');
@@ -185,8 +190,9 @@ test('portrait tea tray responds to tilt and aim, stops on release or cancellati
   await expect(water).not.toHaveText('40 / 150 毫升');
   await page.mouse.up();
   await stopped();
+  const beforeCancel = await water.innerText();
   await grip();
-  await expect(page.locator('.life-tea strong')).toContainText('注水');
+  await expect(water).not.toHaveText(beforeCancel);
   await tray.dispatchEvent('pointercancel', { pointerId: 1 });
   await stopped();
   await page.mouse.up();
@@ -208,8 +214,8 @@ test('tea pouring stops on blur, switching recipes and dismissing a live table',
   await expect(page.locator('#letter')).toContainText('沏茶', { timeout: 90000 });
   await page.keyboard.press('e');
   const tray = page.locator('.life-tea canvas'), water = page.locator('.life-tea output');
-  await expect(tray).toBeVisible({ timeout: 3000 });
-  await tray.press('Enter');
+  await expect(tray).toBeFocused({ timeout: 3000 });
+  await page.keyboard.press('Enter');
   await expect(water).toHaveText('0 / 40 毫升');
   await page.keyboard.down('Space');
   await expect(water).not.toHaveText('0 / 40 毫升');
