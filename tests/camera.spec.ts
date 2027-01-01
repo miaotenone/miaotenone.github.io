@@ -653,6 +653,37 @@ test('a drag sampled between frames or a wheel zoom interrupts a tap on Xiaoju',
   expect(errors).toEqual([]);
 });
 
+test('Xiaoju keeps leaning into a resting hand until contact breaks; arrow keys offer a paw', async ({page}) => {
+  const errors = await open(page,'walk&stop=hearth');
+  await page.keyboard.press('e');
+  await page.getByRole('button', {name:'陪小橘'}).click();
+  const {x,y} = await catHead(page);
+  const head = () => page.evaluate(() => (window as any).screenPosition('小橘 · 头')[0]);
+  await page.mouse.move(x-44,y+8);
+  await page.mouse.down();
+  await expect.poll(head).toBeLessThan(-.03);
+  // Long enough for the old one-shot pet animation to have finished even at 10 fps.
+  await page.evaluate(() => new Promise<void>(resolve => {
+    let count=0;const start=performance.now();
+    function frame(){if(++count>22 && performance.now()-start>1900)resolve();else requestAnimationFrame(frame)}
+    frame();
+  }));
+  expect(await head()).toBeLessThan(-.03);
+  await page.mouse.move(10,10);
+  await expect.poll(async () => Math.abs(await head())).toBeLessThan(.009);
+  await page.mouse.move(x+44,y+8);
+  await expect.poll(head).toBeGreaterThan(.03);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.mouse.move(x-44,y+8);
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs(await head())).toBeLessThan(.009);
+  const paw = () => page.evaluate(() => (window as any).screenPosition('小橘 · 左前爪')[1]);
+  const rest = await paw();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(paw).toBeGreaterThan(rest+.08);
+  expect(errors).toEqual([]);
+});
+
 test.describe('touch in the study', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test('tap the visible cat beside the desk and return to the same morning walk', async ({ page }) => {
@@ -710,6 +741,33 @@ test.describe('touch in the study', () => {
     await page.mouse.move(166,370);
     await frames(page);
     expect(await head()).toBeGreaterThanOrEqual(-.005);
+    expect(errors).toEqual([]);
+  });
+
+  test('drag the resting feather directly, hold it for a catch, then steer with keys and put it away', async ({page}) => {
+    const errors = await open(page,'walk&stop=hearth');
+    await page.locator('#letter').tap();
+    await page.getByRole('button', {name:'陪小橘'}).tap();
+    const tease = page.locator('#teaseCat');
+    const hint = page.locator('#lookout span').first();
+    expect(await hint.innerText()).toContain('羽毛');
+    const feather = () => page.evaluate(() => {
+      const [u,v] = (window as any).screenPosition('小橘 · 羽毛');
+      return {x:(u+1)*innerWidth/2,y:(1-v)*innerHeight/2};
+    });
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await feather()]});
+    await expect(tease).toHaveAttribute('aria-pressed','true');
+    await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:272,y:464}]});
+    await expect.poll(async () => (await feather()).x).toBeGreaterThan(254);
+    await expect(hint).toContainText('抓住');
+    await session.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+    for(let i=0;i<6;i++)await page.keyboard.press('ArrowLeft');
+    await expect.poll(async () => (await feather()).x).toBeLessThan(142);
+    await tease.tap();
+    await expect(tease).toHaveAttribute('aria-pressed','false');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#letter')).toBeVisible();
     expect(errors).toEqual([]);
   });
 

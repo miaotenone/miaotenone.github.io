@@ -167,13 +167,19 @@ function estateWorld(T,scene,environment){
     if(!visiting||!house?.kitten)return;
     const picker=new T.Raycaster();picker.setFromCamera({x,y},camera);
     const {ray}=picker,center=house.kitten.getWorldPosition(new T.Vector3());
-    if(!playing){
-      const hit=picker.intersectObject(house.kitten,true).find(h=>h.object.visible);
-      if(hit)return {x:hit.point.x-center.x,paw:hit.object.userData.paw};
-      return;
-    }
-    // The toy moves on a plane just in front of the paws, including on touch.
-    return ray.at((center.z+.336-ray.origin.z)/ray.direction.z,new T.Vector3()).sub(center);
+    // Compare successive samples on one plane, so moving fur under a
+    // stationary finger (or crossing a whisker) doesn't count as travel.
+    const hand=ray.at((center.z+.336-ray.origin.z)/ray.direction.z,new T.Vector3()).sub(center);
+    if(playing)return hand;
+    const hit=picker.intersectObject(house.kitten.parent,true).find(h=>h.object.visible);
+    if(!hit)return;
+    if(hit.object.userData.lure)return {lure:true,hand};
+    let part=hit.object;
+    while(part&&part.parent!==house.kitten)part=part.parent;
+    if(!part)return; // Exposed silk, not fur.
+    const {x:dx,y:dy}=hit.point.clone().sub(center);
+    const region=part.userData.face?(part.worldToLocal(hit.point).y>.049?'crown':'cheek'):'back';
+    return {x:dx,y:dy,hand,region,paw:part.userData.paw};
   }
   function watch(camera,kind,guide,zoom){
     if(visiting&&!kind)house.act('wake');

@@ -991,7 +991,9 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     if(photo){photograph(dt);return}
     state.t+=dt;
     if(observing){
-      surroundings(camera,dt);light.render();refresh=false;return;
+      surroundings(camera,dt);
+      if(observing.kind==='cat')hud.catFrame(estate.act('mood'));
+      light.render();refresh=false;return;
     }
     const steps=Math.ceil(dt/.016),{x,z}=state;
     for(let j=0;j<steps;j++){

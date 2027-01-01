@@ -75,12 +75,12 @@ function makeXiaoju(T){
       oval((h,u,v)=>cos(h*12+v*2)>.52&&u*k>.33?mark:ginger,k*.126,.11,-.05,.084,.119,.151,24);
       oval(cream,k*.14,.037,.074,.055,.036,.075);
     }
-  });
+  },'小橘 · 背');
   const tail=piece(kitten,()=>{
     sweep(t=>t>.87?cream:sin(31*t)>.2?mark:ginger,
       t=>.048*(1-.12*t)*Math.sqrt(min(1,(1-t)*19)),
       [[0,0,0],[.126,.009,.05],[.21,.035,.188],[.239,.074,.321],[.196,.098,.405],[.122,.076,.428]],72,16);
-  });
+  },'小橘 · 尾巴');
   tail.position.set(.092,.046,-.184);
 
   const legs=sides.map(()=>piece(kitten,()=>{
@@ -130,6 +130,7 @@ function makeXiaoju(T){
       return [.024*r*u,-.06+.031*t,.193+.012*r*v,t<.5?0xb2554d:peach];
     });
   },'小橘 · 头');
+  head.userData.face=true;
   const ears=[],eyes=[],lids=[];
   for(const k of sides){
     const ear=piece(head,()=>{
@@ -139,7 +140,7 @@ function makeXiaoju(T){
         return [k*.051*t+.092*r*u,.202*t,.067*r*v-.026*t+.033*t*t,
           inside?(t<.47?0xd47566:peach):v>.42&&t<.9?cream:ginger];
       });
-    });
+    },k<0?'小橘 · 耳':'小橘 · 左耳');
     ear.position.set(k*.109,.039,.004);ears.push(ear);
     const eye=piece(head,()=>{
       oval(ink,0,0,0,.045,.05,.016,28);
@@ -147,70 +148,168 @@ function makeXiaoju(T){
       oval(0x15131a,-k*.003,.003,.011,.029,.04,.013,24);
       oval(0xffffff,-.014,.02,.023,.009,.009,.004,12);
       oval(cream,.012,-.018,.023,.004,.004,.002,10);
-    });
+    },k<0?'小橘 · 眼':'小橘 · 左眼');
     eye.position.set(k*.081,-.003,.157);eye.rotation.y=k*.36;eyes.push(eye);
     const lid=piece(head,()=>{
       sweep(brown,t=>.005*sin(PI*t)**.5,[[-.045,-.007,-.003],[0,.006,.008],[.045,-.007,-.003]]);
     });
     lid.position.copy(eye.position);lid.rotation.copy(eye.rotation);lids.push(lid);
   }
-  const toy=piece(root,()=>{
-    sweep(0xbd8c53,.005,[[.47,.7,.09],[.19,.49,0],[.04,.41,0]],8);
-    sweep(cream,.0019,[[.04,.41,0],[-.009,.23,0],[0,.04,0]],10);
-    oval(0xc44332,0,.027,0,.031,.034,.031);
-    for(const k of sides)sweep(k<0?0x53ac9e:0xfcb14d,t=>.018*sin(PI*t)**.72,
-      [[0,.02,0],[k*.014,-.033,0],[k*.053,-.079,.015]]);
+  const wand=piece(root,()=>{
+    sweep(0xbd8c53,.005,[[.55,.72,.09],[.19,.49,0],[.04,.41,0]],8);
+    sweep(cream,.0016,[[.04,.41,0],[-.009,.23,0],[0,.036,0]],10);
   });
-  toy.visible=false;
+  const toy=piece(root,()=>{
+    for(const k of [-1,0,1]){
+      const vane=t=>[k*(.012+.046*t*t)+.012*sin(4*t),.014-(k===0?.147:.111)*t,.013*k+.021*t];
+      const dye=k<0?0x188d87:k?0xf3953e:0x4fcbb8;
+      sweep(t=>t<.7?dye:cream,t=>.015*sin(PI*t)**.73,[vane(0),vane(.5),vane(1)],20,10);
+      for(let j=1;j<16;j++){
+        const t=j/17,[x,y,z]=vane(t);
+        for(const s of sides)sweep(j%4?dye:cream,u=>.004*(1-u),[[x,y,z],[x+s*.013*sin(PI*t),y-.007,z+.005],
+          [x+s*.024*sin(PI*t),y-.021,z+.004]],4,4);
+      }
+    }
+    oval(0xb82e25,0,.013,0,.029,.03,.029,24);
+    oval(0xffbc5b,0,.035,0,.021,.012,.022);
+    oval(cream,-.01,.022,.026,.006,.006,.003);
+  },'小橘 · 羽毛');
+  toy.userData.lure=true;
 
   const up=new T.Vector3(0,1,0),axis=new T.Vector3();
-  let mode='wake',elapsed=0,sleep=0,rub=0,lean=0,side=1,offer=0,pawSide=0,target,held=0;
-  function act(id,point){
-    if(id==='lure'&&mode==='play'){
-      target=point;held=1;return;
+  let mode='wake',elapsed=0,sleep=0,rub=0,lean=0,side=1,offer=0,pawSide=0;
+  let previous,region,travel=0,across=0,along=0,alarm=0,flinch=0,trust=0,relax=0,bow=0,arch=0;
+  function stroke(point){
+    region=point?.region||'cheek';
+    side=point?clamp(point.x/.1,-1,1):side>0?-1:1;
+    if(previous&&point){
+      const a=previous.hand||previous,b=point.hand||point;
+      const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),dt=point.time-previous.time;
+      // Collect sub-millimetre movements rather than giving high-frequency
+      // touch screens a different threshold. A pause starts a new pass.
+      if(d<.002&&dt<.12)return;
+      if(dt>.36)travel=0;
+      else if(d){
+        if(dx*across+dy*along<0)travel=0;
+        const weight=1-exp(-d/.013);
+        across=lerp(across,dx/d,weight);along=lerp(along,dy/d,weight);
+        travel+=d;
+        if(travel>.031&&d/max(dt,.004)>.95){
+          alarm=.42;trust*=exp(-d*8);
+        }else if(!alarm&&travel>.03){
+          // Long, uninterrupted passes earn more than rapid reversals.
+          trust=min(1,trust+min(d,travel-.03)*3.5);
+        }
+      }
     }
-    mode=id;elapsed=held=0;
-    if(id==='pet')side=point?clamp(point.x/.1,-1,1):side>0?-1:1;
+    previous=Number.isFinite(point?.time)?point:undefined;
+  }
+  let target,swat=0,strike=0,caught=0,cooldown=0;
+  const prey=new T.Vector3();
+  function chase(dt){
+    const play=mode==='play';
+    wand.visible=play;toy.visible=mode!=='nap';
+    if(!play){
+      toy.position.set(-.29,.076,.19);toy.rotation.set(-.82,0,.27);
+      return;
+    }
+    const pull=target?clamp(target.x,-.29,.29):.22*sin(elapsed*3.6-1.26);
+    const lift=target?clamp(target.y,.105,.56):.27+.098*sin(elapsed*6.1-.85);
+    toy.position.lerp(axis.set(pull,lift,.336),1-exp(-dt*25));
+    const {x,y}=toy.position;
+    cooldown=max(0,cooldown-dt);caught=max(0,caught-dt);
+    if(caught&&prey.distanceTo(toy.position)>.08)caught=0;
+    // Gather, bat once with the near paw, then rest. A catch requires
+    // real proximity to the moving lure, not merely being in play mode.
+    if(!cooldown&&abs(x)<.246&&y<.316){
+      strike=x<0?-1:1;swat=0;cooldown=1.06;
+    }
+    swat+=dt;
+    if(strike&&!caught&&swat>.16&&swat<.48){
+      const paw=paws[strike<0?0:1];
+      if(paw.position.distanceTo(toy.position)<.079){
+        prey.copy(toy.position);caught=.54;swat=.49;
+      }
+    }
+    if(caught)toy.position.lerp(prey,.7);
+    toy.rotation.set(caught?-.61:0,0,caught?strike*.96:clamp((pull-x)*3,-.7,.7)+.13*sin(9*elapsed));
+    wand.position.copy(toy.position);
+  }
+  function mood(){
+    if(mode==='play')return caught?'catch':'play';
+    if(mode==='nap')return 'nap';
+    if(mode==='paw'&&elapsed<1.1)return 'paw';
+    if(flinch>.27)return 'slow';
+    if(relax>.55)return 'purr';
+    if((mode==='pet'||mode==='stroke')&&(previous||elapsed<1.2))return region;
+    return 'wake';
+  }
+  function act(id,point){
+    if(id==='mood')return mood();
+    if(id==='release'){
+      previous=target=undefined;travel=0;return;
+    }
+    if(id==='lure'&&mode==='play'){
+      target=point;return;
+    }
+    mode=id;elapsed=strike=swat=caught=cooldown=0;target=undefined;
+    if(id==='pet')stroke(point);
+    else {previous=undefined;alarm=travel=across=along=0}
+    if(id==='stroke')region=point.region;
     if(id==='paw')pawSide=point.paw;
   }
   function update(t,dt,x,z){
     // A slow frame can span an entire greeting. Give the short gestures
     // several visible poses; waking up after a visit still uses wall time.
-    if(mode==='paw'||mode==='pet')dt=min(dt,.1);
+    if(mode!=='nap'&&mode!=='wake')dt=min(dt,.1);
     elapsed+=dt;
     const ease=rate=>1-exp(-rate*dt),visitor=Math.hypot(x,z)<4.9;
     const play=mode==='play',nap=mode==='nap'||!visitor;
     sleep=lerp(sleep,+nap,ease(4.5));
-    rub=lerp(rub,mode==='pet'&&elapsed<1.18?1:0,ease(7));
-    lean=lerp(lean,side*rub,ease(12));
+    alarm=max(0,alarm-dt);flinch=lerp(flinch,+!!alarm,ease(alarm?18:6));
+    trust*=exp(-dt*.14);
+    relax=lerp(relax,play||nap?0:trust,ease(3));
+    // A key press traces one pass through the same touch response. It takes
+    // time to travel; hammering the key just restarts the pass.
+    if(mode==='stroke'){
+      if(elapsed<.78)stroke({region,x:-.075*cos(elapsed*4),y:0,time:elapsed});
+      else previous=undefined;
+    }
+    const contact=(mode==='pet'||mode==='stroke')&&(previous||elapsed<.85);
+    rub=lerp(rub,contact?1-flinch:0,ease(10));
+    bow=lerp(bow,region==='crown'?rub:0,ease(12));
+    arch=lerp(arch,region==='back'?rub:0,ease(12));
+    across*=exp(-dt*3);along*=exp(-dt*3);
+    lean=lerp(lean,(side+.14*across)*rub*(region==='back'?.2:1),ease(12));
     offer=lerp(offer,mode==='paw'&&elapsed<.64?pawSide:0,ease(11));
     const breath=sin(t*2.9),awake=1-sleep;
-    body.scale.set(1+.012*breath+.12*sleep,1+.018*breath-.37*sleep,1+.16*sleep);
+    body.scale.set(1+.012*breath+.12*sleep+.05*relax,1+.018*breath-.37*sleep+.13*arch-.11*relax-.09*flinch,1+.16*sleep);
     // Lay the tip out on the silk as the head comes down onto the paws.
-    tail.rotation.x=lerp(-.22+.12*sin(t*1.9)-.21*rub,.093+.018*sin(t*1.9),sleep);
-    tail.rotation.y=lerp(.1*sin(t*1.36)+.08*sin(t*4)*rub,.081,sleep);
-    toy.visible=play;
-    if(play){
-      held=max(0,held-dt);
-      const pull=held?clamp(target.x,-.36,.36):.275*sin(elapsed*3.8);
-      const lift=held?clamp(target.y,.125,.54):.32+.105*cos(elapsed*7.6);
-      toy.position.lerp(axis.set(pull,lift,.336),ease(15));
-      toy.rotation.z=-.38*toy.position.x;
-    }
-    const aim=play?toy.position.x*2:Math.atan2(x,max(.1,z));
+    tail.rotation.x=lerp(-.22+.12*sin(t*1.9)-.19*rub-.15*arch+.15*relax,.093+.018*sin(t*1.9),sleep);
+    tail.rotation.y=lerp(.1*sin(t*1.36)+.08*sin(t*4)*rub+.27*sin(14*t)*flinch,.081,sleep);
+    chase(dt);
+    const glance=play||nap||rub||offer?0:.21*sin(t*1.25)*smoothstep(sin(.92*t-1.6),.42,.93);
+    const aim=play?toy.position.x*2.4:Math.atan2(x,max(.1,z))+glance;
     const tilt=play?(toy.position.y-.4)*-1.27:visitor?-.14:0;
     head.rotation.y=lerp(head.rotation.y,clamp(aim,-.86,.86)*awake*(1-rub),ease(8));
-    head.rotation.x=lerp(head.rotation.x,tilt*awake+.19*sleep-.27*rub,ease(8));
+    head.rotation.x=lerp(head.rotation.x,tilt*awake+.19*sleep-(.23+.15*along)*rub+.42*bow+.16*arch+.12*relax,ease(10));
     head.rotation.z=.04*sin(t*1.74)+.27*lean-.28*sleep-.16*offer;
-    head.position.set(lean*.048+.043*sleep,.407+.004*breath+.033*rub-.187*sleep,.094+.026*rub+.064*sleep);
-    const blink=smoothstep(sin(t*1.61+.49*sin(t*1.3)),.987,1),shut=max(blink,sleep,rub);
+    head.position.set(lean*.05+.043*sleep,.407+.004*breath+.032*rub-.064*bow-.04*relax-.187*sleep-.022*flinch,
+      .094+.033*rub+.064*sleep-.047*flinch+.016*arch);
+    // Short downstroke, slower opening, occasionally a second slow blink.
+    const phase=t%12.8;
+    const blink=(start,length)=>smoothstep(phase,start,start+.073)*(1-smoothstep(phase,start+.118,start+length));
+    const shut=max(blink(2.2,.26),blink(5.5,.42),blink(6.15,.27),blink(11,.32),sleep,rub,.52*relax);
     for(let i=0;i<2;i++){
       const k=sides[i],paw=paws[i],leg=legs[i];
       eyes[i].scale.y=max(.01,1-shut);eyes[i].visible=shut<.82;lids[i].visible=!eyes[i].visible;
-      ears[i].rotation.z=-k*(.08+.32*rub+.22*sleep+.235*max(0,sin(3*t+i*2.7))**19);
-      const reach=awake*(play?smoothstep(k*toy.position.x,.035,.2):max(0,k*offer));
-      const lift=.047+reach*(play?min(.27,toy.position.y-.009):.166);
-      paw.position.lerp(axis.set(k*(.077+.09*reach),lift,.166+.13*reach+.063*sleep),paw.position.y?ease(16):1);
+      ears[i].rotation.z=-k*(.08+.21*rub+.13*k*lean+.22*sleep+.78*flinch+.235*max(0,sin(3*t+i*2.7))**19);
+      const bat=caught?1:smoothstep(swat,.075,.21)*(1-smoothstep(swat,.34,.51));
+      const reach=awake*(play?(strike===k?bat:0):max(0,k*offer));
+      const knead=smoothstep(relax,.35,.78)*max(0,k*sin(t*5.6))*(1-reach)*awake;
+      const lift=.047+.022*knead+reach*(play?clamp(toy.position.y-.064,.045,.272):.166);
+      const out=play?clamp(k*toy.position.x,.04,.224):.167;
+      paw.position.lerp(axis.set(k*lerp(.077,out,reach),lift,.166+.128*reach+.063*sleep+.021*knead),paw.position.y?ease(play?26:16):1);
       paw.rotation.x=lerp(paw.rotation.x,-.33*sleep-1.77*reach,ease(14));
       // Keep the shoulder planted as the toes reach for the feather.
       leg.position.copy(paw.position);
