@@ -350,6 +350,25 @@ test('the roofs stay in place at the far fog edge, including when approached fro
   assert.equal(triangles(),detail);
 });
 
+test('paper wraps continuously around the hanging hoops and the bedside switch only darkens its own shade', () => {
+  const house = makeManor(T,estate);
+  const {x,z}=estate.furniture.find(f=>f.id==='lamp');
+  house.update(0,1,x,z+2,0);
+  house.root.updateMatrixWorld(true);
+  const [u,y,v,s]=estate.lanterns.find(([a,b,c,d,indoor])=>indoor&&a>9);
+  const hanging=ray(house.root,[u,y,v+.5],[0,0,-1],.5)[0].object.material;
+  const bedside=ray(house.root,[x,1.17,z+.5],[0,0,-1],.5)[0].object.material;
+  assert.ok(bedside.emissiveIntensity>0 && hanging.emissiveIntensity>0);
+  house.act('lamp');house.update(.1,1,x,z+2,0);
+  assert.ok(bedside.emissiveIntensity===0 && hanging.emissiveIntensity>0);
+  // A hoop partly emerging through the paper makes a broken band of dark wedges.
+  for (let i=0;i<16;i++) {
+    const a=i*Math.PI/24,dx=Math.sin(a),dz=Math.cos(a);
+    const hit=ray(house.root,[u+.5*dx,y-.21*s,v+.5*dz],[-dx,0,-dz],.5)[0];
+    assert.ok(hit?.object.material===hanging,`exposed hoop at ${a}`);
+  }
+});
+
 test('warm practical lights cover the approach and rooms without jumping when the camera crosses a doorway', () => {
   const house = makeManor(T,estate);
   const lights = house.root.children.filter(l=>l.isPointLight);

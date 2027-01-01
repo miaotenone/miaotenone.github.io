@@ -188,17 +188,6 @@ function makeManor(T,estate,environment,print){
     const axis=new T.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
     put(g,c,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,axis.length(),r,new T.Quaternion().setFromUnitVectors(up,axis.normalize()));
   }
-  function lantern(x,y,z,s=1){
-    bounce(x,y,z,5.7*s);
-    rod(beam,x,y+.55*s,z,.036,.55*s,.036);
-    orb(0xf49246,x,y,z,.63*s,.82*s,.63*s,0,0,0,glow);
-    for(const k of both){
-      rod(beam,x,y+k*.37*s,z,.34*s,.09*s,.34*s);
-      rod(brass,x,y+k*.31*s,z,.44*s,.035*s,.44*s);
-      rod(0xba502d,x,y+k*.21*s,z,.555*s,.021*s,.555*s);
-    }
-    rod(0xad4027,x,y-.55*s,z,.059*s,.31*s,.059*s);orb(brass,x,y-.47*s,z,.097*s,.097*s,.097*s);
-  }
   function post(x,z,h){
     rod(wood,x,h/2,z,.31,h,.31);rod(stone,x,.19,z,.52,.38,.52);
     rod(ink,x,.41,z,.4,.08,.4);rod(brass,x,h-.42,z,.34,.055,.34);
@@ -480,7 +469,7 @@ function makeManor(T,estate,environment,print){
     }
   }
 
-  const shutter=new T.Group(),shade=glow.clone();
+  const shutter=new T.Group();
   const perch=estate.furniture.find(f=>f.id==='cat'),sill=estate.furniture.find(f=>f.id==='window');
   let cat,lastCat;
   // Fixed sources fade in by distance. The side houses share one light,
@@ -686,17 +675,36 @@ function makeManor(T,estate,environment,print){
       totalEmissiveRadiance*=ribs*(.25+1.4*sin(drop*3.14159))*diffuseColor.r;
       diffuseColor.rgb*=ribs;`);
   };
-  function paperLamp(x,y,z,s=1){
-    bounce(x,y+.53*s,z,4.5);
+  const shade=ricePaper.clone();shade.onBeforeCompile=ricePaper.onBeforeCompile;
+  function paperLamp(x,y,z,s=1,material=ricePaper){
+    // The bedside lamp has a switched point light instead of a baked pool.
+    if(material===ricePaper)bounce(x,y+.53*s,z,4.5);
     rest(x,y,z,.72*s);
     put(bowl,wood,x,y+.042*s,z,.39*s,.084*s,.39*s);
     ring(brass,x,y+.082*s,z,.194*s);
     rod(brass,x,y+.21*s,z,.052*s,.36*s,.052*s);
-    put(lampshade,paper,x,y+.25*s,z,s,s,s,0,0,0,ricePaper);
+    put(lampshade,paper,x,y+.25*s,z,s,s,s,0,0,0,material);
     for(const k of both){
       put(bowl,beam,x,y+(.53+k*.28)*s,z,.42*s,.036*s,.42*s);
       ring(rust,x,y+(.53+k*.22)*s,z,.222*s);
     }
+  }
+  const silkLantern=turned([[.15,0],[.215,.028],[.278,.092],[.31,.19],[.315,.28],
+    [.31,.37],[.278,.468],[.215,.532],[.15,.56]]);
+  function lantern(x,y,z,s){
+    bounce(x,y,z,5.7*s);
+    rod(beam,x,y+.55*s,z,.036,.55*s,.036);
+    put(silkLantern,0xea7836,x,y-.35*s,z,s,1.25*s,s,0,0,0,ricePaper);
+    for(const k of both){
+      put(bowl,beam,x,y+k*.37*s,z,.35*s,.09*s,.35*s,k<0?PI:0);
+      ring(brass,x,y+k*.333*s,z,.19*s);
+      ring(rust,x,y+k*.303*s,z,.228*s);
+    }
+    put(bowl,brass,x,y-.426*s,z,.177*s,.038*s,.177*s);
+    orb(rust,x,y-.47*s,z,.095*s,.097*s,.095*s);
+    for(let i=-3;i<=3;i++)span(i%2?0xb44221:0xce6134,[x+.006*i*s,y-.51*s,z],
+      [x+.014*i*s,y-(.69-.01*cos(i*3))*s,z+.019*sin(i)*s],.015*s);
+    ring(brass,x,y-.523*s,z,.032*s);
   }
   const vase=turned([[0,0],[.113,0],[.115,.021],[.159,.057],[.189,.118],[.198,.2],
     [.19,.256],[.171,.303],[.105,.362],[.073,.398],[.065,.46],[.078,.506],
@@ -1062,9 +1070,16 @@ function makeManor(T,estate,environment,print){
       box(wood,x,1,z-.951,w,1.6,.11);
     }
     if(id==='lamp'){
-      box(wood,x,.31,z,w,.62,d);rod(brass,x,.82,z,.06,.48,.06);
-      rod(paper,x,1.17,z,.48,.49,.48,0,0,0,shade);
-      for(const k of both)rod(beam,x,1.17+k*.24,z,.49,.032,.49);
+      box(wood,x,.34,z,w-.07,.46,d-.08);box(cedar,x,.595,z,w,.05,d);
+      for(const k of both){
+        for(const j of both)box(beam,x+k*(w/2-.091),.075,z+j*(d/2-.096),.089,.15,.092);
+        const h=.34+k*.112;
+        box(beam,x,h,z+d/2-.037,w-.114,.208,.021);
+        box(wood,x,h,z+d/2-.026,w-.158,.166,.023);
+        put(handle,brass,x,h-.018,z+d/2+.008,.087,.088,.084);
+        rod(brass,x,h+.014,z+d/2-.002,.04,.039,.04,half);
+      }
+      paperLamp(x,.62,z,1.02,shade);
     }
     if(id==='vinyl')turntable(x,z);
     if(id==='scope'){
