@@ -274,7 +274,9 @@ function estateLife({paper,reader,show,seal,notify,signal}){
       grip={id:e.pointerId,x,y};canvas.setPointerCapture(e.pointerId);
     };
     canvas.onpointermove=e=>{
-      if(grip?.id!==e.pointerId||cup.phase!=='pour')return;
+      if(grip?.id!==e.pointerId)return;
+      if(!(e.buttons&1))return release();
+      if(cup.phase!=='pour')return;
       const {x,y}=point(e);
       cup.aim=clamp(x-grip.x,-112,112);cup.tilt=clamp(.55+(grip.y-y)/150);
     };
@@ -294,7 +296,11 @@ function estateLife({paper,reader,show,seal,notify,signal}){
     };
     canvas.onkeyup=e=>{if(e.key===' '&&grip?.id===undefined)release()};
     canvas.onblur=release;canvas.oncontextmenu=e=>e.preventDefault();
-    green.onclick=()=>{if(cup.dark)choose(false)};coffee.onclick=()=>{if(!cup.dark)choose(true)};
+    green.onclick=coffee.onclick=e=>{
+      const dark=e.currentTarget===coffee;
+      if(dark===cup.dark)canvas.focus({preventScroll:true});
+      else choose(dark);
+    };
     action.onclick=prepare;leave.onclick=()=>reader.close();
     function dispose(){
       release();cancelAnimationFrame(frame);session.abort();
@@ -485,6 +491,7 @@ function estateLife({paper,reader,show,seal,notify,signal}){
     }
     const surface=c=>371-(c.dark?80:126)*(c.liquid/(c.dark?240:150))*(1-c.drunk);
     const bed=c=>188-10*sat((c.total-c.liquid)/25)-8*sin(PI*sat(c.wet/4));
+    const opening={y:164,rx:106,ry:36};
     function stream(c,holding){
       const rise=ease(c.lift*1.28),turn=ease((c.lift-.34)/.66);
       const px=246+(62+c.aim)*rise,py=247-87*rise,angle=(.12+.27*c.tilt)*turn;
@@ -503,8 +510,14 @@ function estateLife({paper,reader,show,seal,notify,signal}){
         const lip=touchesLip?{x:lipX,y:lipY}:null;
         return {px,py,angle,x0,y0,x,y,flow,miss,lip};
       }
-      const depth=(c.tilt-.55)*18;
-      const y=c.dark?rim-depth:surface(c),x=Math.min(center+72,at(y));
+      let y=c.dark?rim-(c.tilt-.55)*18:surface(c),x=Math.min(center+72,at(y));
+      if(c.dark){
+        // The near lip hides the edges of the bed. Leave room for the splash
+        // inside the same projected opening that clips the grounds.
+        x=Math.max(center-72,x);
+        const front=opening.y+opening.ry*sqrt(1-((x-center)/opening.rx)**2);
+        y=Math.min(y,front-8);
+      }
       return {px,py,angle,x0,y0,x,y,flow,miss};
     }
     function ripple(x,y,time,radius){
@@ -667,7 +680,7 @@ function estateLife({paper,reader,show,seal,notify,signal}){
         const a=i*full/35,x=cos(a)*106,y=162+sin(a)*36;
         shape(`M${x} ${y}L${x*.7} 193`,null,'#fff9dd54',3.5);
       }
-      ctx.save();ctx.beginPath();ctx.ellipse(0,164,106,36,0,0,full);ctx.clip();
+      ctx.save();ctx.beginPath();ctx.ellipse(0,opening.y,opening.rx,opening.ry,0,0,full);ctx.clip();
       if(added>0){
         const y=bed(c),bloom=sat(wet*.95),color=wet?'#99512a':'#4a2616';
         ctx.translate(0,y);ctx.scale(sqrt(added),sqrt(added));
