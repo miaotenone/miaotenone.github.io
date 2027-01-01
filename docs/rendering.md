@@ -16,6 +16,8 @@
 
 使用仓库内的 Three.js r160。模型和纹理由本站提供，风场和光效由项目代码生成。角色 GLB 保留原网格和动画，头部贴图按原分辨率重新压缩后，模型从 3,718,956 字节减至 2,665,632 字节。
 
+家中的材质改编自 Poly Haven 的 [CC0](https://polyhaven.com/license) 素材：[胡桃木](https://polyhaven.com/a/natural_walnut_veneer)（Jenelle van Heerden）、[灰泥](https://polyhaven.com/a/grey_plaster)（Rob Tuytel）、[花岗岩](https://polyhaven.com/a/granite_tile_03)（Charlotte Baglioni）、[粗麻布](https://polyhaven.com/a/rough_linen)（colormass、Rico Cilliers）。保留表面明暗、重新配色并按米铺设。`-surface.webp` 将切线空间法线的 X、Y 分量存入红、蓝通道，绿色通道保存粗糙度。
+
 橘子洲头的《毛泽东青年艺术雕塑》（黎明、胡建国）使用 `orange-isle.glb`。雕塑和基座合计东西长 83 米、南北宽 41 米、高 32 米，朝向东南，尺寸参考[岳麓山风景名胜区管理局的介绍](http://www.yuelu.gov.cn/zjxq/xqsj/202506/t20250630_11901612.html)。雕塑按地上高度等比缩放，基座外沿与步行、行车和停车共用同一条轮廓。造型依据实景照片近似还原，并非现场扫描。
 
 纹理改编自 Huangdan2060 的[正面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110303.jpg)和[侧面](https://commons.wikimedia.org/wiki/File:Young_Mao_Zedong_statue,_2010110306.jpg)照片，经过裁剪、投影、混合和调色，按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 署名。场景从远处到近处都使用同一张精细网格。若下载较慢，先显示同一位置、朝向和高度的简化模型。下载完成时，若镜头距雕塑不足 480 米或仍能拍到橘子洲头，须等到远离且移出画面后才替换，避免取景时突然变化。[素材署名与许可](../public/assets/island/orange-isle-LICENSE.txt)

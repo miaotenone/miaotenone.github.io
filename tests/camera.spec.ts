@@ -54,6 +54,22 @@ interface Snapshot {
   visible: boolean;
 }
 const snapshot = (page: Page) => page.evaluate(() => (window as typeof window & { snapshot(): Snapshot }).snapshot());
+
+test('courtyard finishes load relief and roughness at the tea table, paths, walls and upholstery', async ({ page }) => {
+  const errors = await open(page, 'walk&stop=cafe');
+  const surfaces = () => page.evaluate(() => {
+    const root = (window as any).islandScene.getObjectByName('大鱼之家');
+    const ready = new Set<string>();
+    root.traverseVisible((mesh: any) => {
+      const m = mesh.material;
+      if (mesh.isInstancedMesh && m.isMeshStandardMaterial && m.normalMap?.image?.width >= 512 &&
+          m.roughnessMap?.image?.width >= 512 && m.map?.image?.width >= 512) ready.add(m.name);
+    });
+    return [...ready].sort();
+  });
+  await expect.poll(surfaces, { timeout: 15000 }).toEqual(expect.arrayContaining(['胡桃木','青石','灰泥','麻布']));
+  expect(errors).toEqual([]);
+});
 const frames = (page: Page) => page.evaluate(() => new Promise<void>((resolve) =>
   requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 

@@ -1,3 +1,6 @@
+// Resolve alongside the dynamically loaded script, also on a subpath deployment.
+const manorSource=typeof document!=='undefined'&&document.currentScript?.src;
+
 // Local metres; the coast owns the lawn and the survey owns all walk surfaces.
 function makeManor(T,estate,environment){
   const root=new T.Group(),{sin,cos,PI,hypot}=Math,half=PI/2;
@@ -10,23 +13,18 @@ function makeManor(T,estate,environment){
     lime=0xf3efe2,stone=0x858681,brass=0xd6a358,paper=0xf2deae,jade=0x68928a;
   const both=[-1,1],slabs=[0xa8a79e,0xaaa99e,0x999d98,0xb0ada4],boards=[wood,0x734532,0x794f39,0x724834];
 
-  // Limewash, pits in the paving and long bands of heartwood. The coarser
-  // streaks are warped around little knots instead of repeating parallel lines.
+  // The paper shades and small painted details share a fine grain.
   const grains=new Uint8Array(256*256*4);
-  const fibres=new Uint8Array(grains.length);
   for(let i=0;i<65536;i++){
     const u=i%256,v=i>>8,n=Math.min(255,222+rand()*24+9*sin(v*.13+sin(u*.08))+6*cos(u*.26+sin(v*.15))-(rand()<.022?44:0));
     grains.set([n,n,n,255],4*i);
-    const a=v+6*sin(u*.028+v*.042)+3*sin(v*.13)+12*Math.exp(-((u-137)**2+(v-85)**2)/800);
-    const t=Math.min(255,215+rand()*22+12*cos(a*.21)+11*sin(a*1.8+sin(u*.11))-37*Math.max(0,sin(.87*a))**12);
-    fibres.set([t,t-4,t-7,255],4*i);
   }
   function texture(bytes){
     const map=new T.DataTexture(bytes,256,256);
     map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true;
     return map;
   }
-  const matte=new T.MeshLambertMaterial({map:texture(grains)}),timber=new T.MeshLambertMaterial({map:texture(fibres)});
+  const matte=new T.MeshLambertMaterial({map:texture(grains)});
   const glow=new T.MeshLambertMaterial({emissive:0xff7733}),silk=new T.MeshLambertMaterial({map:matte.map,emissive:0xffae59});
   const woods=new Set([beam,cedar,...boards]);
   // Bake a short pool of reflected light per paper shade, one byte per m³.
@@ -46,7 +44,7 @@ function makeManor(T,estate,environment){
   }
   const lightField=new T.Data3DTexture(warmth,width,height,depth);
   lightField.format=T.RedFormat;lightField.minFilter=lightField.magFilter=T.LinearFilter;lightField.needsUpdate=true;
-  matte.onBeforeCompile=timber.onBeforeCompile=shader=>{
+  matte.onBeforeCompile=shader=>{
     const offset=corner.clone().addScalar(-.5);offset.x+=estate.origin;
     Object.assign(shader.uniforms,{lightField:{value:lightField},fieldOrigin:{value:offset},dimmer});
     shader.fragmentShader=`uniform highp sampler3D lightField;
@@ -61,6 +59,62 @@ function makeManor(T,estate,environment){
         totalEmissiveRadiance+=bounce*texture(lightField,uvw).r*dimmer;
       }`);
   };
+  // R and B store the two tangent slopes, G is roughness. Start with neutral
+  // samples so a slow image cannot delay entry or black out a whole room.
+  function finish(name,file,metres,roughness,relief){
+    const neutral=g=>{
+      const map=new T.DataTexture(new Uint8Array([128,g,128,255]),1,1);
+      map.needsUpdate=true;return map;
+    };
+    const flat=neutral(190);
+    const m=new T.MeshStandardMaterial({name,roughness,map:neutral(128),normalMap:flat,roughnessMap:flat});
+    m.normalScale.setScalar(relief);
+    if(manorSource){
+      const loader=new T.TextureLoader();
+      for(const suffix of ['','-surface'])loader.load(new URL(file+suffix+'.webp',manorSource).href,map=>{
+        map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.anisotropy=4;
+        if(suffix){flat.dispose();m.normalMap=m.roughnessMap=map}
+        else{m.map.dispose();m.map=map}
+      });
+    }
+    m.onBeforeCompile=shader=>{
+      matte.onBeforeCompile(shader);
+      shader.uniforms.metres={value:metres};
+      // Measure each face in local metres before rotation. The grain follows
+      // the long edge of a board, including uprights and the ends of rafters.
+      shader.vertexShader='uniform vec2 metres;varying float age;\n'+shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+        vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+        vec2 extent=abs(normal.x)>.7?size.zy:abs(normal.y)>.7?size.xz:size.xy;
+        vec2 faceUv=(uv-.5)*extent;
+        if(extent.y>extent.x)faceUv=vec2(faceUv.y,-faceUv.x);
+        vec3 centre=instanceMatrix[3].xyz;
+        vMapUv=faceUv/metres+fract(centre.xz*.437+centre.y*.361);
+        vNormalMapUv=vRoughnessMapUv=vMapUv;
+        age=1.-smoothstep(.02,.89,(instanceMatrix*vec4(position,1.)).y);`);
+      shader.fragmentShader='varying float age;\n'+shader.fragmentShader
+        .replace('#include <map_fragment>',`float grain=texture2D(map,vMapUv).g;
+          diffuseColor.rgb*=max(.19,1.95*grain)*(1.-age*(.22+.29*(1.-grain)));`)
+        .replace('#include <normal_fragment_maps>',`vec2 slope=texture2D(normalMap,vNormalMapUv).rb*2.-1.;
+          normal=normalize(tbn*vec3(slope*normalScale,1.));`);
+    };
+    return m;
+  }
+  const timber=finish('胡桃木','walnut',new T.Vector2(1,1),.68,.66);
+  const plaster=finish('灰泥','plaster',new T.Vector2(1,1),1,.65);
+  const paving=finish('青石','granite',new T.Vector2(.56,.85),.98,.98);
+  const linen=finish('麻布','linen',new T.Vector2(.271,.271),1,.68);
+  const glaze=new T.MeshStandardMaterial({roughness:.21});
+  const metal=new T.MeshStandardMaterial({roughness:.32,metalness:.53});
+  glaze.onBeforeCompile=metal.onBeforeCompile=matte.onBeforeCompile;
+  const stones=new Set([stone,...slabs,0x78786e,0x76776f,0x888981]);
+  function finishFor(c){
+    if(woods.has(c))return timber;
+    if(stones.has(c))return paving;
+    if(c===lime)return plaster;
+    if(c===brass)return metal;
+    if(c===jade)return glaze;
+    return matte;
+  }
   const cube=new T.BoxGeometry(),pole=new T.CylinderGeometry(.5,.5,1,8),ball=new T.SphereGeometry(.5,9,6),
     rock=new T.DodecahedronGeometry(.5),leaf=new T.OctahedronGeometry(.5),cone=new T.ConeGeometry(.5,1,8);
   const leaves=matte.clone();
@@ -98,7 +152,7 @@ function makeManor(T,estate,environment){
   let parent=root,planting=false;
   // Split static instances by garden cell, so that the shadow camera and the
   // walking camera can reject distant courts independently.
-  function put(g,c,x,y,z,w,h,d,rx=0,ry=0,rz=0,mat=woods.has(c)?timber:matte){
+  function put(g,c,x,y,z,w,h,d,rx=0,ry=0,rz=0,mat=finishFor(c)){
     if(planting&&(g===leaf||g===rock&&y>1)){g=sprays;mat=leaves}
     const key=[parent.id,Math.round(x/28),Math.round(z/28),g.id,mat.id].join('/');
     if(!cells.has(key))cells.set(key,{g,mat,parent,items:[]});
@@ -405,7 +459,7 @@ function makeManor(T,estate,environment){
     new T.PointLight(0xffcc91,0,11,1.8),new T.PointLight(0xffc781,0,7,1.8)];
   root.add(shutter,...lights);
   function lightRoom(x,z,night){
-    const power=.26+.74*night;
+    const power=.49+.51*night;
     function light(i,u,y,v,watts,reach=13){
       const l=lights[i];l.position.set(u,y,v);
       l.intensity=watts*power*(1-T.MathUtils.smoothstep(hypot(x-u,z-v),reach-5,reach));
@@ -495,7 +549,7 @@ function makeManor(T,estate,environment){
   const flax=0xe8cea0,rust=0xad5137,moss=0x42695e,clay=0xc58954;
   // Flat-woven mats with a double selvedge, lozenges and knotted ends.
   function mat(x,y,z,w,d,c){
-    box(c,x,y+.009,z,w,.018,d);
+    box(c,x,y+.009,z,w,.018,d,0,0,0,linen);
     for(const k of both){
       for(const e of [.09,.19]){
         box(flax,x,y+.02,z+k*(d/2-e),w-2*e,.008,.028);
@@ -835,7 +889,7 @@ function makeManor(T,estate,environment){
     // reaches across several courts. Fit the sphere around the actual batch.
     batch.computeBoundingBox();
     batch.boundingSphere=batch.boundingBox.getBoundingSphere(new T.Sphere());
-    batch.castShadow=(mat===matte||mat===timber||mat===leaves)&&g!==leaf;batch.receiveShadow=true;
+    batch.castShadow=(mat===matte||mat.isMeshStandardMaterial||mat===leaves)&&g!==leaf;batch.receiveShadow=true;
     group.add(batch);
     if(group===root&&coarse.has(g))detail.push([batch,g,coarse.get(g)]);
   }
