@@ -669,25 +669,47 @@ function makeManor(T,estate,environment,print){
       ring(rust,x,y+(.53+k*.22)*s,z,.222*s);
     }
   }
-  function sprig(x,y,z,s){
-    // A pinched celadon vase and two sprays of flowering quince.
-    orb(jade,x,y+.21*s,z,.39*s,.45*s,.39*s);
-    rod(moss,x,y+.41*s,z,.15*s,.21*s,.15*s);
-    rod(brass,x,y+.51*s,z,.18*s,.03*s,.18*s);
+  const vase=turned([[0,0],[.113,0],[.115,.021],[.159,.057],[.189,.118],[.198,.2],
+    [.19,.256],[.171,.303],[.105,.362],[.073,.398],[.065,.46],[.078,.506],
+    [.083,.513],[.081,.52],[.069,.52],[.065,.511],[.055,.46],[.063,.39],[.1,.34]]);
+  const planter=turned([[0,0],[.29,0],[.29,.04],[.334,.08],[.374,.21],[.416,.51],
+    [.457,.53],[.46,.565],[.442,.59],[.409,.59],[.399,.564],[.387,.47]]);
+  // Curl the tip back and fold along the midrib, keeping the root at (0,0,0).
+  const blade=new T.PlaneGeometry(1,1,2,6),bladePoints=blade.attributes.position;
+  for(let i=0;i<bladePoints.count;i++){
+    const v=bladePoints.getY(i)+.5,u=bladePoints.getX(i);
+    const breadth=sin(PI*v)**.68;
+    bladePoints.setXYZ(i,u*breadth+.08*sin(v*5),v,.69*v*v+.24*Math.abs(u)*breadth);
+  }
+  blade.computeVertexNormals();
+  const petal=new T.MeshLambertMaterial({side:T.DoubleSide,map:matte.map});
+  petal.onBeforeCompile=matte.onBeforeCompile;
+  function blossom(x,y,z,s,color){
+    const direction=rand()*2-1;
+    for(let i=0;i<5;i++)put(blade,color,x,y,z,.071*s,.083*s,.047*s,-.31,direction,i*2*PI/5+.15,petal);
+    orb(0xf2b348,x,y,z,.048*s,.048*s,.048*s);
+  }
+  function sprig(x,y,z,s,rooted=false){
+    if(!rooted){
+      put(vase,jade,x,y,z,s,s,s);
+      ring(brass,x,y+.513*s,z,.083*s);ring(moss,x,y+.062*s,z,.164*s);
+      put(bowl,0x356861,x,y+.396*s,z,.144*s,.014*s,.144*s,0,0,0,glaze);
+      rest(x,y,z,.66*s);
+    }
     for(const k of [-1,0,1]){
-      const h=1.05+rand()*.49,lean=k*(.42+.26*rand())-.08;
-      const p=u=>[x+s*(lean*u+.063*sin(u*6)),y+s*(.48+u*(h-.48)),z+s*(.09*cos(u*4+k)-k*.11)];
-      let last=p(0);
-      for(let i=1;i<=5;i++){
-        const tip=p(i/5),[a,b,c]=tip;
-        span(wood,last,tip,s*(.04-i*.004));last=tip;
-        if(i===1)continue;
+      const h=1.04+rand()*.41,lean=k*(.34+.24*rand())-.06;
+      const p=u=>[x+s*(lean*u+.061*sin(u*7+k)*u),y+s*(.525+u*(h-.525)),z+s*u*(.09*cos(u*5+k)-k*.15)];
+      let last=[x,y+.37*s,z];
+      for(let i=0;i<=7;i++){
+        const tip=p(i/7),[a,b,c]=tip;
+        span(beam,last,tip,s*(.031-i*.003));last=tip;
+        if(i<2)continue;
         const dir=i%2?-1:1;
-        put(leaf,i%2?moss:0x70824b,a-dir*.055*s,b,c,.098*s,.21*s,.061*s,.42,i*.49,dir*.88);
-        if(i<4&&rand()<.44)continue;
-        const u=a+dir*.062*s,v=b+.024*s;
-        for(let j=0;j<4;j++)orb(i%2?0xef9977:0xffd2ae,u+.039*s*sin(j*1.57),v+.039*s*cos(j*1.57),c,.081*s,.087*s,.085*s);
-        orb(brass,u,v,c+.04*s,.052*s,.057*s,.049*s);
+        put(blade,i%2?moss:0x70824b,a,b,c,.082*s,.15*s,.061*s,.14,rand()*2-1,dir*1.08,petal);
+        const tipBud=[a+dir*.061*s,b+.048*s,c+.042*s];
+        span(beam,tip,tipBud,.009*s);
+        if(rand()<.4)orb(0xc8604a,...tipBud,.045*s,.065*s,.046*s);
+        else blossom(...tipBud,(.55+rand()*.4)*s,i%2?0xec806e:0xffd0b4);
       }
     }
   }
@@ -838,19 +860,26 @@ function makeManor(T,estate,environment,print){
     }
   }
   function garden({id,x,z,w,d}){
-    const tall=id==='flowers',h=tall?.62:.28;
+    const tall=id==='flowers',h=tall?.53:.27;
     if(tall){
-      rod(0x435f5a,x,.29,z,w*.81,.55,d*.81);rod(jade,x,.55,z,w,.14,d);
-      rod(beam,x,.62,z,w*.86,.022,d*.86);
-      sprig(x,.55,z,1.32);
+      put(planter,0x435f5a,x,0,z,w,1,d,0,0,0,glaze);
+      ring(jade,x,.53,z,.45*w);ring(jade,x,.097,z,.343*w);
+      put(bowl,0x39261c,x,.51,z,.797*w,.046,.797*d);
+      sprig(x,.03,z,1.38,true);
     }else{
-      box(stone,x,.13,z,w,.26,d);box(beam,x,.262,z,w-.09,.02,d-.09);
+      box(stone,x,.13,z,w,.26,d);box(0x39261c,x,.262,z,w-.09,.02,d-.09);
     }
-    for(let i=0;i<26;i++){
-      const a=i*2.4,r=.12+.36*rand(),u=x+sin(a)*r*w,v=z+cos(a)*r*d,b=h+.025+rand()*.18;
-      put(rock,pick([0x48654a,0x57744a,0x779151]),u,b,v,.38,.31,.43,0,a);
-      put(leaf,0x8c9f54,u,b+.17,v,.19,.57,.12,.94,a);
-      if(i%3===0)orb(i%2?0xef9f76:flax,u,b+.21,v,.17,.14,.17);
+    const tufts=tall?9:Math.ceil(w*d*9);
+    for(let i=0;i<tufts;i++){
+      const a=i*2.4,u=x+(tall?.21*sin(a):(rand()-.5)*.82)*w,v=z+(tall?.21*cos(a):(rand()-.5)*.82)*d;
+      for(let j=0;j<9;j++){
+        const len=.18+rand()*.27;
+        put(blade,pick([0x385336,0x56814c,0x849843,0x50714b]),u,h-.018,v,.032+.096*rand(),len,len,.11+j*.097,a+j*2.4,0,petal);
+      }
+      if(!tall&&i%2){
+        span(moss,[u,h-.02,v],[u,h+.38,v],.012);
+        blossom(u,h+.38,v,.84,i%3?0xef9f76:flax);
+      }
     }
   }
   for(const item of estate.fittings){
@@ -934,11 +963,7 @@ function makeManor(T,estate,environment,print){
       put(cone,ink,x+.869,.867,z+.413,.029,.073,.029,half,0,-.18);
     }
     if(id==='window'){
-      box(wood,x,.8,z,w,.11,d);rod(jade,x,.975,z,.24,.28,.24);
-      for(let i=-1;i<=1;i++){
-        span(wood,[x,1,z],[x,1.56,z+i*.21],.014);
-        orb(0xe49e90,x,1.56,z+i*.21,.12,.13,.12);
-      }
+      box(wood,x,.8,z,w,.11,d);sprig(x,.856,z,.5);
       shutter.position.set(x-.42,0,z);parent=shutter;
       for(let i=-4;i<=4;i++)box(wood,0,1.9,i*.24,.073,2.14,.048);
       for(const h of [.86,1.17,2.63,2.97])box(cedar,0,h,0,.087,.065,2.03);

@@ -247,6 +247,19 @@ test('the study and tea counter leave space between the countertop and the hangi
   }
 });
 
+test('a flowering branch stands inside a hollow celadon neck, with room for water', () => {
+  const {root}=makeManor(T,estate);
+  root.updateMatrixWorld();
+  const shelf=estate.fittings.find(f=>f.id==='teaShelf');
+  const x=shelf.x+shelf.w*.33,z=shelf.z;
+  const top=(dx:number,dz:number)=>ray(root,[x+dx,1.465,z+dz],[0,-1,0],.55)[0].point.y;
+  for(const k of [-1,1]){
+    const water=top(0,k*.047),rim=top(0,k*.079);
+    assert.ok(rim>water+.038 && water>1.21,'solid vase neck');
+    assert.ok(top(0,k*.13)<rim-.08,'missing shoulder');
+  }
+});
+
 test('all four bound volumes face the reader and leave room for the wooden back of the shelf', () => {
   const {root}=makeManor(T,estate);
   root.updateMatrixWorld();
