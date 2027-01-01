@@ -917,14 +917,16 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     const c=s.view===1,map=s.view===2;
     const lead=foot?0:c?.27:.19;
     aim.set(s.x-sin(s.yaw)*s.speed*lead,(s.form==='orca'?-.13:foot?1.0:1.07)+s.y*.34,s.z-cos(s.yaw)*s.speed*lead);
-    const area=outer.region(s.x,s.z),shot=viewpoints[area];
+    const area=outer.region(s.x,s.z),shot=viewpoints[area]||coast;
     // Hold an eye-level arrival at the residence and a higher vista over the
     // paddies. Orbiting and walking away release the composition gradually.
-    const frame=shot&&foot&&!c&&!map?blend(hypot(s.x-shot.x,s.z-shot.z),.6,10)*
+    const frame=foot&&!c&&!map?blend(hypot(s.x-shot.x,s.z-shot.z),.6,10)*
       blend(abs(s.dy),.05,.33)*blend(1-cos(.493+s.dx-shot.yaw),.02,.59):0;
     const grove=area==='orange'?frame:0,fields=area==='terraces'?frame:0;
     const tower=area==='pagoda'?frame:0,court=area==='former'?frame:0;
-    aim.y+=grove*5+tower*6+fields*9+court*1.1;
+    // Keep the ridge and its reflection above the walker at the beach landing.
+    const shore=shot===coast?frame:0;
+    aim.y+=grove*5+tower*6+fields*9+court*1.1+shore;
     aim.z-=50*fields;
     if(manor)aim.set(s.x,s.level+1.35+s.y*.5,s.z);
     const doorShot=boarding&&!map&&!drag?sin(PI*clamp((s.t-boarding.start)/doorTime,0,1)):0;
@@ -943,11 +945,11 @@ function driveIsland(T,canvas,hud,walker,loadMonument){
     // Stay in front of the parked car near the launch, then ease back over open water.
     const bankView=s.form==='orca'?blend(hypot(s.x-lastBank.x,s.z-lastBank.z),5,14):0;
     const reach=foot?7.6+grove*6+tower*11+fields*65+court*6:19.5;
-    const slope=map?1.218:manor?.19:c?.482+.28*bankView:(foot?.24:.19)+.57*bankView-.405*grove-.41*tower-.13*court+.28*fields;
+    const slope=map?1.218:manor?.19:c?.482+.28*bankView:(foot?.24:.19)+.57*bankView-.405*grove-.41*tower-.13*court+.28*fields-.24*shore;
     tilt=lerp(tilt,clamp(slope+s.dy,-.28,1.43),bankView&&!map?1-exp(-8*dt):a);
     const distance=map?61:manor?5.4:c?12.38:s.form==='orca'?16.1-7.7*bankView:reach;
     range=lerp(range,lerp(distance*s.zoom*(portrait?(c?1.13:1.04):1),portrait?7.5:5.1,doorShot),a);
-    const vista=grove*16+tower*12+fields*13.5+court*6;
+    const vista=grove*16+tower*12+fields*13.5+(court+shore)*6;
     field=lerp(field,(map?43:c?47:40.5)+(portrait?13:0)+moving*2.1+vista,a);
     const first=firstPerson();
     syncWalkerVisibility();

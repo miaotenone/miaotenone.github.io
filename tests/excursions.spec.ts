@@ -306,6 +306,28 @@ test('the seated rider reaches the pedals instead of floating above the saddle',
   }
 });
 
+test('arriving at the beach frames the peaks above the water and the walker',async({page})=>{
+  const view=await page.evaluate(async()=>{
+    const {trip,eye,lighting,THREE:T}=window as any;
+    trip.travel('beach');trip.day(2);trip.weather('clear');
+    await new Promise(requestAnimationFrame);
+    const p=new T.Vector3(),peaks=[];
+    for(const mesh of lighting.mountains.children){
+      const vertices=mesh.geometry.attributes.position;
+      let top=0;
+      for(let i=1;i<vertices.count;i++)if(vertices.getY(i)>vertices.getY(top))top=i;
+      p.fromBufferAttribute(vertices,top).applyMatrix4(mesh.matrixWorld).applyMatrix4(eye.matrixWorldInverse);
+      if(p.z<0&&Math.abs(p.applyMatrix4(eye.projectionMatrix).x)<.96)peaks.push(p.y);
+    }
+    const {x,z}=trip.snapshot();
+    return {peaks,feet:p.set(x,0,z).project(eye).y,head:p.set(x,2,z).project(eye).y};
+  });
+  expect(view.peaks.length).toBeGreaterThan(3);
+  expect(Math.max(...view.peaks)).toBeLessThan(.9);
+  expect(view.feet).toBeGreaterThan(-.8);
+  expect(view.head).toBeLessThan(Math.max(...view.peaks));
+});
+
 test('photography holds the walker still but the waves keep moving',async({page})=>{
   const result=await page.evaluate(async()=>{
     const {trip,world}=window as any;
