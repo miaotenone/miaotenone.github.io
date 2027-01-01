@@ -103,6 +103,7 @@ function makeManor(T,estate,environment){
   const plaster=finish('灰泥','plaster',new T.Vector2(1,1),1,.65);
   const paving=finish('青石','granite',new T.Vector2(.56,.85),.98,.98);
   const linen=finish('麻布','linen',new T.Vector2(.271,.271),1,.68);
+  linen.side=T.DoubleSide;
   const glaze=new T.MeshStandardMaterial({roughness:.21});
   const metal=new T.MeshStandardMaterial({roughness:.32,metalness:.53});
   glaze.onBeforeCompile=metal.onBeforeCompile=matte.onBeforeCompile;
@@ -678,6 +679,58 @@ function makeManor(T,estate,environment){
     box(0x973828,x+.033,.823,z+.345,.022,.004,.134,0,-.12);
     rest(x,.808,z,1.26,.88);
   }
+  // Round off the seams and gather the fabric towards the four corners.
+  const cushion=new T.SphereGeometry(.5,32,20);
+  const puff=t=>Math.sign(t)*Math.pow(Math.abs(t*2),.52)*.5;
+  const stuffing=cushion.attributes.position;
+  for(let i=0;i<stuffing.count;i++){
+    const u=puff(stuffing.getX(i)),v=puff(stuffing.getY(i)),h=puff(stuffing.getZ(i));
+    const pinch=.84+.16*Math.abs(2*v)+.11*sin(u*49+h*13)*Math.abs(2*u*h);
+    stuffing.setXYZ(i,u,v*pinch,h);
+  }
+  cushion.computeVertexNormals();
+  const pillow=(c,x,y,z,w,h,d,tilt=0,yaw=0)=>put(cushion,c,x,y,z,w,h,d,tilt,yaw,0,linen);
+  function bedLinen(x,z){
+    // The top, folded border and throw share the same sag and quilting.
+    // Drop down past the edges of the mattress, rather than cutting it off.
+    const fall=t=>Math.max(0,t)**2;
+    function cover(c,start,end,lift,rows){
+      const g=new T.PlaneGeometry(2.44,end-start,88,rows),p=g.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const u=p.getX(i),v=(start+end)/2-p.getY(i),a=Math.abs(u);
+        const hem=Math.max(fall((a-1.01)/.21),fall((v-.84)/.21));
+        const tuck=sin(11*u+1.3*sin(7*v))*sin(7*v-2*u);
+        const seam=(cos(u*23)**12+cos(v*22)**12)*.009;
+        const height=.774+lift+.019*tuck+.012*cos(7*u+v*2)-seam-.27*hem;
+        p.setXYZ(i,u,height,v+.012*sin(u*6));g.attributes.uv.setXY(i,u,-v);
+      }
+      g.computeVertexNormals();put(g,c,x,0,z,1,1,1,0,0,0,linen);
+    }
+    cover(0x597e79,-.52,1.05,0,66);
+    cover(0x9db4a1,-.47,-.218,.041,14);
+    cover(clay,.462,.904,.03,20);
+    for(const v of [.51,.553,.806,.849])cover(flax,v,v+.016,.036,1);
+    pillow(0xa7bdad,x,.801,z-.34,2.34,.16,.27);
+    for(const k of both){
+      pillow(flax,x+k*.48,1.036,z-.811,.988,.68,.31,-.27,k*.045);
+      pillow(0xfff3de,x+k*.54,.738,z-.619,1.02,.27,.49,.1,k*.073);
+    }
+    // Pleats converge on a narrow sash, then fan out into loose hems.
+    const curtain=new T.PlaneGeometry(1,1,52,26),p=curtain.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const u=.5+p.getX(i),h=p.getY(i)*2.47,spread=h>0?.41:.19;
+      const a=.28+spread*Math.pow(Math.abs(h/1.235),.71),fold=sin(u*PI*12+.35*cos(h*3+u));
+      p.setXYZ(i,.145-a*u,h+.012*fold,.064*fold*(.47+.46*Math.abs(h))-.07*u);
+      curtain.attributes.uv.setXY(i,u*.7,h);
+    }
+    curtain.computeVertexNormals();
+    for(const k of both){
+      put(curtain,0xf7d9af,x+k*1.061,1.45,z+.98,1,1,1,0,k<0?PI:0,0,linen);
+      pillow(rust,x+k*1.045,1.45,z+.975,.394,.127,.211);
+      rod(brass,x+k*.93,1.36,z+1.061,.043,.096,.043);
+      put(cone,rust,x+k*.93,1.229,z+1.061,.08,.21,.08);
+    }
+  }
   function seat(x,y,z,w,d){
     box(wood,x,y+.37,z,w,.11,d);
     for(const k of both){
@@ -692,13 +745,11 @@ function makeManor(T,estate,environment){
     seat(x,y,z,w,d);
     pad(beam,0,-depth*.42,.75,length,.79,.11);
     pad(cedar,0,-depth*.42,1.14,length+.06,.068,.14);
-    pad(moss,0,.04,.495,length-.15,.17,depth-.2);
-    pad(flax,0,.04,.477,length-.135,.014,depth-.18);
+    pillow(moss,...p(0,.04,.495),length-.13,.185,depth-.18,0,side?half:0);
     for(const k of both){
       pad(wood,k*(length/2-.06),0,.64,.12,.54,depth);
       pad(clay,k*(length/2-.06),0,.918,.13,.04,depth+.02);
-      pad(k<0?rust:flax,k*length*.28,-.187,.819,.65,.57,.21,-.25);
-      pad(k<0?flax:rust,k*length*.28,-.071,.805,.47,.034,.025,-.25);
+      pillow(k<0?rust:flax,...p(k*length*.28,-.187,.819),.65,.57,.28,-.25,(side?half:0)+k*.08);
     }
   }
   function cupboard({id,x,z,y,w,d}){
@@ -751,8 +802,7 @@ function makeManor(T,estate,environment){
     parent=estate.room(x,z)?interior:root;
     if(id==='planter'||id==='flowers')garden(item);
     if(id==='stool'||id==='bench'){
-      seat(x,y,z,w,d);box(id==='bench'?moss:rust,x,y+.48,z,w-.064,.118,d-.06);
-      for(const k of both)box(flax,x+k*(w/2-.13),y+.49,z,.045,.113,d-.048);
+      seat(x,y,z,w,d);pillow(id==='bench'?moss:rust,x,y+.48,z,w-.03,.137,d-.02);
     }
     if(id==='table'||id==='reading'){
       table(x,y,z,w,d);
@@ -826,28 +876,18 @@ function makeManor(T,estate,environment){
     }
     if(id==='cat')seat(x,y,z,w,d);
     if(id==='bed'){
-      box(beam,x,.26,z,w,.46,d);box(paper,x,.55,z,w-.07,.2,d-.04);
-      box(0x687e79,x,.691,z+.23,w-.04,.15,d-.53);box(0xb78751,x,.772,z+.67,w-.03,.023,.15);
+      box(beam,x,.26,z,w,.46,d);pillow(paper,x,.55,z,w-.14,.23,d-.04);
+      bedLinen(x,z);
       for(const k of both){
-        orb(0xf8ecd3,x+k*.54,.73,z-.67,.94,.23,.48);
         for(const j of both)rod(wood,x+k*1.13,1.46,z+j*.92,.098,2.92,.098);
         box(wood,x,2.87,z+k*.92,w,.23,.12);box(wood,x+k*1.13,2.87,z,.12,.23,d);
-        // Lined canopy, folded quilt and tied-back linen panels.
-        box(rust,x,2.73,z+k*.978,w,.28,.042);box(brass,x,2.63,z+k*1.003,w,.035,.023);
+        box(rust,x,2.73,z+k*.978,w,.28,.042,0,0,0,linen);box(brass,x,2.63,z+k*1.003,w,.035,.023);
         for(let j=0;j<6;j++){
           const c=j%2?0xf1cfa0:0xd9a474;
-          rod(c,x+k*1.09,1.65,z-.84+j*.1,.129,2.22,.15);
-          const u=x+k*(1.14-j*.031);
-          const front=z+1.006-j*.013;
-          span(c,[u,1.42,front],[u-k*j*.077,2.69,front],.15,cube);
-          span(c,[u,1.42,front],[u-k*j*.034,.26,front],.14,cube);
+          rod(c,x+k*1.09,1.65,z-.84+j*.1,.129,2.22,.15,0,0,0,linen);
         }
-        box(rust,x+k*1.045,1.42,z+.99,.35,.107,.21);
-        box(flax,x+k*.48,1.06,z-.81,.92,.63,.22,-.26);
-        box(clay,x+k*.46,.78,z+.69,.033,.022,.5);
       }
-      box(wood,x,1,z-.951,w,1.6,.11);box(clay,x,.79,z+.71,w-.13,.073,.46);
-      for(const a of [-.12,.12])box(flax,x,.83,z+.71+a,w-.15,.015,.024);
+      box(wood,x,1,z-.951,w,1.6,.11);
     }
     if(id==='lamp'){
       box(wood,x,.31,z,w,.62,d);rod(brass,x,.82,z,.06,.48,.06);

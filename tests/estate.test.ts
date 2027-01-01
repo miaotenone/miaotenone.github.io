@@ -247,6 +247,22 @@ test('the study and tea counter leave space between the countertop and the hangi
   }
 });
 
+test('the bed has a raised roll at the top and a quilt that falls over the sides', () => {
+  const {root}=makeManor(T,estate);
+  root.updateMatrixWorld();
+  const {x,z}=estate.furniture.find(f=>f.id==='bed');
+  const cover=(u:number,v:number)=>ray(root,[x+u,1.3,z+v],[0,-1,0],1)[0].point.y;
+  assert.ok(cover(0,-.34)>cover(0,.1)+.04,'missing turn-down');
+  for(const k of [-1,1]){
+    assert.ok(cover(k*1.16,0)<cover(0,0)-.06,'rigid cover');
+    assert.ok(cover(k*1.16,0)>.49,'exposed wood');
+    for(const side of [-1,1]){
+      const curtain=ray(root,[x+k*.94,1.91,z+1+side*.4],[0,0,-side],.65);
+      assert.ok(curtain.length,`gaps viewed from ${side} in curtain ${k}`);
+    }
+  }
+});
+
 test('tea sits below a hollow porcelain lip and the open book dips at its binding', () => {
   const {root}=makeManor(T,estate);
   root.updateMatrixWorld();
