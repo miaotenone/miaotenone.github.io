@@ -472,47 +472,88 @@ function makeManor(T,estate,environment){
   }
 
   parent=interior;
+  const shadows=[];
+  function rest(x,y,z,w,d=w){shadows.push([x,y+.0015,z,w,d])}
   function table(x,y,z,w,d){
-    box(beam,x,y+.738,z,w,.1,d);box(cedar,x,y+.79,z,w+.012,.035,d+.012);
+    box(beam,x,y+.738,z,w,.1,d);
+    for(let i=-1;i<=1;i++)box(cedar,x,y+.79,z+i*d/3,w+.012,.035,d/3-.002);
     for(const j of both){
       box(wood,x,y+.59,z+j*(d/2-.12),w-.2,.2,.1);
-      box(brass,x,y+.595,z+j*(d/2-.065),.18,.038,.02);
-      for(const k of both)box(wood,x+k*(w/2-.16),y+.36,z+j*(d/2-.12),.115,.72,.12);
+      box(beam,x,y+.76,z+j*d/2,w,.028,.024);
+      box(cedar,x,y+.59,z+j*(d/2-.064),w-.54,.153,.019);
+      box(beam,x,y+.59,z+j*(d/2-.052),w-.59,.107,.012);
+      box(brass,x,y+.605,z+j*(d/2-.031),.133,.079,.023);
+      put(handle,brass,x,y+.564,z+j*(d/2-.009),.11,.105,.085);
+      for(const k of both){
+        const u=x+k*(w/2-.16),v=z+j*(d/2-.12);
+        box(wood,u,y+.36,v,.115,.72,.12);
+        box(beam,u,y+.104,v,.134,.12,.14);box(brass,u,y+.159,v,.135,.012,.14);
+        if(j===1)box(beam,u,y+.29,z,.071,.055,d-.25);
+        span(wood,[u,y+.36,v],[u-k*.19,y+.53,v],.066,cube);
+        rest(u,y+.045,v,.45);
+      }
     }
   }
-  const handle=new T.TorusGeometry(.38,.068,6,16);
-  const bowl=new T.CylinderGeometry(.5,.3,1,16),dripper=new T.CylinderGeometry(.5,.15,1,16);
+  // Throw the vessels from full sections, returning down the inner wall so
+  // a camera above the table sees a real lip, glaze and a separate liquid.
+  const turned=profile=>new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),36);
+  const handle=new T.TorusGeometry(.38,.057,9,28),bowl=new T.CylinderGeometry(.5,.3,1,32);
+  const pot=turned([[0,0],[.074,0],[.074,.015],[.103,.026],[.128,.058],[.132,.092],[.117,.126],[.09,.146],[.078,.154],[.079,.166],[0,.166]]);
+  const cup=turned([[0,0],[.031,0],[.032,.009],[.043,.016],[.051,.035],[.057,.074],[.06,.081],[.059,.086],[.055,.086],[.05,.067],[.042,.031],[.028,.016],[0,.016]]);
+  const lid=turned([[0,0],[.084,0],[.085,.006],[.057,.018],[.013,.024],[.021,.038],[.016,.046],[0,.048]]);
+  const spout=turned([[.039,0],[.038,.031],[.028,.061],[.017,.13],[.022,.16],[.014,.16],[.009,.12],[.02,0]]);
+  const dripper=turned([[.02,0],[.038,.008],[.101,.126],[.105,.129],[.098,.134],[.09,.124],[.024,.017],[.02,.014]]);
+  const swan=new T.TubeGeometry(new T.CatmullRomCurve3([[0,0],[.084,.018],[.107,.09],[.156,.183],[.197,.185],[.213,.165]].map(([x,y])=>new T.Vector3(x,y,0))),28,.011,9,false);
+  const band=new T.TorusGeometry(1,.021,6,32);
+  const ring=(color,x,y,z,r)=>put(band,color,x,y,z,r,r,r,half,0,0,glaze);
   function tea(x,y,z){
     box(beam,x,y+.023,z,.81,.046,.49);
     for(let i=0;i<10;i++)box(cedar,x,y+.051,z-.203+.045*i,.77,.012,.039);
-    orb(jade,x-.18,y+.155,z,.266,.192,.248);rod(brass,x-.18,y+.248,z,.161,.023,.161);
-    orb(ink,x-.18,y+.271,z,.057,.05,.057);
-    span(jade,[x-.11,y+.137,z],[x+.058,y+.229,z],.053);
-    put(handle,jade,x-.304,y+.175,z,.183,.212,.16);
+    for(const k of both)box(wood,x+.393*k,y+.061,z,.025,.025,.49);
+    put(pot,jade,x-.18,y+.057,z,1,1,1);put(lid,jade,x-.18,y+.223,z,1,1,1);
+    ring(brass,x-.18,y+.225,z,.084);ring(moss,x-.18,y+.079,z,.097);
+    put(spout,jade,x-.09,y+.143,z,1,1,1,0,0,-.97);
+    put(handle,jade,x-.301,y+.155,z,.193,.195,.21);
+    rest(x-.18,y+.058,z,.39,.34);
     for(const k of both){
-      put(bowl,paper,x+.207,y+.117,z+k*.117,.117,.09,.117);
-      rod(0x9e5424,x+.207,y+.163,z+k*.117,.104,.005,.104);
-      rod(jade,x+.207,y+.063,z+k*.117,.143,.012,.143);
+      const u=x+.207,v=z+k*.117;
+      put(cup,0xfff4e0,u,y+.069,v,1,1,1,0,0,0,glaze);
+      ring(moss,u,y+.144,v,.057);ring(jade,u,y+.15,v,.06);
+      put(bowl,0xb46b1e,u,y+.13,v,.104,.014,.104,0,0,0,glaze);
+      put(bowl,jade,u,y+.063,v,.154,.012,.154);
+      rest(u,y+.058,v,.226);
     }
   }
   function coffee(x,y,z){
-    box(moss,x,y+.016,z,.77,.031,.61);
-    orb(0x895333,x,y+.13,z,.241,.19,.241);
+    box(moss,x,y+.016,z,.77,.031,.61,0,0,0,linen);
+    put(pot,0x895333,x,y+.032,z,.91,1.09,.91,0,0,0,glaze);
     put(handle,wood,x+.11,y+.149,z,.183,.17,.16);
-    rod(paper,x,y+.22,z,.202,.019,.202);
-    put(dripper,0xfff4d9,x,y+.286,z,.198,.13,.198);
-    rod(beam,x,y+.352,z,.177,.004,.177);
-    for(let i=0;i<13;i++)orb(wood,x+.066*cos(i*2.39),y+.356,z+.064*sin(i*2.39),.028,.018,.017,0,i);
+    put(bowl,paper,x,y+.22,z,.202,.019,.202,0,0,0,glaze);
+    put(dripper,0xfff4d9,x,y+.229,z,1,1,1,0,0,0,glaze);
+    for(let i=0;i<24;i++){
+      const a=i*PI/12;
+      span(paper,[x+cos(a)*.035,y+.235,z+sin(a)*.035],[x+.1*cos(a+.22),y+.353,z+.1*sin(a+.22)],.008);
+    }
+    put(bowl,0x4b2d21,x,y+.309,z,.145,.031,.145);
+    rest(x,y+.032,z,.34);
     // Blackened gooseneck kettle with a turned handle and lidded bean tin.
-    orb(ink,x-.226,y+.153,z+.16,.244,.226,.244);
-    rod(brass,x-.226,y+.25,z+.16,.154,.024,.154);rod(wood,x-.226,y+.28,z+.16,.047,.05,.047);
+    put(pot,ink,x-.226,y+.032,z+.16,.92,1.3,.92,0,0,0,metal);
+    put(lid,brass,x-.226,y+.247,z+.16,.92,1,.92);
     put(handle,wood,x-.35,y+.177,z+.16,.17,.238,.17);
-    span(ink,[x-.148,y+.11,z+.16],[x-.048,y+.141,z+.16],.024);
-    span(ink,[x-.048,y+.141,z+.16],[x+.011,y+.254,z+.16],.024);
+    put(swan,ink,x-.148,y+.11,z+.16,1,1,1,0,0,0,metal);
+    rest(x-.226,y+.032,z+.16,.33);
     rod(jade,x+.245,y+.147,z-.136,.138,.235,.138);rod(cedar,x+.245,y+.28,z-.136,.143,.035,.143);
+    ring(brass,x+.245,y+.25,z-.136,.07);
+    rest(x+.245,y+.032,z-.136,.23);
+    for(let i=0;i<7;i++){
+      const a=i*2.4,u=x+.23+.063*cos(a),v=z+.125+.068*sin(a);
+      orb(0x60351e,u,y+.044,v,.035,.02,.022,0,a);
+      box(0x362017,u,y+.053,v,.028,.003,.003,0,a);
+    }
   }
   function pastries(x,y,z){
     put(bowl,0xf3e0c7,x,y+.018,z,.39,.036,.39);
+    ring(0x577581,x,y+.035,z,.188);rest(x,y,z,.54);
     for(let i=0;i<3;i++){
       const u=x+.097*cos(i*2.094),v=z+.097*sin(i*2.094);
       rod(0xb37841,u,y+.071,v,.14,.069,.14);orb(0xefbd6d,u,y+.107,v,.141,.039,.141);
@@ -541,6 +582,9 @@ function makeManor(T,estate,environment){
   }
   function brushes(x,y,z){
     rod(jade,x,y+.15,z,.19,.3,.19);
+    ring(moss,x,y+.297,z,.094);ring(brass,x,y+.03,z,.094);
+    rod(ink,x,y+.30,z,.17,.004,.17);
+    rest(x,y,z,.33);
     for(let i=-2;i<=2;i++){
       const a=[x+.068*i,y+.5+rand()*.1,z+.03*i];
       span(cedar,[x,y+.09,z],a,.022);put(cone,ink,a[0],a[1]+.044,a[2],.043,.108,.043,0,0,-i*.12);
@@ -595,12 +639,44 @@ function makeManor(T,estate,environment){
     }
   }
   function books(x,y,z){
+    rest(x,y,z,.76,.53);
     for(let i=0;i<4;i++){
       const a=i*.085;
       box(paper,x,y+.042+i*.084,z,.462,.072,.31,0,a);
+      for(const h of [.022,.058])box(0xc4a778,x,y+h+i*.084,z,.464,.002,.313,0,a);
       box(pick(bindings),x,y+.082+i*.084,z,.48,.016,.33,0,a);
       box(ink,x-.22,y+.045+i*.084,z+.22*sin(a),.052,.083,.33,0,a);
     }
+  }
+  function notebook(x,z){
+    const sheet=new T.PlaneGeometry(.82,.56,40,3).rotateX(-half);
+    const points=sheet.attributes.position;
+    for(let i=0;i<points.count;i++){
+      const u=Math.abs(points.getX(i))/.41;
+      points.setY(i,.831+.065*(1-Math.exp(-u*8))*(1-u)+.003*sin(u*9+points.getZ(i)*5));
+    }
+    sheet.computeVertexNormals();
+    const paperStock=new T.MeshLambertMaterial({color:0xfff6e0});
+    if(manorSource)new T.TextureLoader().load(new URL('lakeside-pages.webp',manorSource).href,map=>{
+      map.anisotropy=8;map.colorSpace=T.SRGBColorSpace;paperStock.map=map;paperStock.needsUpdate=true;
+    });
+    put(sheet,0xffffff,x,0,z,1,1,1,0,0,0,paperStock);
+    box(0x454f54,x,.814,z,.85,.012,.59);
+    box(paper,x,.823,z,.817,.009,.554);
+    // The cut edge follows the two arches all the way into the binding.
+    for(const k of both){
+      const edge=new T.BufferGeometry(),vertices=[],faces=[];
+      for(let i=0;i<=40;i++){
+        const j=i+(k===1?123:0),a=points.getX(j),b=points.getZ(j);
+        vertices.push(a,.826,b,a,points.getY(j),b);
+        if(i){const q=2*i;faces.push(q-2,q,q+1,q-2,q+1,q-1)}
+      }
+      edge.setAttribute('position',new T.Float32BufferAttribute(vertices,3));edge.setIndex(faces);edge.computeVertexNormals();
+      const cut=new T.MeshLambertMaterial({side:T.DoubleSide});
+      put(edge,0xe6c994,x,0,z,1,1,1,0,0,0,cut);
+    }
+    box(0x973828,x+.033,.823,z+.345,.022,.004,.134,0,-.12);
+    rest(x,.808,z,1.26,.88);
   }
   function seat(x,y,z,w,d){
     box(wood,x,y+.37,z,w,.11,d);
@@ -727,10 +803,15 @@ function makeManor(T,estate,environment){
       for(let i=0;i<4;i++)box(i%2?paper:0x4a6861,x,.853+i*.012,z-.37,.19,.012,.17,0,i*.08);
     }
     if(id==='desk'){
-      box(paper,x,.82,z,.82,.025,.56);box(beam,x,.835,z,.015,.014,.56);
-      for(let i=0;i<10;i++)for(const k of both)box(0x74624c,x+k*.21,.837,z-.19+i*.042,.21+rand()*.115,.004,.009);
+      notebook(x,z);
       books(x-.79,.81,z+.19);paperLamp(x-.89,.81,z-.28,.88);
-      brushes(x+.82,.81,z-.22);rod(ink,x+.55,.842,z+.18,.23,.07,.19);
+      brushes(x+.82,.81,z-.22);
+      put(bowl,ink,x+.59,.835,z+.18,.268,.058,.206);
+      put(bowl,0x141a20,x+.59,.865,z+.18,.206,.003,.152,0,0,0,glaze);
+      rest(x+.59,.809,z+.18,.42,.33);
+      for(const k of both)orb(jade,x+.904,.843,z+.147+k*.05,.078,.081,.076);
+      span(cedar,[x+.878,.871,z+.389],[x+.989,.866,z-.095],.023);
+      put(cone,ink,x+.869,.867,z+.413,.029,.073,.029,half,0,-.18);
     }
     if(id==='window'){
       box(wood,x,.8,z,w,.11,d);rod(jade,x,.975,z,.24,.28,.24);
@@ -861,6 +942,9 @@ function makeManor(T,estate,environment){
     orb(stone,x,1.76,z,.2,.2,.2);
   }
   const contact=new T.MeshBasicMaterial({map:wash,transparent:true,depthWrite:false,opacity:.7});
+  parent=interior;
+  for(const [x,y,z,w,d] of shadows)put(patch,0x1a0b04,x,y,z,w,d,1,-half,0,0,contact);
+  parent=root;
   for(const {x,z,w,d} of [...estate.fittings,...estate.furniture]){
     put(patch,0x301d11,x,.068,z,w*1.85+.7,d*1.85+.7,1,-half,0,0,contact);
   }

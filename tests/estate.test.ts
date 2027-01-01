@@ -247,6 +247,23 @@ test('the study and tea counter leave space between the countertop and the hangi
   }
 });
 
+test('tea sits below a hollow porcelain lip and the open book dips at its binding', () => {
+  const {root}=makeManor(T,estate);
+  root.updateMatrixWorld();
+  const top=(id:string,u:number,v:number)=>{
+    const {x,z}=estate.furniture.find(item=>item.id===id);
+    return ray(root,[x+u,1.42,z+v],[0,-1,0],.68)[0].point.y;
+  };
+  const tea=top('tea',-.423,.117);
+  assert.ok(tea>.935 && tea<.97,'missing tea');
+  assert.ok(top('tea',-.367,.117)>tea+.007,'cup has no rim');
+  for(const side of [-1,1]){
+    const page=top('desk',side*.12,0);
+    assert.ok(page>top('desk',0,0)+.012,'flat book spine');
+    assert.ok(page>top('desk',side*.39,0)+.008,'flat page');
+  }
+});
+
 test('a phone at the tea stop frames both the teapot and the coffee dripper in first person', () => {
   const {x,z,yaw}=stops.cafe;
   const eye=new T.PerspectiveCamera(80,390/844,.06,100);
