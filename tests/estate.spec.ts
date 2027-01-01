@@ -135,6 +135,17 @@ test('search finds the coffee table; keyboard pours need aim, a hold and a fresh
   await expect(water).toHaveText(paused);
   for (const [dose, rest, next] of [[30, '闷蒸', 150], [150, '滴滤', 240], [240, '滴滤', 0]] as const) {
     await page.keyboard.down('Space');
+    if (dose === 150) {
+      // Keep the handle in hand, but right the kettle until the stream stops.
+      await expect(water).not.toHaveText('30 / 150 克');
+      for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+      await expect(page.locator('#tea-guide')).toContainText('倾角');
+      const level = await water.innerText();
+      await page.waitForTimeout(550);
+      expect(await water.innerText()).toBe(level);
+      for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');
+      await expect(water).not.toHaveText(level);
+    }
     await expect(water).toHaveText(`${dose} / ${dose} 克`);
     await expect(page.locator('.life-tea strong')).toContainText(rest);
     await expect(page.locator('.life-tea')).not.toContainText('品咖啡');
