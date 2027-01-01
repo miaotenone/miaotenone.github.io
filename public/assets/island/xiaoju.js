@@ -26,9 +26,18 @@ function makeXiaoju(T){
     for(let j=0;j<=rows;j++)for(let i=0;i<n;i++){
       const a=2*PI*i/n,[x,y,z,c,light=1]=point(j/rows,sin(a),cos(a));
       positions.push(x,y,z);tint.set(c).multiplyScalar(light);colors.push(tint.r,tint.g,tint.b);
-      if(j===rows)continue;
+    }
+    // At a pole cos(π/2) leaves a microscopic ring. Its sliver triangles
+    // can hit a picking ray but have no interpolable normal. Use a fan there.
+    const pole=row=>{
+      const p=3*(start+row*n);
+      return Math.hypot(positions[p]-positions[p+3],positions[p+1]-positions[p+4],positions[p+2]-positions[p+5])<1e-8;
+    };
+    const bottom=pole(0),top=pole(rows);
+    for(let j=0;j<rows;j++)for(let i=0;i<n;i++){
       const u=start+j*n+i,v=start+j*n+(i+1)%n;
-      indices.push(u,v,u+n,v,v+n,u+n);
+      if(j||!bottom)indices.push(u,v,u+n);
+      if(j<rows-1||!top)indices.push(v,v+n,u+n);
     }
   }
   function oval(c,x,y,z,w,h,d,n=16){

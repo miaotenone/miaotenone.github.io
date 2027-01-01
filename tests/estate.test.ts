@@ -416,6 +416,15 @@ test('tapping a visible paw lifts that paw alone, then it comes back down on the
   }
 });
 
+test('a tap at the centre of the sleeping cat keeps hitting fur throughout the breathing cycle', () => {
+  const { estate, camera, update } = visitXiaoju();
+  estate.act('nap');
+  for(let frame=0;frame<120;frame++){
+    update(frame/30);
+    assert.ok(estate.pointCat(camera,0,0,false),`lost touch at frame ${frame}`);
+  }
+});
+
 test('a delayed render cannot swallow a tap or a stroke on Xiaoju', () => {
   const { scene, estate, update } = visitXiaoju();
   const paw = scene.getObjectByName('小橘 · 前爪'), head = scene.getObjectByName('小橘 · 头');
