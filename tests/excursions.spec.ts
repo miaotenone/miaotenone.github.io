@@ -359,7 +359,10 @@ test('all four landscape searches show a local photograph and a working landing'
     await page.locator('#paper input').fill(query);
     const row=page.locator('#results .mail').filter({hasText:name}).filter({hasText:'地点'});
     await expect(row).toBeVisible();
-    await row.locator('img').evaluate(img=>(img as HTMLImageElement).decode());
+    // A visible row can precede Chromium starting its lazy image request.
+    const cover=row.locator('img');
+    await expect.poll(()=>cover.evaluate(img=>(img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await cover.evaluate(img=>(img as HTMLImageElement).decode());
     await row.click();
     await expect(page.locator('#location')).toHaveText(name);
     await expect(page.locator('#letter')).toBeHidden();
